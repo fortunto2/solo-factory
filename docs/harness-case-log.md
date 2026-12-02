@@ -12,6 +12,19 @@ project, permanently, to record something a reader needs perhaps twice a month.
 
 Nothing was cut. `make rules-budget` prints what the loaded half costs.
 
+**A generator that leaves its output dirty makes every session that ran it guilty.** A publish
+step rewrote a measured number inside two marked wiki pages and did not commit them. The shell
+sensor credited the rewrite to whichever session's command ran the step (correctly: its command
+changed the files), four sessions in a day; markdown has no sensor, so each got `VERIFY UNKNOWN —
+2 changed, 0 covered`, and since the next publish rewrote the number again the "once per input"
+rule never silenced it: the Stop gate fired on every turn of a session working in another repo
+(2026-12-02). It read as "a neighbour's files" and was not: the touched list was right. Fix at the
+source, not in the gate: the generator commits its own rewrite when the file was clean before it
+(`git commit -- <those paths>`), and leaves a file with other edits alone. Shown both ways in a
+temp repo: the clean file is committed, the dirty one stays. Lesson: before loosening the gate's
+attribution, ask which command wrote the file; a tool that writes tracked files as a side effect
+owns committing them.
+
 **A gate with one speed is skipped on the day the machine is slow.** An unattended
 refactor ran on a machine at load average 250 to 800, shared with a dozen other
 sessions, under an instruction to use at most two workers. `scripts/run-tests` started
