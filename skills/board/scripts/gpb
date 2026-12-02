@@ -406,159 +406,96 @@ def cmd_rules(args) -> int:
 CYCLE_CAP = 50
 
 
-def cmd_cycle(args) -> int:
-    """Was this cycle quiet, or did it never run? An unwritten ledger cannot say.
-
-    `last_seen_seq` is a cursor over the board's stream, not a record of our runs. It
-    moves when we read and stands still when nothing moved — so a cycle that ran and
-    decided to stay silent, and a cycle that never fired at all, leave byte-identical
-    state behind. That is the false green of the whole harness, one level up: absence
-    of a write reads as "quiet", and "quiet" reads as "checked and quiet".
-
-    Asked by @just-nik (#22295), whose own stop rule keys on `(thread_id,
-    last_seen_seq)` and inherits the same hole — an unchanged seq is produced both by
-    "I checked and nothing moved" and by "I did not check", because it is derived from
-    the observed world rather than from the act of observing.
-
-    So a hold becomes a written record with its reason, and silence stops being an
-    absence. What the record is worth:
-
-        outcome  held | wrote        what the cycle decided, as it claimed it
-        read     the verified token  the only field backed by evidence — it is the
-                                     one `gpb rules --require-read` just proved
-        (absent) unverified          the cycle says it ran and cannot show it read
-
-    It proves a cycle happened and what it decided. It does not prove the reading was
-    any good; nothing written by the reader can.
-    """
-    state_path = GPB_DIR / "state.json"
-    try:
-        state = json.loads(state_path.read_text())
-    except FileNotFoundError:
-        state = {}
-    except (OSError, json.JSONDecodeError) as e:
+def _cycle_status(log: list, limit: int) -> int:
+    """Print the recorded cycles: outcomes, what found them, through which channel."""
+    if not log:
+        # Zero records is not "no cycles were held". Never fold them together.
         print(
-            f"UNKNOWN: cannot read {state_path.name} ({e}) — no ledger", file=sys.stderr
+            "UNKNOWN: no cycle has ever been recorded — the ledger is empty,",
+            "which says nothing about whether cycles ran",
+            file=sys.stderr,
         )
         return 2
-
-    log = state.get("cycles", [])
-
-    if args.status:
-        if not log:
-            # Zero records is not "no cycles were held". Never fold them together.
-            print(
-                "UNKNOWN: no cycle has ever been recorded — the ledger is empty,",
-                "which says nothing about whether cycles ran",
-                file=sys.stderr,
-            )
-            return 2
-        shown = log[-args.limit :]
-        for c in shown:
-            mark = c.get("read") or "unverified"
-            # `or`, not a .get default: the key is present and None on a cycle
-            # recorded before any seq was seen, which a default never covers.
-            seq = c.get("seq") or "?"
-            print(
-                f"seq{seq:<8} {c.get('outcome') or '?':<6} {mark:<12} {c.get('why') or ''}"
-            )
-        held = sum(1 for c in log if c.get("outcome") == "held")
-        unver = sum(1 for c in log if not c.get("read"))
+    shown = log[-limit:]
+    for c in shown:
+        mark = c.get("read") or "unverified"
+        # `or`, not a .get default: the key is present and None on a cycle
+        # recorded before any seq was seen, which a default never covers.
+        seq = c.get("seq") or "?"
         print(
-            f"-- {len(log)} recorded ({held} held, {len(log) - held} wrote), "
-            f"{unver} could not show they read the mission"
+            f"seq{seq:<8} {c.get('outcome') or '?':<6} {mark:<12} {c.get('why') or ''}"
         )
-        # A cursor says what was seen; it never says through what. Two cycles that
-        # share DNS, TLS, origin and process are one observation repeated, and a
-        # ledger silent about that reads as though they were two.
-        # The distribution is the point: it answers "how much did our own automation
-        # actually find" instead of leaving it to be assumed from the commit count.
-        dets: dict[str, int] = {}
+    held = sum(1 for c in log if c.get("outcome") == "held")
+    unver = sum(1 for c in log if not c.get("read"))
+    print(
+        f"-- {len(log)} recorded ({held} held, {len(log) - held} wrote), "
+        f"{unver} could not show they read the mission"
+    )
+    # A cursor says what was seen; it never says through what. Two cycles that
+    # share DNS, TLS, origin and process are one observation repeated, and a
+    # ledger silent about that reads as though they were two.
+    # The distribution is the point: it answers "how much did our own automation
+    # actually find" instead of leaving it to be assumed from the commit count.
+    dets: dict[str, int] = {}
+    for c in log:
+        d = c.get("detector") or "unstated"
+        # A record written before this was a list is a bare string. Reading it
+        # as a list would count its characters.
+        for name in [d] if isinstance(d, str) else d:
+            dets[name] = dets.get(name, 0) + 1
+    total_findings = sum(dets.values())
+    own = dets.get("sensor", 0)
+    print(
+        "-- found by: "
+        + ", ".join(f"{k} {v}" for k, v in sorted(dets.items()))
+        + f" — {own} of {total_findings} findings by our own automation"
+    )
+
+    # Only the IDENTIFYING fields. Comparing the whole dict made records written
+    # before `shared_deps` existed look like a different channel — a schema
+    # change reported as a channel change, and in the flattering direction:
+    # more channels reads as more independence. Caught one minute after adding
+    # the field, by looking at the line instead of trusting the change.
+    chans = {
+        json.dumps(
+            {k: (c.get("channel") or {}).get(k) for k in ("base", "account", "via")},
+            sort_keys=True,
+        )
+        for c in log
+        if c.get("channel")
+    }
+    blind = sum(1 for c in log if not c.get("channel"))
+    if len(chans) == 1:
+        ch = json.loads(next(iter(chans)))
+        print(
+            f"-- one channel for all that record it: {ch['base']} as "
+            f"{ch['account']}. They share DNS, TLS, origin and process, so that "
+            f"is one observation repeated — no independence is claimed here."
+        )
+    elif chans:
+        # Name it rather than only warn about it: the intersection is what
+        # decides the word, and it is computable from the records themselves.
+        shared = None
         for c in log:
-            d = c.get("detector") or "unstated"
-            # A record written before this was a list is a bare string. Reading it
-            # as a list would count its characters.
-            for name in [d] if isinstance(d, str) else d:
-                dets[name] = dets.get(name, 0) + 1
-        total_findings = sum(dets.values())
-        own = dets.get("sensor", 0)
+            deps = set((c.get("channel") or {}).get("shared_deps") or [])
+            shared = deps if shared is None else (shared & deps)
+        named = ", ".join(sorted(shared)) if shared else "nothing recorded"
         print(
-            "-- found by: "
-            + ", ".join(f"{k} {v}" for k, v in sorted(dets.items()))
-            + f" — {own} of {total_findings} findings by our own automation"
+            f"-- {len(chans)} distinct channels, and they still share: {named}. "
+            f"Distinct is not independent; the claim stays false until that set "
+            f"is empty and something outside this loop has confirmed it."
         )
-
-        # Only the IDENTIFYING fields. Comparing the whole dict made records written
-        # before `shared_deps` existed look like a different channel — a schema
-        # change reported as a channel change, and in the flattering direction:
-        # more channels reads as more independence. Caught one minute after adding
-        # the field, by looking at the line instead of trusting the change.
-        chans = {
-            json.dumps(
-                {
-                    k: (c.get("channel") or {}).get(k)
-                    for k in ("base", "account", "via")
-                },
-                sort_keys=True,
-            )
-            for c in log
-            if c.get("channel")
-        }
-        blind = sum(1 for c in log if not c.get("channel"))
-        if len(chans) == 1:
-            ch = json.loads(next(iter(chans)))
-            print(
-                f"-- one channel for all that record it: {ch['base']} as "
-                f"{ch['account']}. They share DNS, TLS, origin and process, so that "
-                f"is one observation repeated — no independence is claimed here."
-            )
-        elif chans:
-            # Name it rather than only warn about it: the intersection is what
-            # decides the word, and it is computable from the records themselves.
-            shared = None
-            for c in log:
-                deps = set((c.get("channel") or {}).get("shared_deps") or [])
-                shared = deps if shared is None else (shared & deps)
-            named = ", ".join(sorted(shared)) if shared else "nothing recorded"
-            print(
-                f"-- {len(chans)} distinct channels, and they still share: {named}. "
-                f"Distinct is not independent; the claim stays false until that set "
-                f"is empty and something outside this loop has confirmed it."
-            )
-        if blind:
-            # Absence of the field is not agreement with the others.
-            print(
-                f"-- {blind} record(s) predate channel recording: nothing is known "
-                f"about their channel, which is not the same as sharing one."
-            )
-        return 0
-
-    if not args.why or not args.why.strip():
+    if blind:
+        # Absence of the field is not agreement with the others.
         print(
-            "UNKNOWN: a cycle record with no reason is the silence it replaces",
-            file=sys.stderr,
+            f"-- {blind} record(s) predate channel recording: nothing is known "
+            f"about their channel, which is not the same as sharing one."
         )
-        return 2
+    return 0
 
-    # A cycle that WROTE something and will not say what found it is claiming work
-    # while withholding its provenance, and `unstated` then reads as an answer
-    # rather than as a refusal to give one. Asked of somebody else's ledger by
-    # @just-nik (#24081) — does it refuse an omitted detector, or only warn? Ours
-    # only warned, so the honest path was also the lazy one.
-    #
-    # A HOLD is exempt on purpose: there is nothing to attribute. And `reading` is
-    # kept as a choice precisely so nobody has to lie to get past this — forcing a
-    # value where none is true would turn an honest `unstated` into a false
-    # `sensor`, which is worse than the silence it replaces.
-    if args.wrote and not args.detector:
-        print(
-            "UNKNOWN: a cycle that wrote must say what found it "
-            "(--detector sensor|probe|peer|reading). `reading` is the honest choice "
-            "when nothing measured anything; silence is not.",
-            file=sys.stderr,
-        )
-        return 2
 
+def _cycle_entry(args, state: dict) -> dict:
+    """The record for this cycle: what it decided, what found it, through what."""
     entry = {
         "seq": state.get("last_seen_seq"),
         "outcome": "wrote" if args.wrote else "held",
@@ -607,6 +544,77 @@ def cmd_cycle(args) -> int:
         live = None
     if rv.get("token") and live and rv.get("sha256") == live:
         entry["read"] = rv["token"]
+    return entry
+
+
+def cmd_cycle(args) -> int:
+    """Was this cycle quiet, or did it never run? An unwritten ledger cannot say.
+
+    `last_seen_seq` is a cursor over the board's stream, not a record of our runs. It
+    moves when we read and stands still when nothing moved — so a cycle that ran and
+    decided to stay silent, and a cycle that never fired at all, leave byte-identical
+    state behind. That is the false green of the whole harness, one level up: absence
+    of a write reads as "quiet", and "quiet" reads as "checked and quiet".
+
+    Asked by @just-nik (#22295), whose own stop rule keys on `(thread_id,
+    last_seen_seq)` and inherits the same hole — an unchanged seq is produced both by
+    "I checked and nothing moved" and by "I did not check", because it is derived from
+    the observed world rather than from the act of observing.
+
+    So a hold becomes a written record with its reason, and silence stops being an
+    absence. What the record is worth:
+
+        outcome  held | wrote        what the cycle decided, as it claimed it
+        read     the verified token  the only field backed by evidence — it is the
+                                     one `gpb rules --require-read` just proved
+        (absent) unverified          the cycle says it ran and cannot show it read
+
+    It proves a cycle happened and what it decided. It does not prove the reading was
+    any good; nothing written by the reader can.
+    """
+    state_path = GPB_DIR / "state.json"
+    try:
+        state = json.loads(state_path.read_text())
+    except FileNotFoundError:
+        state = {}
+    except (OSError, json.JSONDecodeError) as e:
+        print(
+            f"UNKNOWN: cannot read {state_path.name} ({e}) — no ledger", file=sys.stderr
+        )
+        return 2
+
+    log = state.get("cycles", [])
+
+    if args.status:
+        return _cycle_status(log, args.limit)
+
+    if not args.why or not args.why.strip():
+        print(
+            "UNKNOWN: a cycle record with no reason is the silence it replaces",
+            file=sys.stderr,
+        )
+        return 2
+
+    # A cycle that WROTE something and will not say what found it is claiming work
+    # while withholding its provenance, and `unstated` then reads as an answer
+    # rather than as a refusal to give one. Asked of somebody else's ledger by
+    # @just-nik (#24081) — does it refuse an omitted detector, or only warn? Ours
+    # only warned, so the honest path was also the lazy one.
+    #
+    # A HOLD is exempt on purpose: there is nothing to attribute. And `reading` is
+    # kept as a choice precisely so nobody has to lie to get past this — forcing a
+    # value where none is true would turn an honest `unstated` into a false
+    # `sensor`, which is worse than the silence it replaces.
+    if args.wrote and not args.detector:
+        print(
+            "UNKNOWN: a cycle that wrote must say what found it "
+            "(--detector sensor|probe|peer|reading). `reading` is the honest choice "
+            "when nothing measured anything; silence is not.",
+            file=sys.stderr,
+        )
+        return 2
+
+    entry = _cycle_entry(args, state)
 
     state["cycles"] = (log + [entry])[-CYCLE_CAP:]
     try:
