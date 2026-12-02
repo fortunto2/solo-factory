@@ -1,6 +1,6 @@
 [![GitHub stars](https://img.shields.io/github/stars/fortunto2/solo-factory?style=flat-square)](https://github.com/fortunto2/solo-factory/stargazers)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
-[![Skills: 70](https://img.shields.io/badge/skills-70-blue?style=flat-square)](#skills)
+[![Skills: 72](https://img.shields.io/badge/skills-72-blue?style=flat-square)](#skills)
 [![Agents: 2](https://img.shields.io/badge/agents-2-green?style=flat-square)](#agents)
 [![MCP Tools: 11](https://img.shields.io/badge/MCP_tools-11-purple?style=flat-square)](#mcp-integration)
 [![Stacks: 12](https://img.shields.io/badge/stacks-12-orange?style=flat-square)](#available-stacks)
@@ -9,7 +9,7 @@
 
 **Your own path. Multiple stacks. Ship everything.**
 
-> From shower thought to deployed product — 70 skills, 2 agents, and an MCP server that searches every project you've ever built.
+> From shower thought to deployed product — 72 skills, 2 agents, and an MCP server that searches every project you've ever built.
 
 ```
 /solo:research → /solo:validate → /solo:scaffold → /solo:setup → /solo:plan → /solo:build → /solo:deploy → /solo:launch → /solo:review
@@ -141,7 +141,7 @@ make apple-skills          # export
 What is in the set, and the rules that most often hit real code:
 [`skills/swiftui-design-system/references/apple-xcode-skills.md`](skills/swiftui-design-system/references/apple-xcode-skills.md).
 
-### Promotion (17 skills)
+### Promotion (19 skills)
 
 | Command | What it does |
 |---------|-------------|
@@ -153,6 +153,8 @@ What is in the set, and the rules that most often hit real code:
 | `/solo:community-outreach` | Find Reddit/HN/PH threads, draft value-first responses + launch checklist |
 | `/solo:video-promo` | Promo video plan — 30-45s script, storyboard, Remotion config |
 | `/solo:video-edit` | Real footage to a film with the agent as editor — cut as a script, cutaways that match the words, hook by eye, radio cleanup, masters per platform |
+| `/solo:html-video` | Standalone motion graphics from plain HTML rendered to MP4 with HyperFrames — title cards, animated explainers, app-store previews |
+| `/solo:video-reverse` | Shot-by-shot breakdown of a finished reference video with the rea-video CLI — how each shot was made, camera, light, pacing |
 | `/solo:music-reels-cut` | Vertical reel from footage plus a music track — real beat detection, cut density that follows verse and chorus, 14 ffmpeg effects, flash on downbeats |
 | `/solo:creator-growth` | Short vertical video for a consumer app — founder-led first, paid UGC creators after a measured signal |
 | `/solo:gmail-cli` | Read one or several Gmail/Workspace mailboxes from the terminal with `gws` — OAuth setup, wrapper per mailbox, read-only login, the 7-day token fix |
@@ -394,6 +396,8 @@ solo-factory/
 │   ├── creator-growth/      # Short-form / UGC growth for apps
 │   ├── video-promo/         # Promo video plan
 │   ├── video-edit/          # Footage → film, ffmpeg recipes
+│   ├── html-video/          # Motion graphics from HTML (HyperFrames)
+│   ├── video-reverse/       # Shot-by-shot breakdown of a reference video
 │   ├── transcribe/          # Local STT, GPU on Mac
 │   ├── tts/                 # Local TTS + voice cloning, GPU on Mac
 │   ├── talk/                # Local voice conversation as a Claude Code channel
