@@ -15,6 +15,7 @@ refuses a `plugin.json` version with no entry.
 - Internal refactor, no change in what the tools print or return apart from the two entries below this one: `scripts/mutate`, `scripts/witness`, `scripts/memory_map.py` and the board skill's `gpb` no longer have a function over 150 lines; `solo-research.sh` shares the pipeline loop's stage checks, duration and tmux launch with `solo-dev.sh` through `solo-lib.sh`, so it now needs `solo-lib.sh` beside it.
 - `solo-research.sh`: the final "all stages complete" test understands a glob check, as the loop above it and `solo-dev.sh` already did. Its two stages are checked by plain files, so nothing changes for them.
 - `memory_map.py`: fewer file reads per run with `--audit`: the character count of each file is computed once instead of on every use.
+- `scripts/run-tests`: `SOLO_TEST_JOBS=<n>` caps how many bats files run at once, for the pre-commit hook on a loaded machine. Unset, nothing changes.
 - `solo-pipeline-status.sh`: a state file with no `pipeline:` line no longer makes the script exit 1 with no output; it draws the panel. The launchers always write that line.
 
 ## 1.104.0 — 2026-11-20

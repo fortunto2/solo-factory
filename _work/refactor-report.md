@@ -1,6 +1,6 @@
 # Refactor run, solo-factory, 2026-12-02
 
-Branch `fortunto2/refactor-solo-factory`, 18 commits on top of `main` (5280c83).
+Branch `fortunto2/refactor-solo-factory`, 19 commits on top of `main` (5280c83).
 Nothing merged, nothing published. Version bumped to 1.105.0 with a CHANGELOG
 entry (commit 16); `make plugin-publish` is left to whoever merges.
 
@@ -95,6 +95,9 @@ without a version bump. It is green after commit 16.
     checks. From the second review, see below.
 17. **`_work/` reduced to this report.**
 18. **nits from the third review**, see below.
+19. **harness: `SOLO_TEST_JOBS` for `run-tests`**, two tests, and a case-log
+    entry (`docs/harness-case-log.md`, top) on what this run got wrong and why.
+    This is the one addition that is not a refactor: Found item 6 below, fixed.
 
 ## Checks, before and after
 
@@ -316,9 +319,8 @@ Items 1 to 4 were read from the code by me; the third review later reproduced 1 
    both launchers log to `<project>/.solo/pipelines/pipeline.log`.
 5. **`.claude-plugin/marketplace.json` says "52 skills"** in two descriptions.
    No check reads it. Left as is: it is store copy.
-6. **`scripts/run-tests` has no way to cap its workers** (minimum 4, default one
-   per core). On a loaded machine the pre-commit bats hook cannot be made
-   gentle short of skipping it.
+6. **`scripts/run-tests` had no way to cap its workers** (minimum 4, default one
+   per core). Fixed in commit 19: `SOLO_TEST_JOBS=2 git commit …`.
 7. `keycheck`, `check-version` and `solo-stream-fmt.py` have no tests.
 8. **`mutate` keeps its crumb after a refusal that comes after the guard is
    installed** (capability probe says UNKNOWN). The file is restored, but the

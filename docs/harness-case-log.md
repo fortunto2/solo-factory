@@ -12,6 +12,36 @@ project, permanently, to record something a reader needs perhaps twice a month.
 
 Nothing was cut. `make rules-budget` prints what the loaded half costs.
 
+**A gate with one speed is skipped on the day the machine is slow.** An unattended
+refactor ran on a machine at load average 250 to 800, shared with a dozen other
+sessions, under an instruction to use at most two workers. `scripts/run-tests` started
+one bats per core with a floor of four and had no way to be told otherwise, so every
+one of 18 commits went in with `SKIP=bats-tests` and the suite was run by hand, file
+by file. The hand-run then failed three times for reasons that were the runner's, not
+the code's, and each read as a regression until it was traced:
+
+- a commit made while a bats file was still running: pre-commit stashes unstaged
+  changes for the length of its hooks, so part of that run executed the old file;
+- an edit to a shell script while a test was executing it: bash reads a script as it
+  runs, and one case failed that passed 10 of 10 on a still tree;
+- a home-made runner that wrote its per-file output into the repository: the
+  `solo-verify` test that compares the dirty scope of two consecutive runs saw the new
+  output file appear between them and failed, with the extra file named in the
+  assertion.
+
+A fourth was the instrument itself: a `grep -c` meant to count uses of a variable
+returned 0 for every name, live ones included. Eight removals had been planned on it.
+It was caught only because the same counter was pointed at variables known to be
+used. Rule 9 of the receipt contract, earning its keep on a one-line shell loop.
+
+Fix: `SOLO_TEST_JOBS=<n>` caps `run-tests` (and so the pre-commit hook), the receipt
+says when a cap was applied, and a value that is not a positive integer is refused
+(`tests/run_tests.bats`, two cases; the uncapped run of the same fixture is the
+control that the lock detects overlap). Lessons: a tree under test is read-only until
+the test ends, and that includes commits; a runner's output belongs outside the tree
+it measures; and a gate needs a slow setting, or the slow day teaches the bypass.
+Not fixed: nothing stops a commit while a suite is running.
+
 **A gate that judges the whole working tree judges other people's work.** Two sessions
 shared one checkout. The end-of-turn gate blocked three turns in a row on the other
 session's uncommitted files, whose hashes changed between the blocks because that

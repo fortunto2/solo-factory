@@ -89,3 +89,40 @@ R="${BATS_TEST_DIRNAME}/../scripts/run-tests"
   [[ "$output" == *"not ok"* ]]
   [[ "$output" != *"=== good.bats ==="* ]]
 }
+
+
+@test "SOLO_TEST_JOBS caps how many files run at once, and the receipt says so" {
+  # Three files that each hold a lock directory for a second and fail if it is
+  # already held. At one job they cannot overlap; uncapped they do, which is the
+  # control showing the lock detects overlap at all.
+  D="$BATS_TEST_TMPDIR/jobs"
+  mkdir -p "$D/tests" "$D/scripts"
+  cp "$R" "$D/scripts/"
+  for n in a b c; do
+    {
+      printf '@%s "%s holds the lock alone" {\n' test "$n"
+      printf '  mkdir "%s/lock"\n  sleep 1\n  rmdir "%s/lock"\n}\n' "$D" "$D"
+    } > "$D/tests/$n.bats"
+  done
+  run env SOLO_TEST_JOBS=1 python3 "$D/scripts/run-tests"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"3 passed, 0 failed"* ]]
+  [[ "$output" == *"1 at a time (SOLO_TEST_JOBS)"* ]]
+
+  run env -u SOLO_TEST_JOBS python3 "$D/scripts/run-tests"
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"SOLO_TEST_JOBS"* ]]
+}
+
+@test "SOLO_TEST_JOBS that is not a positive integer is refused, nothing runs" {
+  D="$BATS_TEST_TMPDIR/badjobs"
+  mkdir -p "$D/tests" "$D/scripts"
+  cp "$R" "$D/scripts/"
+  { printf '@%s "a" {\n' test; printf '  [ 1 -eq 1 ]\n}\n'; } > "$D/tests/a.bats"
+  for bad in 0 two -1; do
+    run env SOLO_TEST_JOBS="$bad" python3 "$D/scripts/run-tests"
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"UNKNOWN: SOLO_TEST_JOBS"* ]]
+    [[ "$output" != *"passed"* ]]
+  done
+}

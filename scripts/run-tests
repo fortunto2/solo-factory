@@ -89,6 +89,21 @@ def main(argv: list[str]) -> int:
     # with no change in results across three runs; the cap costs nothing when the
     # file count is below it.
     workers = min(len(files), max(4, (os.cpu_count() or 4)))
+    # A cap the caller can set. Without one, a machine already at load 250 got one
+    # bats per core from the pre-commit hook, and the only way to be gentle was
+    # SKIP=bats-tests — a gate skipped for a reason unrelated to the code. A value
+    # that is not a positive integer is refused: guessing a default there would
+    # run the suite at a width nobody asked for.
+    jobs_raw = os.environ.get("SOLO_TEST_JOBS", "").strip()
+    if jobs_raw:
+        if not jobs_raw.isdigit() or int(jobs_raw) < 1:
+            print(
+                f"UNKNOWN: SOLO_TEST_JOBS={jobs_raw!r} is not a positive integer — "
+                f"nothing ran, which is not a pass.",
+                file=sys.stderr,
+            )
+            return 2
+        workers = min(len(files), int(jobs_raw))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(run_one, files))
 
@@ -114,6 +129,7 @@ def main(argv: list[str]) -> int:
     print(
         f"  {ok} passed, {bad} failed across {len(files)} file(s)"
         + (f"; excluded: {', '.join(sorted(exclude))}" if exclude else "")
+        + (f"; {workers} at a time (SOLO_TEST_JOBS)" if jobs_raw else "")
     )
     return 1 if failed else 0
 
