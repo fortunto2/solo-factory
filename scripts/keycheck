@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import base64
 import concurrent.futures as cf
-import hashlib
 import json
 import re
 import sys
@@ -41,10 +40,6 @@ SKIP_DIRS = {
     "target",
     "DerivedData",
 }
-
-
-def sid(v: str) -> str:
-    return hashlib.sha256(v.encode()).hexdigest()[:8]
 
 
 def walk(root: Path):
@@ -228,7 +223,7 @@ def main() -> None:
                 r"^[A-Z_]*BASE_URL\s*=\s*[\"']?(https?://[^\s\"']+)", text, re.M
             )
             for rule, v, name in sg.find(text):
-                k = sid(v)
+                k = sg.secret_id(v)
                 if ids and k not in ids:
                     continue
                 e = found.setdefault(

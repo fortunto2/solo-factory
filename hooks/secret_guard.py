@@ -101,8 +101,17 @@ def _looks_secret(v: str) -> bool:
     return classes >= 2
 
 
+def secret_id(value: str) -> str:
+    """The id a secret is known by in redaction markers, `audit` and `keycheck --ids`.
+
+    One definition, because those three have to agree: an id printed by one is
+    what a person pastes into another.
+    """
+    return hashlib.sha256(value.encode()).hexdigest()[:8]
+
+
 def marker(rule: str, value: str) -> str:
-    return f"[REDACTED:{rule} len={len(value)} id={hashlib.sha256(value.encode()).hexdigest()[:8]}]"
+    return f"[REDACTED:{rule} len={len(value)} id={secret_id(value)}]"
 
 
 def find(text: str) -> list[tuple[str, str, str | None]]:
@@ -246,7 +255,7 @@ def audit(root: Path) -> None:
         except OSError:
             continue
         for rule, value, name in find(text.replace("\\n", "\n")):
-            k = hashlib.sha256(value.encode()).hexdigest()[:8]
+            k = secret_id(value)
             s = seen.setdefault(
                 k, {"rule": rule, "name": name, "len": len(value), "files": set()}
             )
