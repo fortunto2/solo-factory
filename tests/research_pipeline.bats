@@ -135,3 +135,38 @@ research() { (cd "$KB" && bash "$RESEARCH" "$@"); }
   run log_duration
   [[ "$output" == *"FINISH | Duration: unknown"* ]]
 }
+
+@test "launch_in_tmux: re-runs the caller with its own arguments plus --no-dashboard" {
+  # The tmux path is what every suite skips (--no-dashboard). A re-exec without
+  # that flag would open a dashboard inside the dashboard, forever.
+  FAKE="$BATS_TEST_TMPDIR/fake"; mkdir -p "$FAKE"
+  printf '#!/bin/bash\necho "dashboard $*" >> "%s/calls"\n' "$FAKE" > "$FAKE/solo-dashboard.sh"
+  cat > "$MOCK_BIN/tmux" << EOF2
+#!/bin/bash
+if [[ "\$1" == "list-panes" ]]; then printf '%%1\n%%2\n%%3\n'; exit 0; fi
+printf '%s\n' "\$*" >> "$FAKE/calls"
+EOF2
+  chmod +x "$FAKE/solo-dashboard.sh" "$MOCK_BIN/tmux"
+
+  SCRIPT_DIR="$FAKE"
+  LAUNCH_DIR="/some/launch dir"
+  SAVED_ARGS=("My Idea" --max 3)
+  LOG_FILE="$BATS_TEST_TMPDIR/pipeline.log"
+  STATE_FILE="$BATS_TEST_TMPDIR/state.md"
+  run launch_in_tmux proj
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Pipeline running in tmux session: solo-proj"* ]]
+  [[ "$output" == *"Cancel: rm $STATE_FILE"* ]]
+
+  # Created first, attached last.
+  [ "$(head -1 "$FAKE/calls")" = "dashboard create proj" ]
+  [ "$(tail -1 "$FAKE/calls")" = "dashboard attach proj" ]
+  # The work pane (the first one) gets: cd to where we were launched, the caller's
+  # script out of SCRIPT_DIR, every original argument quoted, then the flag.
+  REEXEC=$(grep '^send-keys -t %1 cd ' "$FAKE/calls")
+  [[ "$REEXEC" == *"cd /some/launch\\ dir && $FAKE/"* ]]
+  [[ "$REEXEC" == *" My\\ Idea --max 3 --no-dashboard C-m" ]]
+  # The log pane tails this run's log, the status pane watches this project.
+  grep -q "^send-keys -t %2 tail -f '$LOG_FILE' C-m" "$FAKE/calls"
+  grep -q "^send-keys -t %3 .*$FAKE/solo-pipeline-status.sh proj" "$FAKE/calls"
+}
