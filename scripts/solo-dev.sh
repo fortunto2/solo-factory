@@ -441,51 +441,7 @@ echo ""
 
 # --- Launch in tmux: re-exec self inside work pane ---
 if [[ "$NO_DASHBOARD" == "false" ]] && command -v tmux &>/dev/null; then
-  "$SCRIPT_DIR/solo-dashboard.sh" create "$PROJECT_NAME"
-
-  # Build re-exec command with --no-dashboard
-  REEXEC="cd $(printf '%q' "$LAUNCH_DIR") && $(printf '%q' "$SCRIPT_DIR/$(basename "$0")")"
-  for arg in "${SAVED_ARGS[@]}"; do
-    REEXEC+=" $(printf '%q' "$arg")"
-  done
-  REEXEC+=" --no-dashboard"
-
-  # Clear all panes on re-run (removes old scroll buffer)
-  for pane_id in $(tmux list-panes -t "solo-$PROJECT_NAME" -F '#{pane_id}'); do
-    tmux send-keys -t "$pane_id" C-c 2>/dev/null || true
-    tmux send-keys -t "$pane_id" "clear" C-m 2>/dev/null || true
-  done
-  sleep 0.5
-
-  # Restart log tail and status watch in their panes
-  PANE_IDS=($(tmux list-panes -t "solo-$PROJECT_NAME" -F '#{pane_id}'))
-  WORK_PANE="${PANE_IDS[0]}"
-  if [[ ${#PANE_IDS[@]} -ge 2 ]]; then
-    LOG_PANE="${PANE_IDS[1]}"
-    tmux send-keys -t "$LOG_PANE" "tail -f '$LOG_FILE'" C-m
-  fi
-  if [[ ${#PANE_IDS[@]} -ge 3 ]]; then
-    STATUS_PANE="${PANE_IDS[2]}"
-    STATUS_CMD="$SCRIPT_DIR/solo-pipeline-status.sh $PROJECT_NAME"
-    if command -v watch &>/dev/null; then
-      tmux send-keys -t "$STATUS_PANE" "watch -n2 -c '$STATUS_CMD'" C-m
-    else
-      tmux send-keys -t "$STATUS_PANE" "while true; do clear; $STATUS_CMD; sleep 2; done" C-m
-    fi
-  fi
-
-  # Send pipeline command into work pane
-  tmux send-keys -t "$WORK_PANE" "$REEXEC" C-m
-
-  echo ""
-  echo "Pipeline running in tmux session: solo-$PROJECT_NAME"
-  echo "  Attach: tmux attach -t solo-$PROJECT_NAME"
-  echo "  Cancel: rm $STATE_FILE"
-  echo ""
-
-  # Attach to dashboard
-  sleep 1
-  "$SCRIPT_DIR/solo-dashboard.sh" attach "$PROJECT_NAME"
+  launch_in_tmux "$PROJECT_NAME"
   exit 0
 fi
 
@@ -543,21 +499,7 @@ for ITERATION in $(seq 1 "$MAX_ITERATIONS"); do
   fi
 
   # Find next incomplete stage
-  CURRENT_STAGE=-1
-  for i in "${!STAGE_IDS[@]}"; do
-    CHECK="${STAGE_CHECKS[$i]}"
-    if [[ "$CHECK" == *"*"* ]]; then
-      if ! compgen -G "$CHECK" > /dev/null 2>&1; then
-        CURRENT_STAGE=$i
-        break
-      fi
-    else
-      if [[ ! -f "$CHECK" ]]; then
-        CURRENT_STAGE=$i
-        break
-      fi
-    fi
-  done
+  find_next_stage
 
   # All stages complete — retro + archive + cycle to next plan
   if [[ $CURRENT_STAGE -lt 0 ]]; then
@@ -751,7 +693,6 @@ CRITICAL PIPELINE RULES:
   (cd "$CLAUDE_CWD" && claude $CLAUDE_FLAGS -p "$PROMPT" 2>&1) \
     | python3 "$SCRIPT_DIR/solo-stream-fmt.py" \
     | tee "$OUTFILE" || CLAUDE_EXIT=$?
-  OUTPUT=$(cat "$OUTFILE")
 
   # --- Rate limit detection + exponential backoff ---
   # Note: check_rate_limit returns 1 for "not rate limited" — use || to avoid set -e exit
@@ -801,10 +742,8 @@ CRITICAL PIPELINE RULES:
   PROGRESS_FILE="$ITER_DIR/progress.md"
   COMMIT_SHA=$(git -C "$PROJECT_ROOT" rev-parse --short HEAD 2>/dev/null || echo "none")
   STAGE_RESULT="continuing"
-  if [[ "$CHECK" == *"*"* ]]; then
-    compgen -G "$CHECK" > /dev/null 2>&1 && STAGE_RESULT="stage complete"
-  else
-    [[ -f "$CHECK" ]] && STAGE_RESULT="stage complete"
+  if stage_check_done "$CHECK"; then
+    STAGE_RESULT="stage complete"
   fi
   LAST_LINES=$(grep -v '^$' "$OUTFILE" | tail -5 | sed 's/^/  > /')
   cat >> "$PROGRESS_FILE" << PROGRESSEOF
@@ -828,31 +767,14 @@ PROGRESSEOF
   rm -f "$OUTFILE"
 
   # Check output file
-  if [[ "$CHECK" == *"*"* ]]; then
-    if compgen -G "$CHECK" > /dev/null 2>&1; then
-      log_entry "CHECK" "$STAGE_ID | $CHECK -> FOUND"
-    else
-      log_entry "CHECK" "$STAGE_ID | $CHECK -> NOT FOUND"
-    fi
+  if stage_check_done "$CHECK"; then
+    log_entry "CHECK" "$STAGE_ID | $CHECK -> FOUND"
   else
-    if [[ -f "$CHECK" ]]; then
-      log_entry "CHECK" "$STAGE_ID | $CHECK -> FOUND"
-    else
-      log_entry "CHECK" "$STAGE_ID | $CHECK -> NOT FOUND"
-    fi
+    log_entry "CHECK" "$STAGE_ID | $CHECK -> NOT FOUND"
   fi
 
   # Check if all stages are complete (early exit)
-  ALL_DONE=true
-  for j in "${!STAGE_IDS[@]}"; do
-    C="${STAGE_CHECKS[$j]}"
-    if [[ "$C" == *"*"* ]]; then
-      compgen -G "$C" > /dev/null 2>&1 || { ALL_DONE=false; break; }
-    else
-      [[ -f "$C" ]] || { ALL_DONE=false; break; }
-    fi
-  done
-  if [[ "$ALL_DONE" == "true" ]]; then
+  if all_stages_done; then
     run_plan_retro
     if cycle_next_plan; then
       REDO_COUNT=0  # reset redo counter for new plan
@@ -867,29 +789,13 @@ PROGRESSEOF
 done
 
 # --- Calculate duration ---
-END_TIME=$(date +%s)
-if [[ "$OSTYPE" == "darwin"* ]]; then
-  START_EPOCH=$(TZ=UTC date -j -f "%Y-%m-%dT%H:%M:%SZ" "$STARTED_AT" +%s 2>/dev/null || echo "0")
-else
-  START_EPOCH=$(date -d "$STARTED_AT" +%s 2>/dev/null || echo "0")
-fi
-if [[ "$START_EPOCH" != "0" ]]; then
-  DURATION=$(( (END_TIME - START_EPOCH) / 60 ))
-  log_entry "FINISH" "Duration: ${DURATION}m"
-else
-  log_entry "FINISH" "Duration: unknown"
-fi
+log_duration
 
 # --- Final status ---
-ALL_COMPLETE=true
-for i in "${!STAGE_IDS[@]}"; do
-  C="${STAGE_CHECKS[$i]}"
-  if [[ "$C" == *"*"* ]]; then
-    compgen -G "$C" > /dev/null 2>&1 || { ALL_COMPLETE=false; break; }
-  else
-    [[ -f "$C" ]] || { ALL_COMPLETE=false; break; }
-  fi
-done
+ALL_COMPLETE=false
+if all_stages_done; then
+  ALL_COMPLETE=true
+fi
 
 if [[ "$ALL_COMPLETE" == "true" ]]; then
   PIPELINE_CLEAN_EXIT=true

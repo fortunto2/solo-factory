@@ -1,0 +1,137 @@
+#!/usr/bin/env bats
+# solo-research.sh end to end with mock binaries, and the stage helpers it shares
+# with solo-dev.sh through solo-lib.sh.
+#
+# The research launcher had no test. It runs the same loop as solo-dev.sh, so the
+# loop's pieces live in solo-lib.sh; these pin that the launcher still walks
+# research -> validate on them, and what each helper answers on its own.
+
+load test_helper
+
+setup() {
+  RESEARCH="$REAL_SCRIPT_DIR/solo-research.sh"
+  export HOME="$BATS_TEST_TMPDIR/home"
+  KB="$BATS_TEST_TMPDIR/kb"
+  mkdir -p "$HOME" "$KB/4-opportunities"
+
+  MOCK_BIN="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$MOCK_BIN"
+  export PATH="$MOCK_BIN:$PATH"
+  printf '#!/bin/bash\ntrue\n' > "$MOCK_BIN/sleep"
+  printf '#!/bin/bash\necho abc1234\n' > "$MOCK_BIN/git"
+  cat > "$MOCK_BIN/python3" << 'EOF'
+#!/bin/bash
+if [[ "$*" == *"solo-stream-fmt"* ]]; then cat; else /usr/bin/python3 "$@"; fi
+EOF
+  # A claude that does the stage's job: writes the file the stage is checked by.
+  # MOCK_CLAUDE_IDLE=1 makes it produce output and no file.
+  cat > "$MOCK_BIN/claude" << EOF
+#!/bin/bash
+echo "working on a long enough line of output to not look like an empty CLI crash, twice over to be safe about the hundred byte floor"
+[[ -n "\${MOCK_CLAUDE_IDLE:-}" ]] && exit 0
+mkdir -p "$KB/4-opportunities/my-idea"
+if [[ "\$*" == *"/solo:research"* ]]; then
+  echo r > "$KB/4-opportunities/my-idea/research.md"
+else
+  echo p > "$KB/4-opportunities/my-idea/prd.md"
+fi
+EOF
+  chmod +x "$MOCK_BIN"/*
+  LOG="$KB/.solo/pipelines/pipeline.log"
+}
+
+research() { (cd "$KB" && bash "$RESEARCH" "$@"); }
+
+@test "research: walks research then validate, and stops when both files exist" {
+  run research "My Idea" --no-dashboard
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"stage 1/2: research"* ]]
+  [[ "$output" == *"stage 2/2: validate"* ]]
+  [[ "$output" == *"Pipeline complete! All stages done."* ]]
+  [ -f "$KB/4-opportunities/my-idea/prd.md" ]
+  grep -q "START | my-idea | stages: /research -> /validate | max: 5" "$LOG"
+  grep -q "CHECK | research | .*research.md -> FOUND" "$LOG"
+  grep -q "DONE | All stages complete!" "$LOG"
+  grep -Eq "FINISH \| Duration: [0-9]+m" "$LOG"
+  # Two stages, two invocations: it did not keep going after the last file landed.
+  [ "$(grep -c 'INVOKE' "$LOG")" -eq 2 ]
+  # The state file is the "pipeline is running" marker and must not outlive it.
+  [ ! -f "$HOME/.solo/pipelines/solo-pipeline-my-idea.local.md" ]
+}
+
+@test "research: --from validate skips the research stage" {
+  run research "My Idea" --no-dashboard --from validate
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"stage 1/1: validate"* ]]
+  [[ "$output" != *"/solo:research"* ]]
+  [ ! -f "$KB/4-opportunities/my-idea/research.md" ]
+  [[ "$output" == *"Pipeline complete!"* ]]
+}
+
+@test "research: a stage that never produces its file runs out of iterations" {
+  export MOCK_CLAUDE_IDLE=1
+  run research "My Idea" --no-dashboard --max 3
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"reached max iterations (3) without completing all stages"* ]]
+  [[ "$output" != *"Pipeline complete!"* ]]
+  [ "$(grep -c 'INVOKE' "$LOG")" -eq 3 ]
+  grep -q "CHECK | research | .* -> NOT FOUND" "$LOG"
+  grep -q "MAXITER" "$LOG"
+}
+
+@test "research: no idea is a usage error, an unknown stage is refused" {
+  run research --no-dashboard
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Usage: solo-research.sh"* ]]
+  run research "My Idea" --no-dashboard --from deploy
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Unknown stage 'deploy'"* ]]
+}
+
+# --- solo-lib.sh: the helpers both launchers call ---
+
+@test "stage_check_done: a file check needs the file, a glob check needs one match" {
+  D="$BATS_TEST_TMPDIR/s"; mkdir -p "$D/plan/01"
+  run stage_check_done "$D/marker"
+  [ "$status" -ne 0 ]
+  touch "$D/marker"
+  run stage_check_done "$D/marker"
+  [ "$status" -eq 0 ]
+
+  run stage_check_done "$D/plan/*/spec.md"
+  [ "$status" -ne 0 ]
+  touch "$D/plan/01/spec.md"
+  run stage_check_done "$D/plan/*/spec.md"
+  [ "$status" -eq 0 ]
+  # A directory is not a file check satisfied.
+  run stage_check_done "$D/plan"
+  [ "$status" -ne 0 ]
+}
+
+@test "find_next_stage: first stage whose check is missing, -1 when none is" {
+  D="$BATS_TEST_TMPDIR/s"; mkdir -p "$D"
+  STAGE_IDS=(a b c)
+  STAGE_CHECKS=("$D/a" "$D/b" "$D/c")
+  find_next_stage
+  [ "$CURRENT_STAGE" -eq 0 ]
+  touch "$D/a" "$D/c"
+  find_next_stage
+  [ "$CURRENT_STAGE" -eq 1 ]
+  run all_stages_done
+  [ "$status" -ne 0 ]
+  touch "$D/b"
+  find_next_stage
+  [ "$CURRENT_STAGE" -eq -1 ]
+  run all_stages_done
+  [ "$status" -eq 0 ]
+}
+
+@test "log_duration: minutes since STARTED_AT, and 'unknown' when it does not parse" {
+  LOG_FILE="$BATS_TEST_TMPDIR/log"
+  STARTED_AT=$(date -u -v-5M +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date -u -d '5 minutes ago' +"%Y-%m-%dT%H:%M:%SZ")
+  run log_duration
+  [[ "$output" == *"FINISH | Duration: 5m"* ]]
+  STARTED_AT="not a date"
+  run log_duration
+  [[ "$output" == *"FINISH | Duration: unknown"* ]]
+}

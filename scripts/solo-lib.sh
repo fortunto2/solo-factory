@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # solo-lib.sh — shared functions for solo pipeline scripts
 #
-# Sourced by solo-dev.sh. Testable via BATS (tests/test_helper.bash).
+# Sourced by solo-dev.sh and solo-research.sh. Testable via BATS (tests/test_helper.bash).
 # All functions use globals set by the caller (LOG_FILE, STATES_DIR, etc.)
 
 # --- Argument parsing ---
@@ -231,4 +231,116 @@ check_timeout() {
     return 0
   fi
   return 1
+}
+
+# --- Stage checks ---
+# A stage is done when its check exists: a file, or at least one match for a glob.
+stage_check_done() {
+  local check="$1"
+  if [[ "$check" == *"*"* ]]; then
+    compgen -G "$check" > /dev/null 2>&1
+  else
+    [[ -f "$check" ]]
+  fi
+}
+
+# Sets: CURRENT_STAGE — index of the first stage whose check is not done, -1 if none
+# Uses: STAGE_IDS, STAGE_CHECKS
+find_next_stage() {
+  local idx
+  CURRENT_STAGE=-1
+  for idx in "${!STAGE_IDS[@]}"; do
+    if ! stage_check_done "${STAGE_CHECKS[$idx]}"; then
+      CURRENT_STAGE=$idx
+      return 0
+    fi
+  done
+  return 0
+}
+
+# Returns: 0 every stage's check is done, 1 otherwise
+# Uses: STAGE_IDS, STAGE_CHECKS
+all_stages_done() {
+  local idx
+  for idx in "${!STAGE_IDS[@]}"; do
+    stage_check_done "${STAGE_CHECKS[$idx]}" || return 1
+  done
+  return 0
+}
+
+# --- Duration ---
+# Logs minutes since STARTED_AT (UTC, %Y-%m-%dT%H:%M:%SZ), or "unknown" if it
+# does not parse.
+# Uses: STARTED_AT, LOG_FILE
+log_duration() {
+  local END_TIME START_EPOCH DURATION
+  END_TIME=$(date +%s)
+  if [[ "$OSTYPE" == "darwin"* ]]; then
+    START_EPOCH=$(TZ=UTC date -j -f "%Y-%m-%dT%H:%M:%SZ" "$STARTED_AT" +%s 2>/dev/null || echo "0")
+  else
+    START_EPOCH=$(date -d "$STARTED_AT" +%s 2>/dev/null || echo "0")
+  fi
+  if [[ "$START_EPOCH" != "0" ]]; then
+    DURATION=$(( (END_TIME - START_EPOCH) / 60 ))
+    log_entry "FINISH" "Duration: ${DURATION}m"
+  else
+    log_entry "FINISH" "Duration: unknown"
+  fi
+}
+
+# --- tmux dashboard ---
+# Creates the dashboard session, restarts its log and status panes, re-runs the
+# calling script inside the work pane with --no-dashboard, then attaches.
+# The caller exits afterwards: the pipeline itself runs in the pane.
+# Args: session name (the project)
+# Uses: SCRIPT_DIR, LAUNCH_DIR, SAVED_ARGS, LOG_FILE, STATE_FILE, $0
+launch_in_tmux() {
+  local name="$1"
+  local REEXEC arg pane_id WORK_PANE LOG_PANE STATUS_PANE STATUS_CMD
+  local -a PANE_IDS
+  "$SCRIPT_DIR/solo-dashboard.sh" create "$name"
+
+  # Build re-exec command with --no-dashboard
+  REEXEC="cd $(printf '%q' "$LAUNCH_DIR") && $(printf '%q' "$SCRIPT_DIR/$(basename "$0")")"
+  for arg in "${SAVED_ARGS[@]}"; do
+    REEXEC+=" $(printf '%q' "$arg")"
+  done
+  REEXEC+=" --no-dashboard"
+
+  # Clear all panes on re-run (removes old scroll buffer)
+  for pane_id in $(tmux list-panes -t "solo-$name" -F '#{pane_id}'); do
+    tmux send-keys -t "$pane_id" C-c 2>/dev/null || true
+    tmux send-keys -t "$pane_id" "clear" C-m 2>/dev/null || true
+  done
+  sleep 0.5
+
+  # Restart log tail and status watch in their panes
+  PANE_IDS=($(tmux list-panes -t "solo-$name" -F '#{pane_id}'))
+  WORK_PANE="${PANE_IDS[0]}"
+  if [[ ${#PANE_IDS[@]} -ge 2 ]]; then
+    LOG_PANE="${PANE_IDS[1]}"
+    tmux send-keys -t "$LOG_PANE" "tail -f '$LOG_FILE'" C-m
+  fi
+  if [[ ${#PANE_IDS[@]} -ge 3 ]]; then
+    STATUS_PANE="${PANE_IDS[2]}"
+    STATUS_CMD="$SCRIPT_DIR/solo-pipeline-status.sh $name"
+    if command -v watch &>/dev/null; then
+      tmux send-keys -t "$STATUS_PANE" "watch -n2 -c '$STATUS_CMD'" C-m
+    else
+      tmux send-keys -t "$STATUS_PANE" "while true; do clear; $STATUS_CMD; sleep 2; done" C-m
+    fi
+  fi
+
+  # Send pipeline command into work pane
+  tmux send-keys -t "$WORK_PANE" "$REEXEC" C-m
+
+  echo ""
+  echo "Pipeline running in tmux session: solo-$name"
+  echo "  Attach: tmux attach -t solo-$name"
+  echo "  Cancel: rm $STATE_FILE"
+  echo ""
+
+  # Attach to dashboard
+  sleep 1
+  "$SCRIPT_DIR/solo-dashboard.sh" attach "$name"
 }

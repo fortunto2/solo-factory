@@ -20,6 +20,7 @@ set -euo pipefail
 
 PIPELINES_DIR="$HOME/.solo/pipelines"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+source "$SCRIPT_DIR/solo-lib.sh"
 LAUNCH_DIR="$(pwd)"
 
 # Save original args for tmux re-exec
@@ -105,13 +106,6 @@ STARTED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 if [[ "$NO_DASHBOARD" == "false" ]]; then
   : > "$LOG_FILE"
 fi
-
-# --- Log helper ---
-log_entry() {
-  local tag="$1"
-  shift
-  echo "[$(date +%H:%M:%S)] $tag | $*" | tee -a "$LOG_FILE"
-}
 
 # --- Check for existing pipeline (skip on tmux re-exec) ---
 if [[ -f "$STATE_FILE" ]] && [[ "$NO_DASHBOARD" == "false" ]]; then
@@ -233,51 +227,7 @@ echo ""
 
 # --- Launch in tmux: re-exec self inside work pane ---
 if [[ "$NO_DASHBOARD" == "false" ]] && command -v tmux &>/dev/null; then
-  "$SCRIPT_DIR/solo-dashboard.sh" create "$PROJECT"
-
-  # Build re-exec command with --no-dashboard
-  REEXEC="cd $(printf '%q' "$LAUNCH_DIR") && $(printf '%q' "$SCRIPT_DIR/$(basename "$0")")"
-  for arg in "${SAVED_ARGS[@]}"; do
-    REEXEC+=" $(printf '%q' "$arg")"
-  done
-  REEXEC+=" --no-dashboard"
-
-  # Clear all panes on re-run (removes old scroll buffer)
-  for pane_id in $(tmux list-panes -t "solo-$PROJECT" -F '#{pane_id}'); do
-    tmux send-keys -t "$pane_id" C-c 2>/dev/null || true
-    tmux send-keys -t "$pane_id" "clear" C-m 2>/dev/null || true
-  done
-  sleep 0.5
-
-  # Restart log tail and status watch in their panes
-  PANE_IDS=($(tmux list-panes -t "solo-$PROJECT" -F '#{pane_id}'))
-  WORK_PANE="${PANE_IDS[0]}"
-  if [[ ${#PANE_IDS[@]} -ge 2 ]]; then
-    LOG_PANE="${PANE_IDS[1]}"
-    tmux send-keys -t "$LOG_PANE" "tail -f '$LOG_FILE'" C-m
-  fi
-  if [[ ${#PANE_IDS[@]} -ge 3 ]]; then
-    STATUS_PANE="${PANE_IDS[2]}"
-    STATUS_CMD="$SCRIPT_DIR/solo-pipeline-status.sh $PROJECT"
-    if command -v watch &>/dev/null; then
-      tmux send-keys -t "$STATUS_PANE" "watch -n2 -c '$STATUS_CMD'" C-m
-    else
-      tmux send-keys -t "$STATUS_PANE" "while true; do clear; $STATUS_CMD; sleep 2; done" C-m
-    fi
-  fi
-
-  # Send pipeline command into work pane
-  tmux send-keys -t "$WORK_PANE" "$REEXEC" C-m
-
-  echo ""
-  echo "Pipeline running in tmux session: solo-$PROJECT"
-  echo "  Attach: tmux attach -t solo-$PROJECT"
-  echo "  Cancel: rm $STATE_FILE"
-  echo ""
-
-  # Attach to dashboard
-  sleep 1
-  "$SCRIPT_DIR/solo-dashboard.sh" attach "$PROJECT"
+  launch_in_tmux "$PROJECT"
   exit 0
 fi
 
@@ -294,22 +244,7 @@ RATE_LIMIT_MAX_RETRIES=10
 
 for ITERATION in $(seq 1 "$MAX_ITERATIONS"); do
   # Find next incomplete stage
-  CURRENT_STAGE=-1
-  for i in "${!STAGE_IDS[@]}"; do
-    CHECK="${STAGE_CHECKS[$i]}"
-    if [[ "$CHECK" == *"*"* ]]; then
-      # Glob check
-      if ! compgen -G "$CHECK" > /dev/null 2>&1; then
-        CURRENT_STAGE=$i
-        break
-      fi
-    else
-      if [[ ! -f "$CHECK" ]]; then
-        CURRENT_STAGE=$i
-        break
-      fi
-    fi
-  done
+  find_next_stage
 
   # All stages complete
   if [[ $CURRENT_STAGE -lt 0 ]]; then
@@ -367,7 +302,6 @@ If the stage needs to go back (e.g. review found issues), output exactly: <solo:
     $MCP_FLAG --output-format stream-json -p "$PROMPT" 2>&1 \
     | python3 "$SCRIPT_DIR/solo-stream-fmt.py" \
     | tee "$OUTFILE" || CLAUDE_EXIT=$?
-  OUTPUT=$(cat "$OUTFILE")
 
   # --- Rate limit detection + exponential backoff ---
   OUTPUT_SIZE=$(wc -c < "$OUTFILE" 2>/dev/null | tr -d ' ')
@@ -431,16 +365,7 @@ PROGRESSEOF
   fi
 
   # Check if all stages are complete (early exit)
-  ALL_DONE=true
-  for j in "${!STAGE_IDS[@]}"; do
-    C="${STAGE_CHECKS[$j]}"
-    if [[ "$C" == *"*"* ]]; then
-      compgen -G "$C" > /dev/null 2>&1 || { ALL_DONE=false; break; }
-    else
-      [[ -f "$C" ]] || { ALL_DONE=false; break; }
-    fi
-  done
-  if [[ "$ALL_DONE" == "true" ]]; then
+  if all_stages_done; then
     log_entry "DONE" "All stages complete!"
     break
   fi
@@ -449,27 +374,13 @@ PROGRESSEOF
 done
 
 # --- Calculate duration ---
-END_TIME=$(date +%s)
-if [[ "$OSTYPE" == "darwin"* ]]; then
-  START_EPOCH=$(TZ=UTC date -j -f "%Y-%m-%dT%H:%M:%SZ" "$STARTED_AT" +%s 2>/dev/null || echo "0")
-else
-  START_EPOCH=$(date -d "$STARTED_AT" +%s 2>/dev/null || echo "0")
-fi
-if [[ "$START_EPOCH" != "0" ]]; then
-  DURATION=$(( (END_TIME - START_EPOCH) / 60 ))
-  log_entry "FINISH" "Duration: ${DURATION}m"
-else
-  log_entry "FINISH" "Duration: unknown"
-fi
+log_duration
 
 # --- Final status ---
-ALL_COMPLETE=true
-for i in "${!STAGE_IDS[@]}"; do
-  if [[ ! -f "${STAGE_CHECKS[$i]}" ]]; then
-    ALL_COMPLETE=false
-    break
-  fi
-done
+ALL_COMPLETE=false
+if all_stages_done; then
+  ALL_COMPLETE=true
+fi
 
 if [[ "$ALL_COMPLETE" == "true" ]]; then
   echo ""
