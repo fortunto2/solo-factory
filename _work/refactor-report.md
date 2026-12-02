@@ -1,6 +1,6 @@
 # Refactor run, solo-factory, 2026-12-02
 
-Branch `fortunto2/refactor-solo-factory`, 12 commits on top of `main` (5280c83).
+Branch `fortunto2/refactor-solo-factory`, 14 commits on top of `main` (5280c83).
 Nothing merged, nothing published, no version bump.
 
 ## Result
@@ -9,7 +9,7 @@ Nothing merged, nothing published, no version bump.
 |---|---|---|
 | Python functions over 150 lines (scripts, hooks, skill scripts) | 5: `gpb main` 580, `witness main` 256, `mutate main` 254, `memory_map audit_memory` 252, `gpb cmd_cycle` 217 | 0 (largest touched: `gpb build_parser` 130) |
 | `scripts/solo-dev.sh` | 1032 lines | 938 |
-| `scripts/solo-research.sh` | 485 lines, did not source `solo-lib.sh` | 396, sources it |
+| `scripts/solo-research.sh` | 485 lines, did not source `solo-lib.sh` | 393, sources it |
 | Scripts with no test | `memory_map.py`, `solo-research.sh` among them | both tested (15 new bats cases) |
 | bats | 608 passed, 1 failed, 38 files | 623 passed, 0 failed, 40 files |
 
@@ -82,6 +82,8 @@ publishing, and publishing is not mine to do.
     `_cycle_entry`. `board_rules.bats` 96/96.
 11. **test: `launch_in_tmux`**, from the review. One bats case, mock tmux.
 12. **this report** and the `_work/` evidence.
+13. **cleanup after `/simplify`**, see the section below.
+14. **this report, updated.**
 
 ## Checks, before and after
 
@@ -128,6 +130,41 @@ After the review: `research_pipeline.bats` 8/8, vacuous-tests clean, and the
 reviewer's own full `bats tests` run reported no `not ok` over 623 tests.
 
 
+## Cleanup pass (`/simplify`: reuse, simplification, efficiency, altitude)
+
+Applied in commit 13:
+
+- `memory_map.py`: `MemoryFile.chars` re-read the file on every access, up to
+  seven times per file with `--audit`; it is a `cached_property` now. The
+  views pass their `Partition` to `audit_memory` instead of it being built
+  twice (the second build was added by commit 2). Budget percentages are
+  computed in one place. A dead-rule check stops at the first glob match
+  instead of listing every match. Same nine golden outputs as before.
+- `solo-research.sh`: its two remaining inline `[[ -f "$CHECK" ]]` tests call
+  `stage_check_done`, as `solo-dev.sh` does.
+- `launch_in_tmux` takes the calling script as an argument instead of reading
+  `$0` from inside a sourced function; the test now pins the exact path.
+- `mutate`: `_report` returns its code instead of raising; `_Exit` is for the
+  steps that return a value, and its docstring says so.
+- Two comments the splits left misleading (`witness`, `gpb`).
+
+Skipped, with the reason:
+
+- **`solo-dev.sh` calls `stage_check_done "$CHECK"` twice per iteration.** The
+  circuit breaker runs between the two and can create the check file, so one
+  cached answer could differ from two fresh ones.
+- **`witness`: a result object for `_run_cells` and a print-only
+  `_print_side_checks`.** Right direction; it trades two tuples for a new type
+  and a wider `main`, more churn than the tuples cost today.
+- **`mutate`: one exit mechanism everywhere.** `_main` returns its own
+  refusals and helpers raise; that rule is now written down instead.
+- **`gpb`: a second table for the keyless commands** (`rules`, `cycle`). Two
+  `if`s are still shorter than the table.
+- **`gpb cmd_owed` reads `state.json` three times, the test fixtures are
+  rebuilt per test, mock setup is repeated across bats files, the tmux guard
+  is still written in both launchers.** Not introduced by this branch, or
+  outside the files it touches.
+
 ## Not strictly behaviour-preserving (all unreachable today, listed so nobody is surprised)
 
 - `solo-research.sh`: the final "all complete" test now also understands glob
@@ -146,7 +183,7 @@ reviewer's own full `bats tests` run reported no `not ok` over 623 tests.
 - **`scripts/solo-verify` (2398 lines).** It declares itself one stdlib file
   that strangers curl into their repos; splitting it breaks its one public
   promise. Its longest function is 149 lines. Not touched.
-- **`memory_map.py` is still 1005 lines.** It also declares itself single-file.
+- **`memory_map.py` is 1013 lines (was 1005).** It also declares itself single-file.
   The split added function headers and docstrings about as fast as it removed
   duplication. The exemption comment was reworded, since "over by six" stopped
   being true.
