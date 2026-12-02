@@ -375,7 +375,7 @@ solo-factory/
 ├── .claude-plugin/
 │   ├── plugin.json          # Plugin manifest
 │   └── marketplace.json     # Marketplace manifest
-├── skills/                  # 48 skills
+├── skills/                  # 72 skills
 │   ├── research/            # Scout the market
 │   ├── hackathon/           # Hackathon research, gallery survey, scout mode
 │   ├── validate/            # Score → PRD

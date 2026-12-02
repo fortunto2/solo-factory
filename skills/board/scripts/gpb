@@ -20,6 +20,7 @@ mode 600). Nothing here ever prints a key.
 Exit: 0 ok · 1 API error · 2 usage/credential problem
 """
 
+# solo-verify: allow long-module — one stdlib file the board skill ships and an agent runs with no install step; splitting it would add the import path this tool exists to avoid.
 from __future__ import annotations
 
 import argparse

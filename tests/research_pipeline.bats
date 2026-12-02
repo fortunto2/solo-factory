@@ -40,7 +40,9 @@ EOF
   LOG="$KB/.solo/pipelines/pipeline.log"
 }
 
-research() { (cd "$KB" && bash "$RESEARCH" "$@"); }
+# Run by path, so the script's own #!/bin/bash decides the shell (3.2 on macOS),
+# not whichever bash is first on PATH.
+research() { (cd "$KB" && "$RESEARCH" "$@"); }
 
 @test "research: walks research then validate, and stops when both files exist" {
   run research "My Idea" --no-dashboard

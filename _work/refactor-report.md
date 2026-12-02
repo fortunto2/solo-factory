@@ -1,6 +1,6 @@
 # Refactor run, solo-factory, 2026-12-02
 
-Branch `fortunto2/refactor-solo-factory`, 17 commits on top of `main` (5280c83).
+Branch `fortunto2/refactor-solo-factory`, 18 commits on top of `main` (5280c83).
 Nothing merged, nothing published. Version bumped to 1.105.0 with a CHANGELOG
 entry (commit 16); `make plugin-publish` is left to whoever merges.
 
@@ -94,6 +94,7 @@ without a version bump. It is green after commit 16.
 16. **`95b70aa` release 1.105.0**: version, CHANGELOG, a test for glob stage
     checks. From the second review, see below.
 17. **`_work/` reduced to this report.**
+18. **nits from the third review**, see below.
 
 ## Checks, before and after
 
@@ -199,6 +200,57 @@ No serious bugs. Three nits, all applied:
 3. **solo-research's glob-aware final status was a silent change.** Now in the
    CHANGELOG and pinned by a test (`all_stages_done` with a glob stage).
 
+## Third code review (`/code-review` at max, finished after the branch was pushed)
+
+It compared old and new code by running both and found no bug introduced by
+the branch. Applied, commit 18:
+
+- `gpb` grew from 1262 to 1312 lines and declared no long-module exemption, so
+  `solo-verify` reported the growth as a failure against main. It now declares
+  one with its reason (one stdlib file the skill ships).
+- CHANGELOG said `memory_map.py` reads each file once. Only the character
+  count is cached; line counts, imports and section scans still read. Reworded.
+- CHANGELOG said nothing changes in what the tools print, while
+  `solo-pipeline-status.sh` no longer dies on a state file without
+  `pipeline:`. Now an entry of its own.
+- `research_pipeline.bats` ran the launcher through `bash`, so the PATH bash
+  (5.x) and not the script's `#!/bin/bash` (3.2 on macOS). It runs it by path now.
+- README's directory tree said 48 skills and `marketplace.json` said 52. Both 72.
+
+Not applied:
+
+- `memory_map.bats` asserts absolute counts (`Always loaded (8 files`,
+  `ordered 15`). The loader also reads `CLAUDE.md` on every ancestor of the
+  test's temp dir, which a private HOME does not cover, so the file fails if
+  TMPDIR sits under a directory that has one. Passes with the default TMPDIR.
+- `solo-research.sh` no longer runs through a symlink placed outside
+  `scripts/`, since it resolves `solo-lib.sh` next to `$0`. Same limit
+  `solo-dev.sh` always had; the CHANGELOG names the dependency.
+- `docs/harness-sensors.md` and `templates/principles/harness-engineering.md`
+  say 57 skills. Dated prose, no check reads it.
+
+Present on main before this branch, reproduced by the reviewer, not fixed here
+(each is a behaviour change):
+
+1. `solo-dev.sh`: the outer launcher's `trap cleanup_on_exit EXIT` fires when
+   it exits after starting the tmux run, deleting the state file and stage
+   markers under the pipeline that is still running. Detaching from the
+   dashboard cancels the run. Shown with a mock tmux, not a real detach.
+   Fix: `trap - EXIT` before that `exit 0`.
+2. `gpb`: `call()` fails through `die()` (SystemExit), which `except Exception`
+   does not catch. A 404 on the read-back after a successful post aborts with
+   no id printed, and one unreadable thread aborts the whole `owed` listing.
+3. `solo-dev.sh` 566 and 878, `solo-lib.sh` 146: `$(grep -c … || echo "0")`
+   yields `0\n0` on no match, so the stale-plan auto-archive test never
+   matches and one guard prints a bash syntax error.
+4. `memory_map.py --audit` dies with a traceback on a rule whose `paths:` entry
+   is absolute or empty; its BROKEN SYMLINK hint can never fire, because the
+   loader drops dangling links before the audit sees them.
+5. Confirmed by running, where this report had them as read from the code:
+   the doubled rate-limit sleep, the `ITER_DIR` abort on a first-iteration
+   redo, `calc_duration` reading UTC as local time, and the crumb `mutate`
+   leaves after a capability-probe refusal.
+
 ## Not strictly behaviour-preserving (all unreachable today, listed so nobody is surprised)
 
 - `solo-research.sh`: the final "all complete" test now also understands glob
@@ -247,7 +299,7 @@ No serious bugs. Three nits, all applied:
 
 ## Found (not fixed: each is a behaviour change)
 
-Items 1 to 4 are read from the code, not reproduced by running it.
+Items 1 to 4 were read from the code by me; the third review later reproduced 1 to 3 by running them.
 
 1. **solo-dev sleeps twice as long as it logs on a rate limit.**
    `check_rate_limit` in `solo-lib.sh` doubles `RATE_LIMIT_BACKOFF` before

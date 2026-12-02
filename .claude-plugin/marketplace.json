@@ -1,6 +1,6 @@
 {
   "name": "solo",
-  "description": "Your own path. Multiple stacks. Ship everything. 52 skills, 2 agents, code intelligence MCP — from shower thought to deployed product.",
+  "description": "Your own path. Multiple stacks. Ship everything. 72 skills, 2 agents, code intelligence MCP — from shower thought to deployed product.",
   "owner": {
     "name": "Rustam Salavatov",
     "url": "https://github.com/fortunto2"
@@ -9,7 +9,7 @@
     {
       "name": "solo",
       "source": "./",
-      "description": "52 skills, 2 agents for AI-driven startup creation",
+      "description": "72 skills, 2 agents for AI-driven startup creation",
       "version": "1.105.0",
       "author": {
         "name": "Rustam Salavatov",

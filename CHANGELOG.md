@@ -12,9 +12,10 @@ refuses a `plugin.json` version with no entry.
 - Search order: built-in WebSearch/WebFetch first, SearXNG second.
 - Sensors: writes made by shell commands are attributed to the session (`sensor-shell.sh`); a session with a baseline and no recorded writes is not blocked by the Stop gate.
 - `call-report`: more coach roles.
-- Internal refactor, no change in what the tools print or return: `scripts/mutate`, `scripts/witness`, `scripts/memory_map.py` and the board skill's `gpb` no longer have a function over 150 lines; `solo-research.sh` shares the pipeline loop's stage checks, duration and tmux launch with `solo-dev.sh` through `solo-lib.sh`, so it now needs `solo-lib.sh` beside it.
+- Internal refactor, no change in what the tools print or return apart from the two entries below this one: `scripts/mutate`, `scripts/witness`, `scripts/memory_map.py` and the board skill's `gpb` no longer have a function over 150 lines; `solo-research.sh` shares the pipeline loop's stage checks, duration and tmux launch with `solo-dev.sh` through `solo-lib.sh`, so it now needs `solo-lib.sh` beside it.
 - `solo-research.sh`: the final "all stages complete" test understands a glob check, as the loop above it and `solo-dev.sh` already did. Its two stages are checked by plain files, so nothing changes for them.
-- `memory_map.py`: each file is read once per run instead of up to seven times with `--audit`.
+- `memory_map.py`: fewer file reads per run with `--audit`: the character count of each file is computed once instead of on every use.
+- `solo-pipeline-status.sh`: a state file with no `pipeline:` line no longer makes the script exit 1 with no output; it draws the panel. The launchers always write that line.
 
 ## 1.104.0 — 2026-11-20
 
