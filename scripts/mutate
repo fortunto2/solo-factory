@@ -224,35 +224,36 @@ from _safe_edit import (  # noqa: E402  (path set above; these are scripts, not 
 )
 
 
-def main(argv: list[str]) -> int:
-    args = [a for a in argv[1:] if not a.startswith("--")]
-    if not args:
-        print(__doc__.strip().splitlines()[-2].strip(), file=sys.stderr)
-        return 2
-    target = Path(args[0])
-    if not target.is_file():
-        print(f"UNKNOWN: {target} is not a file — nothing was mutated", file=sys.stderr)
-        return 2
+class _Exit(Exception):
+    """Leave main with this exit code. The reason is already on stderr."""
 
-    text = target.read_text()
-    only = None
-    if "--changed" in argv:
-        only = changed_lines(target)
-        if only is None:
-            print(
-                "UNKNOWN: git could not report what changed, so nothing was scoped",
-                file=sys.stderr,
-            )
-            return 2
-        if not only:
-            print(
-                "UNKNOWN: --changed was asked for and this file has no uncommitted "
-                "changes. Nothing was mutated, which is not the same as nothing "
-                "surviving.",
-                file=sys.stderr,
-            )
-            return 2
-        print(f"  scoped to {len(only)} changed line(s) vs HEAD")
+    def __init__(self, code: int):
+        super().__init__(code)
+        self.code = code
+
+
+def _changed_scope(target: Path) -> set[int]:
+    """Lines of `target` changed against HEAD, for --changed."""
+    only = changed_lines(target)
+    if only is None:
+        print(
+            "UNKNOWN: git could not report what changed, so nothing was scoped",
+            file=sys.stderr,
+        )
+        raise _Exit(2)
+    if not only:
+        print(
+            "UNKNOWN: --changed was asked for and this file has no uncommitted "
+            "changes. Nothing was mutated, which is not the same as nothing "
+            "surviving.",
+            file=sys.stderr,
+        )
+        raise _Exit(2)
+    print(f"  scoped to {len(only)} changed line(s) vs HEAD")
+    return only
+
+
+def _explicit_replacement(argv: list[str], text: str, target: Path):
     # An explicit one-off mutation, with all the safety this file already carries.
     #
     # It exists because the ad-hoc shell loop it replaces has left a mutation on disk
@@ -264,65 +265,33 @@ def main(argv: list[str]) -> int:
     #
     # A rule that asks you not to take the easier path loses to the easier path. The
     # cure is to make the safe path expressible.
-    if "--replace" in argv:
-        try:
-            old_s = argv[argv.index("--replace") + 1]
-            new_s = argv[argv.index("--with") + 1]
-        except (ValueError, IndexError):
-            print(
-                "UNKNOWN: --replace OLD --with NEW needs both halves; nothing was "
-                "mutated",
-                file=sys.stderr,
-            )
-            return 2
-        n = text.count(old_s)
-        if n != 1:
-            # Zero is a mistyped anchor; more than one is an ambiguous edit. Both
-            # produce a run whose result is about something other than what was
-            # asked, and reading a kill count from either is how a zero gets read
-            # as coverage.
-            print(
-                f"UNKNOWN: the anchor appears {n} time(s) in {target.name}, not once "
-                f"— nothing was mutated, and a count from this run would not be "
-                f"about the change you asked for.",
-                file=sys.stderr,
-            )
-            return 2
-        cands = [("explicit --replace", old_s, new_s)]
-    else:
-        cands = candidates(text, only)
-    if "--list" in argv:
-        for name, before, _ in cands:
-            print(f"  {name}: {before.strip()[:70]}")
-        print(f"\n{len(cands)} candidate mutation(s)")
-        return 0
-
-    if len(args) < 2:
+    try:
+        old_s = argv[argv.index("--replace") + 1]
+        new_s = argv[argv.index("--with") + 1]
+    except (ValueError, IndexError):
         print(
-            "UNKNOWN: no test file given — nothing could be measured", file=sys.stderr
+            "UNKNOWN: --replace OLD --with NEW needs both halves; nothing was mutated",
+            file=sys.stderr,
         )
-        return 2
-    test_file = Path(args[1])
-    if not test_file.is_file():
-        print(f"UNKNOWN: {test_file} is not a file", file=sys.stderr)
-        return 2
+        raise _Exit(2) from None
+    n = text.count(old_s)
+    if n != 1:
+        # Zero is a mistyped anchor; more than one is an ambiguous edit. Both
+        # produce a run whose result is about something other than what was
+        # asked, and reading a kill count from either is how a zero gets read
+        # as coverage.
+        print(
+            f"UNKNOWN: the anchor appears {n} time(s) in {target.name}, not once "
+            f"— nothing was mutated, and a count from this run would not be "
+            f"about the change you asked for.",
+            file=sys.stderr,
+        )
+        raise _Exit(2)
+    return [("explicit --replace", old_s, new_s)]
 
-    original = text
-    baseline_hash = sha(target)
 
-    # A crumb from a previous run means that run never restored the file — killed by
-    # SIGKILL, a power loss, or anything else no handler can catch. Refusing is the
-    # only honest move: the file on disk is a mutant, so a baseline measured on it
-    # would be a baseline of somebody else's injected defect, and every verdict after
-    # that is about the wrong program.
-    # A record from a previous run means that run never restored the file. Three
-    # outcomes, and the message differs for each — a corrupt record must never be
-    # offered as an undo, or the recovery installs a truncated original.
-    refusal = stale_crumb_refusal(target)
-    if refusal:
-        print(refusal, file=sys.stderr)
-        return 2
-
+def _green_baseline(test_file: Path) -> None:
+    """The suite must pass on the untouched file, or no mutant proves anything."""
     code, out = run_tests(test_file)
     if code != 0:
         print(
@@ -330,12 +299,15 @@ def main(argv: list[str]) -> int:
             + out[-800:],
             file=sys.stderr,
         )
-        return 2
+        raise _Exit(2)
     total_tests = len(
         [ln for ln in out.splitlines() if ln.startswith(("ok ", "not ok "))]
     )
     print(f"  baseline: {total_tests} test(s) green in {test_file.name}")
 
+
+def _guard(target: Path, original: str) -> Path:
+    """Write the crumb and make SIGTERM/SIGINT restore the file. Returns the crumb."""
     # A crumb that outlives this process. try/finally covers exceptions, including
     # the KeyboardInterrupt from Ctrl-C — it does NOT cover SIGTERM or SIGKILL.
     # Measured 2026-09-09: SIGTERM mid-run left `if True:  # mutant` in the file and
@@ -361,13 +333,12 @@ def main(argv: list[str]) -> int:
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, restore_and_exit)
     write_crumb(crumb, target, original)
+    return crumb
 
-    # The guard is installed BEFORE the capability probe, not after. The probe was
-    # written above the crumb at first and therefore wrecked the file OUTSIDE the
-    # protection — the exact class this file exists to prevent, reintroduced by the
-    # code added to check whether checks can fire. Caught because a test whose
-    # fixture makes the subject unwritable stopped finding a crumb.
 
+def _capability_probe(
+    target: Path, test_file: Path, original: str, baseline_hash: str
+) -> None:
     # Can this suite detect ANYTHING about this file? A green baseline says the tests
     # pass; it does not say they look at the subject. If the suite stays green with
     # the subject destroyed, every survivor below is meaningless — not "the test does
@@ -383,12 +354,12 @@ def main(argv: list[str]) -> int:
     if sha(target) == baseline_hash:
         print("UNKNOWN: the capability probe did not change the file", file=sys.stderr)
         target.write_text(original)
-        return 2
+        raise _Exit(2)
     probe_code, _ = run_tests(test_file)
     target.write_text(original)
     if sha(target) != baseline_hash:
         print("FATAL: the file was NOT restored after the probe", file=sys.stderr)
-        return 2
+        raise _Exit(2)
     if probe_code == 0:
         print(
             f"UNKNOWN: {test_file.name} stays GREEN with {target.name} destroyed, so "
@@ -398,9 +369,14 @@ def main(argv: list[str]) -> int:
             f"{target.name}.",
             file=sys.stderr,
         )
-        return 2
+        raise _Exit(2)
     print(f"  capability: the suite goes red when {target.name} is destroyed\n")
 
+
+def _run_mutants(
+    cands, target: Path, test_file: Path, original: str, baseline_hash: str, crumb: Path
+):
+    """Apply each candidate, run the suite, restore. (killed, survived, outcomes)."""
     survived, killed, outcomes = [], [], []
     restored = False
 
@@ -446,8 +422,12 @@ def main(argv: list[str]) -> int:
 
     if not restored:
         print("FATAL: the file was NOT restored — check it by hand", file=sys.stderr)
-        return 2
+        raise _Exit(2)
 
+    return killed, survived, outcomes
+
+
+def _report(killed: list[str], survived: list[str], outcomes: list) -> int:
     if not killed and not survived:
         print(
             "UNKNOWN: no mutation could be applied, so nothing was measured. This is "
@@ -455,7 +435,7 @@ def main(argv: list[str]) -> int:
             "the construct you changed.",
             file=sys.stderr,
         )
-        return 2
+        raise _Exit(2)
     print(
         f"\n{len(killed)} killed, {len(survived)} survived, of {len(killed) + len(survived)}"
     )
@@ -478,6 +458,79 @@ def main(argv: list[str]) -> int:
             "behaviour nobody promised. Decide which, and say so."
         )
     return 1 if survived else 0
+
+
+def main(argv: list[str]) -> int:
+    try:
+        return _main(argv)
+    except _Exit as stop:
+        return stop.code
+
+
+def _main(argv: list[str]) -> int:
+    args = [a for a in argv[1:] if not a.startswith("--")]
+    if not args:
+        print(__doc__.strip().splitlines()[-2].strip(), file=sys.stderr)
+        return 2
+    target = Path(args[0])
+    if not target.is_file():
+        print(f"UNKNOWN: {target} is not a file — nothing was mutated", file=sys.stderr)
+        return 2
+
+    text = target.read_text()
+    only = None
+    if "--changed" in argv:
+        only = _changed_scope(target)
+    if "--replace" in argv:
+        cands = _explicit_replacement(argv, text, target)
+    else:
+        cands = candidates(text, only)
+    if "--list" in argv:
+        for name, before, _ in cands:
+            print(f"  {name}: {before.strip()[:70]}")
+        print(f"\n{len(cands)} candidate mutation(s)")
+        return 0
+
+    if len(args) < 2:
+        print(
+            "UNKNOWN: no test file given — nothing could be measured", file=sys.stderr
+        )
+        return 2
+    test_file = Path(args[1])
+    if not test_file.is_file():
+        print(f"UNKNOWN: {test_file} is not a file", file=sys.stderr)
+        return 2
+
+    original = text
+    baseline_hash = sha(target)
+
+    # A crumb from a previous run means that run never restored the file — killed by
+    # SIGKILL, a power loss, or anything else no handler can catch. Refusing is the
+    # only honest move: the file on disk is a mutant, so a baseline measured on it
+    # would be a baseline of somebody else's injected defect, and every verdict after
+    # that is about the wrong program.
+    # A record from a previous run means that run never restored the file. Three
+    # outcomes, and the message differs for each — a corrupt record must never be
+    # offered as an undo, or the recovery installs a truncated original.
+    refusal = stale_crumb_refusal(target)
+    if refusal:
+        print(refusal, file=sys.stderr)
+        return 2
+
+    _green_baseline(test_file)
+    crumb = _guard(target, original)
+
+    # The guard is installed BEFORE the capability probe, not after. The probe was
+    # written above the crumb at first and therefore wrecked the file OUTSIDE the
+    # protection — the exact class this file exists to prevent, reintroduced by the
+    # code added to check whether checks can fire. Caught because a test whose
+    # fixture makes the subject unwritable stopped finding a crumb.
+
+    _capability_probe(target, test_file, original, baseline_hash)
+    killed, survived, outcomes = _run_mutants(
+        cands, target, test_file, original, baseline_hash, crumb
+    )
+    return _report(killed, survived, outcomes)
 
 
 if __name__ == "__main__":
