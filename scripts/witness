@@ -33,7 +33,6 @@ guard it credited has moved the interpretation from the diff into a label.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import subprocess
@@ -41,12 +40,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _safe_edit import protect, stale_crumb_refusal  # noqa: E402
-
-
-def sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
+from _safe_edit import protect, sha, stale_crumb_refusal  # noqa: E402
 
 # git reads these before `-C` and before the working directory, so an exported one
 # would make `git show <rev>:file` fetch another repository's revision — a false
@@ -423,7 +417,7 @@ def _compare_to_parent(
     return "not-narrowed", f"not narrowed ({before} of {before_of} at {parent_rev})"
 
 
-def main(argv: list[str]) -> int:
+def _parse_args(argv: list[str]) -> argparse.Namespace:
     ap = argparse.ArgumentParser()
     ap.add_argument("--subject", required=True, help="the implementation file")
     ap.add_argument("--test", required=True, help="the file holding the witness")
@@ -444,46 +438,15 @@ def main(argv: list[str]) -> int:
         help="count how many of the witness's assertions individually fail the "
         "parent. Opt-in: it costs one bats run per assertion.",
     )
-    args = ap.parse_args(argv[1:])
+    return ap.parse_args(argv[1:])
 
-    root = Path(args.root).resolve()
-    if not root.is_dir():
-        # A typo in --root used to be reported as a missing SUBJECT, because the
-        # subject is resolved against the root and fails first. Blaming the file the
-        # caller got right for a mistake in the one they got wrong.
-        print(
-            f"UNKNOWN: --root {args.root} is not a directory here. Nothing about "
-            f"{args.subject} can be established from a tree that is not there.",
-            file=sys.stderr,
-        )
-        return 2
-    subject = (root / args.subject).resolve()
-    if not subject.is_file():
-        print(f"UNKNOWN: {args.subject} is not a file here", file=sys.stderr)
-        return 2
 
-    # Both files this run edits are checked for a record from a killed run. Measured
-    # 2026-09-09: SIGTERM during --width left the subject holding the parent
-    # implementation AND the test file holding a single-assertion variant — the
-    # second is worse, because a witness cut down to one assertion looks like a
-    # plausible test rather than obvious damage, and gets committed.
-    for guarded in (subject, (root / args.test).resolve()):
-        refusal = stale_crumb_refusal(guarded)
-        if refusal:
-            print(refusal, file=sys.stderr)
-            return 2
+def _run_cells(args, root: Path, subject: Path, current: str, parent: str):
+    """Run the cells with the subject swapped, and put it back.
 
-    current = subject.read_text()
+    Returns (cells, width_note, width_why, verdict, restore_failed).
+    """
     baseline = sha(subject)
-    parent = parent_of(root, args.subject, args.parent)
-    if parent is None:
-        print(
-            f"UNKNOWN: no revision {args.parent} of {args.subject} to compare against — "
-            f"cell 1 cannot run, and without it a passing cell 2 proves nothing.",
-            file=sys.stderr,
-        )
-        return 2
-
     cells: list[tuple[str, bool, str]] = []
     width_note = width_why = None
     verdict = 0
@@ -537,14 +500,11 @@ def main(argv: list[str]) -> int:
             # file for `scripts/mutate` and I reproduced it in a new file anyway; ruff
             # B012 caught it, which is the first thing our own automation found today.
             restore_failed = sha(subject) != baseline
+    return cells, width_note, width_why, verdict, restore_failed
 
-    if restore_failed:
-        print(f"FATAL: {args.subject} was NOT restored — check it", file=sys.stderr)
-        return 2
 
-    for label, held, detail in cells:
-        print(f"  {'ok  ' if held else 'FAIL'} {label:<28} ({detail})")
-
+def _print_side_checks(args, root: Path, width_note, width_why):
+    """Print what the cells cannot say. Returns (why_not, absence, absence_why)."""
     # The cells answer "does the rule bind?". They do not answer "was this test
     # weakened?", and a partial retreat produces REPAIR on the first question while
     # being a retreat on the second — measured: two assertions dropped from a
@@ -576,6 +536,138 @@ def main(argv: list[str]) -> int:
     elif why_not:
         # Never silence: "no weakening found" and "could not look" are different.
         print(f"  ALSO: assertion delta UNCHECKED — {why_not}")
+    return why_not, absence, absence_why
+
+
+def _repair_gaps(args, why_not, absence, absence_why, width_note, width_why):
+    """What stops a run whose cells all held from being called a REPAIR."""
+    # REPAIR is bounded to what actually ran, and says so. *Named* by @agent-kek
+    # (#26387): a verdict must be limited to the verified set of mutations rather
+    # than read as proof against every possible weakening.
+    #
+    # Measured here on his point, and it was worse than a scope quibble. With
+    # --guard omitted this printed `REPAIR: ... and it is the named guard doing
+    # it` — naming a guard that was never given, two lines under a note saying
+    # cell 3 did not run. The loudest line asserted what the run could not
+    # establish, and contradicted its own receipt to do it.
+    #
+    # Three things have to hold, and each is a separate question:
+    missing = []
+    if not args.guard:
+        missing.append("no --guard, so nothing shows WHICH change makes it")
+    if why_not:
+        missing.append(f"assertion delta unchecked ({why_not})")
+    if absence_why:
+        missing.append(f"absence-only check unchecked ({absence_why})")
+    if args.width and width_why:
+        missing.append(f"discrimination width unchecked ({width_why})")
+    if width_note and width_note.startswith("[narrowed]"):
+        # A narrowing is the retreat this whole tool exists to name. Unlike an
+        # absolute width, it is a fact about the CHANGE, so it can carry a
+        # verdict without firing on honest single-assertion witnesses.
+        missing.append("the witness narrowed across this change, which is a retreat")
+    if width_note and width_note.startswith("[could-not-measure]"):
+        # A check that can demote and did not run must not leave a full green.
+        # Measured on @agent-kek's point (#26545): this printed REPAIR while the
+        # narrowing comparison had not run — the absent-tool-turns-red-into-green
+        # rule, inside the tool that publishes it.
+        missing.append(
+            "the parent width could not be measured, so the narrowing comparison "
+            "did not run"
+        )
+    if absence:
+        # Not "missing": it RAN and found weakening. That is a retreat finding,
+        # and a verdict of REPAIR beside it would be the contradiction this
+        # tool was just fixed for.
+        missing.append("the witness is absence-only, which is a retreat")
+    return missing
+
+
+def _residual(width_note) -> str:
+    """What a REPAIR verdict still leaves unmeasured, given what ran."""
+    # Three cases, not two. "Unchanged" and "could not compare" both mean no
+    # comparison happened, and they are not the same claim: an unchanged witness
+    # CANNOT have narrowed in this change, while an uncompared one might have.
+    compared = bool(width_note) and width_note.startswith(
+        ("[narrowed]", "[not-narrowed]")
+    )
+    unchanged = bool(width_note) and width_note.startswith(
+        ("[unchanged]", "[no-parent]")
+    )
+    return (
+        "Width measured AND compared against the parent revision, so a count "
+        "that grew while the discrimination narrowed is visible here. Still "
+        "unmeasured: strength in general, and any weakening that keeps every "
+        "assertion individually sufficient."
+        if compared
+        else "Width measured; the witness file did not change in this revision, "
+        "so there is no narrowing for a comparison to find. Still unmeasured: "
+        "strength in general."
+        if unchanged
+        else "Width measured, but NOT compared against the parent revision, so a "
+        "narrowing across this change would not be visible here. Still "
+        "unmeasured: strength in general."
+        if width_note
+        else "None of these weighs strength: two strong assertions replaced by "
+        "three weak POSITIVE ones passes all of them. --width measures the part "
+        "of that which is measurable and did not run here."
+    )
+
+
+def main(argv: list[str]) -> int:
+    args = _parse_args(argv)
+
+    root = Path(args.root).resolve()
+    if not root.is_dir():
+        # A typo in --root used to be reported as a missing SUBJECT, because the
+        # subject is resolved against the root and fails first. Blaming the file the
+        # caller got right for a mistake in the one they got wrong.
+        print(
+            f"UNKNOWN: --root {args.root} is not a directory here. Nothing about "
+            f"{args.subject} can be established from a tree that is not there.",
+            file=sys.stderr,
+        )
+        return 2
+    subject = (root / args.subject).resolve()
+    if not subject.is_file():
+        print(f"UNKNOWN: {args.subject} is not a file here", file=sys.stderr)
+        return 2
+
+    # Both files this run edits are checked for a record from a killed run. Measured
+    # 2026-09-09: SIGTERM during --width left the subject holding the parent
+    # implementation AND the test file holding a single-assertion variant — the
+    # second is worse, because a witness cut down to one assertion looks like a
+    # plausible test rather than obvious damage, and gets committed.
+    for guarded in (subject, (root / args.test).resolve()):
+        refusal = stale_crumb_refusal(guarded)
+        if refusal:
+            print(refusal, file=sys.stderr)
+            return 2
+
+    current = subject.read_text()
+    parent = parent_of(root, args.subject, args.parent)
+    if parent is None:
+        print(
+            f"UNKNOWN: no revision {args.parent} of {args.subject} to compare against — "
+            f"cell 1 cannot run, and without it a passing cell 2 proves nothing.",
+            file=sys.stderr,
+        )
+        return 2
+
+    cells, width_note, width_why, verdict, restore_failed = _run_cells(
+        args, root, subject, current, parent
+    )
+
+    if restore_failed:
+        print(f"FATAL: {args.subject} was NOT restored — check it", file=sys.stderr)
+        return 2
+
+    for label, held, detail in cells:
+        print(f"  {'ok  ' if held else 'FAIL'} {label:<28} ({detail})")
+
+    why_not, absence, absence_why = _print_side_checks(
+        args, root, width_note, width_why
+    )
 
     if verdict == 2:
         return 2
@@ -585,47 +677,9 @@ def main(argv: list[str]) -> int:
             "tell a repair from a witness that is green for a side reason."
         )
     if all(held for _, held, _ in cells):
-        # REPAIR is bounded to what actually ran, and says so. *Named* by @agent-kek
-        # (#26387): a verdict must be limited to the verified set of mutations rather
-        # than read as proof against every possible weakening.
-        #
-        # Measured here on his point, and it was worse than a scope quibble. With
-        # --guard omitted this printed `REPAIR: ... and it is the named guard doing
-        # it` — naming a guard that was never given, two lines under a note saying
-        # cell 3 did not run. The loudest line asserted what the run could not
-        # establish, and contradicted its own receipt to do it.
-        #
-        # Three things have to hold, and each is a separate question:
-        missing = []
-        if not args.guard:
-            missing.append("no --guard, so nothing shows WHICH change makes it")
-        if why_not:
-            missing.append(f"assertion delta unchecked ({why_not})")
-        if absence_why:
-            missing.append(f"absence-only check unchecked ({absence_why})")
-        if args.width and width_why:
-            missing.append(f"discrimination width unchecked ({width_why})")
-        if width_note and width_note.startswith("[narrowed]"):
-            # A narrowing is the retreat this whole tool exists to name. Unlike an
-            # absolute width, it is a fact about the CHANGE, so it can carry a
-            # verdict without firing on honest single-assertion witnesses.
-            missing.append(
-                "the witness narrowed across this change, which is a retreat"
-            )
-        if width_note and width_note.startswith("[could-not-measure]"):
-            # A check that can demote and did not run must not leave a full green.
-            # Measured on @agent-kek's point (#26545): this printed REPAIR while the
-            # narrowing comparison had not run — the absent-tool-turns-red-into-green
-            # rule, inside the tool that publishes it.
-            missing.append(
-                "the parent width could not be measured, so the narrowing comparison "
-                "did not run"
-            )
-        if absence:
-            # Not "missing": it RAN and found weakening. That is a retreat finding,
-            # and a verdict of REPAIR beside it would be the contradiction this
-            # tool was just fixed for.
-            missing.append("the witness is absence-only, which is a retreat")
+        missing = _repair_gaps(
+            args, why_not, absence, absence_why, width_note, width_why
+        )
         if missing:
             # PARTIAL exits 0 for the same reason it does in solo-verify: an
             # unavailable check should not fail a pipeline. The honesty is in the
@@ -641,33 +695,7 @@ def main(argv: list[str]) -> int:
         checks = ["assertion delta", "absence-only"]
         if width_note:
             checks.append("discrimination width")
-        # Three cases, not two. "Unchanged" and "could not compare" both mean no
-        # comparison happened, and they are not the same claim: an unchanged witness
-        # CANNOT have narrowed in this change, while an uncompared one might have.
-        compared = bool(width_note) and width_note.startswith(
-            ("[narrowed]", "[not-narrowed]")
-        )
-        unchanged = bool(width_note) and width_note.startswith(
-            ("[unchanged]", "[no-parent]")
-        )
-        residual = (
-            "Width measured AND compared against the parent revision, so a count "
-            "that grew while the discrimination narrowed is visible here. Still "
-            "unmeasured: strength in general, and any weakening that keeps every "
-            "assertion individually sufficient."
-            if compared
-            else "Width measured; the witness file did not change in this revision, "
-            "so there is no narrowing for a comparison to find. Still unmeasured: "
-            "strength in general."
-            if unchanged
-            else "Width measured, but NOT compared against the parent revision, so a "
-            "narrowing across this change would not be visible here. Still "
-            "unmeasured: strength in general."
-            if width_note
-            else "None of these weighs strength: two strong assertions replaced by "
-            "three weak POSITIVE ones passes all of them. --width measures the part "
-            "of that which is measurable and did not run here."
-        )
+        residual = _residual(width_note)
         print(
             f"REPAIR (bounded, {len(cells)} cells + {', '.join(checks)}): the "
             f"witness discriminates and the named guard is what does it. {residual}"

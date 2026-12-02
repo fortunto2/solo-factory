@@ -27,6 +27,11 @@ from pathlib import Path
 CRUMB_V = "solo-mutate-crumb v1"
 
 
+def sha(p: Path) -> str:
+    """sha256 of the bytes on disk: the only evidence a file changed or came back."""
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
 def write_crumb(crumb: Path, target: Path, original: str) -> None:
     """Write the crumb atomically: temp, fsync, rename. Never truncate in place.
 

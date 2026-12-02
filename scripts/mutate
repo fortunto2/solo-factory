@@ -29,7 +29,6 @@ the answer stays with the reader.
 from __future__ import annotations
 
 import ast
-import hashlib
 import os
 import re
 import signal
@@ -60,10 +59,6 @@ MUTATIONS: list[tuple[str, str, str]] = [
     ("boundary moved", r"([^<>=!])>=([^=])", r"\1>\2"),
     ("early return", r"^(\s+)(return \w+.*)$", r"\1return None  # mutant"),
 ]
-
-
-def sha(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
 def run_tests(test_file: Path) -> tuple[int, str]:
@@ -219,6 +214,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _safe_edit import (  # noqa: E402  (path set above; these are scripts, not a package)
     crumb_for,
     read_crumb,  # noqa: F401  — re-exported: tests exercise the production reader
+    sha,
     stale_crumb_refusal,
     write_crumb,
 )
