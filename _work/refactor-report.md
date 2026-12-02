@@ -1,7 +1,13 @@
 # Refactor run, solo-factory, 2026-12-02
 
-Branch `fortunto2/refactor-solo-factory`, 15 commits on top of `main` (5280c83).
-Nothing merged, nothing published, no version bump.
+Branch `fortunto2/refactor-solo-factory`, 17 commits on top of `main` (5280c83).
+Nothing merged, nothing published. Version bumped to 1.105.0 with a CHANGELOG
+entry (commit 16); `make plugin-publish` is left to whoever merges.
+
+Final state: ruff, shellcheck, the pre-commit `ty` invocation and all ten repo
+checkers pass, `check-shippable` included. bats: 625 cases, 0 failing (the
+whole suite ran once at 623; the two cases added after it and every file
+touched after it were re-run on their own, see "Checks").
 
 ## Result
 
@@ -10,12 +16,13 @@ Nothing merged, nothing published, no version bump.
 | Python functions over 150 lines (scripts, hooks, skill scripts) | 5: `gpb main` 580, `witness main` 256, `mutate main` 254, `memory_map audit_memory` 252, `gpb cmd_cycle` 217 | 0 (largest touched: `gpb build_parser` 130) |
 | `scripts/solo-dev.sh` | 1032 lines | 938 |
 | `scripts/solo-research.sh` | 485 lines, did not source `solo-lib.sh` | 391, sources it |
-| Scripts with no test | `memory_map.py`, `solo-research.sh` among them | both tested (15 new bats cases) |
-| bats | 608 passed, 1 failed, 38 files | 623 passed, 0 failed, 40 files |
+| Scripts with no test | `memory_map.py`, `solo-research.sh` among them | both tested (16 new bats cases) |
+| bats | 608 passed, 1 failed, 38 files | 625 passed, 0 failed, 40 files |
 
 ## Baseline (before any change)
 
-Recorded in `_work/baseline/`, produced by `_work/checks.sh baseline` and `scripts/run-tests`.
+Raw outputs were kept in `_work/baseline/` and `_work/after/` until commit 17 removed
+them from the tree; they are in the branch history at `032ea31`.
 
 | check | result |
 |---|---|
@@ -38,8 +45,8 @@ Two reds had causes outside the code I was asked to refactor:
    pre-commit, no commit was possible without either fixing the count or
    `--no-verify`. I fixed the count (commit 1). The check is untouched.
 
-`check-shippable` stays red by design: it asks for a version bump before
-publishing, and publishing is not mine to do.
+`check-shippable` was red because main carried seven user-facing commits
+without a version bump. It is green after commit 16.
 
 ## What changed, per commit
 
@@ -83,7 +90,10 @@ publishing, and publishing is not mine to do.
 11. **test: `launch_in_tmux`**, from the review. One bats case, mock tmux.
 12. **this report** and the `_work/` evidence.
 13. **cleanup after `/simplify`**, see the section below.
-14. **this report, updated.**
+14. **this report, updated** (two commits).
+16. **`95b70aa` release 1.105.0**: version, CHANGELOG, a test for glob stage
+    checks. From the second review, see below.
+17. **`_work/` reduced to this report.**
 
 ## Checks, before and after
 
@@ -96,18 +106,24 @@ publishing, and publishing is not mine to do.
 | bats, whole suite | 608 passed, 1 failed, 38 files | 623 passed, 0 failed, 40 files (see note); 624 with the case added after the review |
 | validate_triggers | 531/531 | 541/541 (the 10 extra are `terminal-eyes`, visible once the submodule is initialised) |
 | check_skills.py | red | pass |
-| check-shippable | red, 7 commits owe a bump | red, 9 commits owe a bump |
+| check-shippable | red, 7 commits owe a bump | pass after the bump to 1.105.0 |
 | check-vacuous-tests | 45 files, 0 findings | 47 files, 0 findings |
-| check-sensor-contract, check-agents, check-promises, check-rules-budget, check-version, check-fixtures | pass | pass |
+| check-sensor-contract, check-agents, check-promises, check-rules-budget, check-version, check-fixtures | pass | pass (check-version at 1.105.0) |
 
-Note on the bats number. The full run (`_work/bats-j2.sh after`, two files at a
+Note on the bats number. The full run (two files at a
 time) printed 622 passed, 1 failed: `sensors.bats` #87, "a foreign GIT_DIR does
 not decide what solo-verify verifies". That test runs `solo-verify` twice and
 requires the same dirty-file scope both times; my runner wrote another output
 file into `_work/after/bats/` between the two runs, and the assertion message
 shows exactly that one file as the difference. Re-run alone on a still tree it
 passes, which is where 623 and 0 comes from. `solo-verify` is not changed on
-this branch. Raw outputs: `_work/baseline/`, `_work/after/`.
+this branch.
+
+After that full run, three commits followed. Each was checked by the files it
+touches, run serially, not by a second full run: the cleanup commit
+(`memory_map` 7/7, `research_pipeline` 8/8, `integration` 10/10, `mutate`
+38/38), and the release commit (`research_pipeline` 9/9, `shippable` 14/14,
+`skill_frontmatter` 9/9). The light check set was re-run on the final tree.
 
 ## Code review of the branch (`/code-review high`, diff against main)
 
@@ -164,6 +180,24 @@ Skipped, with the reason:
   rebuilt per test, mock setup is repeated across bats files, the tmux guard
   is still written in both launchers.** Not introduced by this branch, or
   outside the files it touches.
+
+## Second code review (`/code-review high`, run by Rustam after the cleanup)
+
+No serious bugs. Three nits, all applied:
+
+1. **Scratch files in a public repo.** `_work/` held 72 files: raw check
+   outputs and three one-off scripts, one of which skipped the bats hook and
+   hard-coded this session's commit trailer. Removed from the tree in commit
+   17; only this report stays, because the run was asked to commit it. Delete
+   or move it to `docs/` on merge as you prefer.
+2. **No version bump.** Bumped to 1.105.0 with a CHANGELOG entry that also
+   covers the seven user-facing commits main already carried without one.
+   `scripts/check-version --fix` synced `marketplace.json` and `pyproject.toml`.
+   SKILL.md `metadata.version` of the board skill is not bumped: the run was
+   told to keep every SKILL.md frontmatter identical. ClawHub will want it
+   bumped before `make clawhub-publish S=board`.
+3. **solo-research's glob-aware final status was a silent change.** Now in the
+   CHANGELOG and pinned by a test (`all_stages_done` with a glob stage).
 
 ## Not strictly behaviour-preserving (all unreachable today, listed so nobody is surprised)
 
@@ -243,12 +277,13 @@ Items 1 to 4 are read from the code, not reproduced by running it.
 The machine was at load average 250 to 800 for the whole run and the
 orchestrator asked for at most two workers. So:
 
-- Every commit was made with `SKIP=bats-tests` (pre-commit's own switch). All
+- Every commit was made with `SKIP=bats-tests` (pre-commit's own switch); the
+  merge should go through the normal hook. All
   other hooks ran on every commit: ruff, ruff-format, shellcheck, ty,
   validate_triggers, check_skills, vacuous-tests, env-sensitive-calls.
 - Before each commit I ran the bats files that exercise what it touched,
   serially. The whole suite ran once at the end, two files at a time
-  (`_work/bats-j2.sh`).
+  (a throwaway `xargs -P 2` runner, since removed).
 - Two mistakes of mine, both caught: a commit made while `mutate.bats` was
   running (pre-commit stashes unstaged files, so part of that run saw the old
   file; the file was re-run in full afterwards), and an edit to `solo-dev.sh`
@@ -260,9 +295,10 @@ orchestrator asked for at most two workers. So:
 
 ## Risks for whoever merges
 
-- **Version.** Nothing is bumped. `check-shippable` counts every commit under
-  `scripts/` and `hooks/` as user-facing; bump `plugin.json`, add the CHANGELOG
-  line and run `scripts/check-version --fix` before `make plugin-publish`.
+- **Version.** 1.105.0 is set on this branch. If main gets its own bump before
+  the merge, `plugin.json`, `marketplace.json`, `pyproject.toml` and the top of
+  `CHANGELOG.md` will conflict; keep the higher number and both entries.
+  `uv.lock` still says 1.103.0, as it did on main.
 - **`solo-research.sh` now needs `solo-lib.sh` beside it.** Both ship in
   `scripts/`, so the plugin is fine; anyone who copied the launcher alone is not.
 - **`launch_in_tmux` is tested with a mock tmux only.** The two copies it
@@ -274,8 +310,5 @@ orchestrator asked for at most two workers. So:
   `main`, `call`, `api_key`, `candidates`, `one_sided`, `read_crumb`,
   `write_crumb`. All still exist under those names.
 - `skills/terminal-eyes` is initialised in this worktree only.
-- The Stop gate also lists `_work/*/check-sensor-contract.txt` as HARNESS
-  TOUCHED. Those are saved outputs of that checker, matched by name; no sensor
-  promise changed on this branch.
-- `_work/` holds the baseline outputs and four helper scripts; delete it after
-  reading if it should not live in a public repo.
+- `_work/refactor-report.md` is the only file left in `_work/`. Delete it or
+  move it on merge if it should not live in a public repo.

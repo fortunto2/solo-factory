@@ -1,1 +1,0 @@
-OK version 1.104.0 everywhere (plugin.json, marketplace.json, pyproject.toml, CHANGELOG)

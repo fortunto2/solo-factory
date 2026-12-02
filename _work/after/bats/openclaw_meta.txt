@@ -1,7 +1,0 @@
-1..6
-ok 1 it adds the metadata block once
-ok 2 running it twice changes nothing — the claim, checked
-ok 3 a file with no frontmatter is left exactly as it was
-ok 4 an empty file is left exactly as it was
-ok 5 a horizontal rule in the body survives the rewrite
-ok 6 no test in this file invokes the writer without the seam

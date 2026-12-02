@@ -1,7 +1,0 @@
-1..6
-ok 1 check_control does nothing without control file
-ok 2 check_control stop removes state file and exits
-ok 3 check_control skip sets SKIP_STAGE true
-ok 4 check_control skip resets on next call
-ok 5 check_control pause blocks until file removed
-ok 6 check_control with unknown command does nothing

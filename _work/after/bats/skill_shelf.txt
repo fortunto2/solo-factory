@@ -1,9 +1,0 @@
-1..8
-ok 1 stats counts Skill calls and slash commands, and names the unused
-ok 2 stats over zero transcripts is UNKNOWN, never 'everything unused'
-ok 3 shelve moves the skill out and restore puts it back where it was
-ok 4 shelve from a project dir restores into that project
-ok 5 restore --to puts the skill in another project
-ok 6 a symlinked skill is shelved as the link, its target untouched
-ok 7 shelve refuses a missing skill and an occupied archive slot
-ok 8 list shows archived skills with description, filtered by a query

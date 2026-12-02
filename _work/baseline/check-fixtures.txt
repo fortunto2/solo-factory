@@ -1,1 +1,0 @@
-  3 fixture case(s) checked, 0 repaired

@@ -1,7 +1,0 @@
-1..6
-ok 1 a skill with extractable triggers passes and is listed
-ok 2 a skill with no extractable case is named, not silently dropped
-ok 3 a repository where every skill is silent still says so loudly
-ok 4 a fully covered repository says nothing about gaps
-ok 5 a skill asserting only a negative is named as asserting nothing positive
-ok 6 a real failure is still a failure

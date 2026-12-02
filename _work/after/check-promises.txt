@@ -1,4 +1,0 @@
-
-  10 promise(s): 9 pinned by a named test, 1 declared unpinnable with a reason, 0 unpinned.
-  Bound: this checks the named test EXISTS. Whether it would FAIL if the promise broke is `scripts/mutate`'s question, one promise at a time.
-  UNPINNED, DECLARED — `ty` — no test pins this: nothing exercises this sensor. Found by writing check-promises: `ty` matched 29 test names as a substring of "safety" and "empty", and zero as a subject

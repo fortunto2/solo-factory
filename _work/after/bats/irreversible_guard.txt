@@ -1,7 +1,0 @@
-1..6
-ok 1 the table: dangerous commands are asked about, ordinary ones pass silently
-ok 2 bypassPermissions and dontAsk get a deny with a reason, because no prompt is guaranteed there
-ok 3 an inline VAR=1 prefix does not reach the guard; only the session environment does
-ok 4 a project pattern file adds project-specific deletes
-ok 5 every match is logged once as a JSON line; a pass is not logged
-ok 6 other tools and broken input produce no output

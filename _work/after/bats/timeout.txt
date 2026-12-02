@@ -1,7 +1,0 @@
-1..6
-ok 1 timeout check passes when under limit
-ok 2 timeout check triggers when over limit
-ok 3 timeout check triggers at exact boundary
-ok 4 SOLO_PIPELINE_START_EPOCH preserved across re-exec
-ok 5 timeout with custom max-hours
-ok 6 timeout not triggered with large max-hours

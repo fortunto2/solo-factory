@@ -1,5 +1,0 @@
-1..4
-ok 1 the same repository gives the same answer from a subdirectory
-ok 2 a count that stopped at the cap says it is a floor
-ok 3 a count below the cap is stated plainly, with no floor language
-ok 4 a repository with no AI-TODO and no drift is silent

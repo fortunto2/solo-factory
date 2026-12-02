@@ -1,8 +1,0 @@
-1..7
-ok 1 research: walks research then validate, and stops when both files exist
-ok 2 research: --from validate skips the research stage
-ok 3 research: a stage that never produces its file runs out of iterations
-ok 4 research: no idea is a usage error, an unknown stage is refused
-ok 5 stage_check_done: a file check needs the file, a glob check needs one match
-ok 6 find_next_stage: first stage whose check is missing, -1 when none is
-ok 7 log_duration: minutes since STARTED_AT, and 'unknown' when it does not parse

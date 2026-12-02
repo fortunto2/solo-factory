@@ -1,8 +1,0 @@
-1..7
-ok 1 the loader sorts each file into the kind Claude Code would give it
-ok 2 files under a skill's references/ are not listed as skills
-ok 3 priority rises in listing order, with on-demand files after startup ones
-ok 4 plain view groups always-loaded, conditional, on-demand and skills
-ok 5 audit: every hint fires on the input that earns it
-ok 6 audit: hints do not fire on a tree that has not earned them
-ok 7 --all-projects maps each child project, and a missing directory exits 1
