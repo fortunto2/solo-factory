@@ -105,15 +105,20 @@ else
 fi
 STDERR=$(cat "$ERR"); rm -f "$ERR"
 
+# Keep the turn open and tell the agent why. Never returns.
+block() {
+  jq -n --arg ctx "$1" \
+    '{hookSpecificOutput:{hookEventName:"Stop", continue:true, additionalContext:$ctx}}'
+  exit 0
+}
+
 if [[ "$RC" -eq 124 ]]; then
   # A timed-out run never observed the thing under test. Rule 3a: not a pass.
-  jq -n --arg ctx "The turn cannot end yet: verification did not finish within ${BUDGET}s.
+  block "The turn cannot end yet: verification did not finish within ${BUDGET}s.
 
 A run that was killed observed nothing. This is not a pass and not a failure —
 it is an absence of a result. Narrow the change, run \`solo-verify --files ...\`
-on what matters, or set SOLO_SENSOR_BUDGET deliberately and say why." \
-    '{hookSpecificOutput:{hookEventName:"Stop", continue:true, additionalContext:$ctx}}'
-  exit 0
+on what matters, or set SOLO_SENSOR_BUDGET deliberately and say why."
 fi
 
 if [[ -z "$REC" ]]; then
@@ -121,14 +126,12 @@ if [[ -z "$REC" ]]; then
   # turn that passed — the false green this whole harness exists to prevent, in the
   # gate itself. Its stderr was discarded too, so every named cause solo-verify
   # learned to print went straight to /dev/null.
-  jq -n --arg ctx "The turn cannot end yet: the verifier produced no receipt (exit ${RC}).
+  block "The turn cannot end yet: the verifier produced no receipt (exit ${RC}).
 
 ${STDERR:-It printed nothing on stderr either.}
 
 Nothing was verified. Say plainly that this change is unchecked, or make the
-verifier runnable." \
-    '{hookSpecificOutput:{hookEventName:"Stop", continue:true, additionalContext:$ctx}}'
-  exit 0
+verifier runnable."
 fi
 
 VERDICT=$(printf '%s' "$REC" | jq -r '.verdict // "UNKNOWN"' 2>/dev/null)
@@ -151,12 +154,6 @@ HUMAN=$(printf '%s' "$REC" | jq -r '
 ${UNBOUNDED}"
 [[ -n "$SCOPE_NOTE" ]] && HUMAN="${HUMAN}
 ${SCOPE_NOTE}"
-
-block() {
-  jq -n --arg ctx "$1" \
-    '{hookSpecificOutput:{hookEventName:"Stop", continue:true, additionalContext:$ctx}}'
-  exit 0
-}
 
 case "$VERDICT" in
   FAIL)
