@@ -551,7 +551,7 @@ def _repair_gaps(args, why_not, absence, absence_why, width_note, width_why):
     # cell 3 did not run. The loudest line asserted what the run could not
     # establish, and contradicted its own receipt to do it.
     #
-    # Three things have to hold, and each is a separate question:
+    # Each of these is a separate question:
     missing = []
     if not args.guard:
         missing.append("no --guard, so nothing shows WHICH change makes it")

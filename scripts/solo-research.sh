@@ -227,7 +227,7 @@ echo ""
 
 # --- Launch in tmux: re-exec self inside work pane ---
 if [[ "$NO_DASHBOARD" == "false" ]] && command -v tmux &>/dev/null; then
-  launch_in_tmux "$PROJECT"
+  launch_in_tmux "$PROJECT" "$0"
   exit 0
 fi
 
@@ -339,7 +339,7 @@ If the stage needs to go back (e.g. review found issues), output exactly: <solo:
   PROGRESS_FILE="$ITER_DIR/progress.md"
   COMMIT_SHA=$(git -C "$PROJECT_ROOT" rev-parse --short HEAD 2>/dev/null || echo "none")
   STAGE_RESULT="continuing"
-  if [[ -f "$CHECK" ]]; then
+  if stage_check_done "$CHECK"; then
     STAGE_RESULT="stage complete"
   fi
   LAST_LINES=$(grep -v '^$' "$OUTFILE" | tail -5 | sed 's/^/  > /')
@@ -358,7 +358,7 @@ PROGRESSEOF
   rm -f "$OUTFILE"
 
   # Check output file
-  if [[ -f "$CHECK" ]]; then
+  if stage_check_done "$CHECK"; then
     log_entry "CHECK" "$STAGE_ID | $CHECK -> FOUND"
   else
     log_entry "CHECK" "$STAGE_ID | $CHECK -> NOT FOUND"
@@ -377,12 +377,7 @@ done
 log_duration
 
 # --- Final status ---
-ALL_COMPLETE=false
 if all_stages_done; then
-  ALL_COMPLETE=true
-fi
-
-if [[ "$ALL_COMPLETE" == "true" ]]; then
   echo ""
   echo "Pipeline complete! All stages done."
   log_entry "DONE" "Pipeline complete!"

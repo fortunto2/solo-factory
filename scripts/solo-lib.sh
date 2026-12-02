@@ -255,7 +255,6 @@ find_next_stage() {
       return 0
     fi
   done
-  return 0
 }
 
 # Returns: 0 every stage's check is done, 1 otherwise
@@ -292,16 +291,16 @@ log_duration() {
 # Creates the dashboard session, restarts its log and status panes, re-runs the
 # calling script inside the work pane with --no-dashboard, then attaches.
 # The caller exits afterwards: the pipeline itself runs in the pane.
-# Args: session name (the project)
-# Uses: SCRIPT_DIR, LAUNCH_DIR, SAVED_ARGS, LOG_FILE, STATE_FILE, $0
+# Args: session name (the project), the calling script (its "$0")
+# Uses: SCRIPT_DIR, LAUNCH_DIR, SAVED_ARGS, LOG_FILE, STATE_FILE
 launch_in_tmux() {
-  local name="$1"
+  local name="$1" script="$2"
   local REEXEC arg pane_id WORK_PANE LOG_PANE STATUS_PANE STATUS_CMD
   local -a PANE_IDS
   "$SCRIPT_DIR/solo-dashboard.sh" create "$name"
 
   # Build re-exec command with --no-dashboard
-  REEXEC="cd $(printf '%q' "$LAUNCH_DIR") && $(printf '%q' "$SCRIPT_DIR/$(basename "$0")")"
+  REEXEC="cd $(printf '%q' "$LAUNCH_DIR") && $(printf '%q' "$SCRIPT_DIR/$(basename "$script")")"
   for arg in "${SAVED_ARGS[@]}"; do
     REEXEC+=" $(printf '%q' "$arg")"
   done

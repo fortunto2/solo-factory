@@ -153,7 +153,7 @@ EOF2
   SAVED_ARGS=("My Idea" --max 3)
   LOG_FILE="$BATS_TEST_TMPDIR/pipeline.log"
   STATE_FILE="$BATS_TEST_TMPDIR/state.md"
-  run launch_in_tmux proj
+  run launch_in_tmux proj "/elsewhere/solo-research.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Pipeline running in tmux session: solo-proj"* ]]
   [[ "$output" == *"Cancel: rm $STATE_FILE"* ]]
@@ -164,7 +164,7 @@ EOF2
   # The work pane (the first one) gets: cd to where we were launched, the caller's
   # script out of SCRIPT_DIR, every original argument quoted, then the flag.
   REEXEC=$(grep '^send-keys -t %1 cd ' "$FAKE/calls")
-  [[ "$REEXEC" == *"cd /some/launch\\ dir && $FAKE/"* ]]
+  [[ "$REEXEC" == *"cd /some/launch\\ dir && $FAKE/solo-research.sh My"* ]]
   [[ "$REEXEC" == *" My\\ Idea --max 3 --no-dashboard C-m" ]]
   # The log pane tails this run's log, the status pane watches this project.
   grep -q "^send-keys -t %2 tail -f '$LOG_FILE' C-m" "$FAKE/calls"

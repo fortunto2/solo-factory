@@ -26,6 +26,7 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 # ── Rich (optional, fallback to plain text) ───────────────────────
@@ -71,9 +72,9 @@ class MemoryFile:
             return f"{self.loaded_lines}/{self.lines} lines"
         return f"{self.lines} lines"
 
-    @property
+    @cached_property
     def chars(self) -> int:
-        """Approximate char count."""
+        """Approximate char count. Read once: every view asks for it several times."""
         try:
             return len(self.path.read_text())
         except Exception:
@@ -399,6 +400,14 @@ class Partition:
     base_chars: int  # always loaded
     max_chars: int  # every conditional rule active
 
+    @property
+    def base_pct(self) -> int:
+        return int(self.base_chars / CONTEXT_BUDGET * 100)
+
+    @property
+    def max_pct(self) -> int:
+        return int(self.max_chars / CONTEXT_BUDGET * 100)
+
 
 def partition(memories: list[MemoryFile]) -> Partition:
     startup = [
@@ -462,8 +471,7 @@ def _audit_budget(part: Partition) -> list[str]:
     """Base = always loaded, max = all rules active."""
     budget = CONTEXT_BUDGET
     base_chars, max_chars = part.base_chars, part.max_chars
-    base_pct = int(base_chars / budget * 100)
-    max_pct = int(max_chars / budget * 100)
+    base_pct, max_pct = part.base_pct, part.max_pct
     if part.conditional:
         hints = [
             f"BUDGET: base {base_chars:,}c ({base_pct}%) / max {max_chars:,}c ({max_pct}%) of {budget // 1000}k"
@@ -505,7 +513,7 @@ def _audit_dead_rules(startup: list[MemoryFile], cwd: Path) -> list[str]:
     hints = []
     for m in startup:
         if m.conditional and m.paths_filter:
-            if not any(list(cwd.glob(pattern)) for pattern in m.paths_filter):
+            if not any(next(cwd.glob(p), None) for p in m.paths_filter):
                 hints.append(
                     f"DEAD RULE: {short_path(m.path)} — paths: {m.paths_filter} match no files in {short_path(cwd)}"
                 )
@@ -543,7 +551,7 @@ def _audit_essential_sections(cwd: Path) -> list[str]:
     if not cwd_claude.exists():
         return []
     try:
-        headers = set(section_headers(cwd_claude.read_text().lower()))
+        headers = set(section_headers(cwd_claude.read_text()))
     except Exception:
         return []
     missing = []
@@ -646,10 +654,10 @@ def _audit_skills(skills: list[MemoryFile]) -> list[str]:
         return []
     proper, legacy, _refs = split_skills(skills)
     # Grouped by folder, folders in order of first appearance.
-    folders = list(dict.fromkeys(s.path.parent for s in skills))
+    order = {p: i for i, p in enumerate(dict.fromkeys(s.path.parent for s in skills))}
     hints = [
         f"LEGACY SKILL: {short_path(f.path)} — migrate to {f.path.parent.name}/SKILL.md"
-        for f in sorted(legacy, key=lambda f: folders.index(f.path.parent))
+        for f in sorted(legacy, key=lambda f: order[f.path.parent])
     ]
     for s in proper:
         hints.extend(_audit_skill_frontmatter(s))
@@ -660,9 +668,11 @@ def _audit_skills(skills: list[MemoryFile]) -> list[str]:
     return hints
 
 
-def audit_memory(memories: list[MemoryFile], cwd: Path | None = None) -> list[str]:
+def audit_memory(
+    memories: list[MemoryFile], cwd: Path | None = None, part: Partition | None = None
+) -> list[str]:
     """Analyze memory map and return optimization hints."""
-    part = partition(memories)
+    part = part or partition(memories)
     startup = part.startup
 
     hints = _audit_broken_symlinks(memories)
@@ -758,8 +768,7 @@ def display_rich(
 
     # Budget line
     budget = CONTEXT_BUDGET
-    base_pct = int(base_chars / budget * 100)
-    max_pct = int(max_chars / budget * 100)
+    base_pct, max_pct = part.base_pct, part.max_pct
     budget_style = "green" if base_pct < 50 else ("yellow" if base_pct < 75 else "red")
     tree.add(
         f"[{budget_style}]Budget: {base_chars:,}c base ({base_pct}%)"
@@ -827,7 +836,7 @@ def display_rich(
 
     # Audit
     if show_audit:
-        hints = audit_memory(memories, cwd)
+        hints = audit_memory(memories, cwd, part)
         if hints:
             console.print()
             table = Table(title="Audit Hints", border_style="yellow", show_lines=True)
@@ -874,8 +883,7 @@ def display_plain(
         print(f"  Git: {git_root}")
     print(f"  Project key: {get_project_key(cwd)}")
     budget = CONTEXT_BUDGET
-    base_pct = int(base_chars / budget * 100)
-    max_pct = int(max_chars / budget * 100)
+    base_pct, max_pct = part.base_pct, part.max_pct
     budget_line = f"  Budget: {base_chars:,}c base ({base_pct}%)"
     if conditional:
         budget_line += f" / {max_chars:,}c max ({max_pct}%)"
@@ -929,7 +937,7 @@ def display_plain(
         print()
 
     if show_audit:
-        hints = audit_memory(memories, cwd)
+        hints = audit_memory(memories, cwd, part)
         print(f"  {'─' * 50}")
         print("  Audit:")
         for h in hints:

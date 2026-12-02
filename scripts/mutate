@@ -221,7 +221,11 @@ from _safe_edit import (  # noqa: E402  (path set above; these are scripts, not 
 
 
 class _Exit(Exception):
-    """Leave main with this exit code. The reason is already on stderr."""
+    """Leave main with this exit code. The reason is already on stderr.
+
+    For the steps that return a value and so cannot return a code; a function
+    that returns the exit code itself just returns it.
+    """
 
     def __init__(self, code: int):
         super().__init__(code)
@@ -431,7 +435,7 @@ def _report(killed: list[str], survived: list[str], outcomes: list) -> int:
             "the construct you changed.",
             file=sys.stderr,
         )
-        raise _Exit(2)
+        return 2
     print(
         f"\n{len(killed)} killed, {len(survived)} survived, of {len(killed) + len(survived)}"
     )
@@ -474,9 +478,7 @@ def _main(argv: list[str]) -> int:
         return 2
 
     text = target.read_text()
-    only = None
-    if "--changed" in argv:
-        only = _changed_scope(target)
+    only = _changed_scope(target) if "--changed" in argv else None
     if "--replace" in argv:
         cands = _explicit_replacement(argv, text, target)
     else:

@@ -818,7 +818,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def cmd_owed(args, key) -> int:
     """Which of our threads is waiting on us."""
-    # Which of OUR threads is waiting on us. The inbox does not answer this: its
+    # The inbox does not answer this: its
     # resume cursor starts where the last walk ended, so a reply older than that
     # is invisible forever. Measured 2026-09-09 — a substantial answer in the
     # thread MISSION.md ranks highest had sat unanswered for ~9000 seq, and the

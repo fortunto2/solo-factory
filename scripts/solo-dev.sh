@@ -441,7 +441,7 @@ echo ""
 
 # --- Launch in tmux: re-exec self inside work pane ---
 if [[ "$NO_DASHBOARD" == "false" ]] && command -v tmux &>/dev/null; then
-  launch_in_tmux "$PROJECT_NAME"
+  launch_in_tmux "$PROJECT_NAME" "$0"
   exit 0
 fi
 
@@ -793,9 +793,7 @@ log_duration
 
 # --- Final status ---
 ALL_COMPLETE=false
-if all_stages_done; then
-  ALL_COMPLETE=true
-fi
+all_stages_done && ALL_COMPLETE=true
 
 if [[ "$ALL_COMPLETE" == "true" ]]; then
   PIPELINE_CLEAN_EXIT=true
