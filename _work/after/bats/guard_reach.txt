@@ -1,0 +1,7 @@
+1..6
+ok 1 the fixtures guard fires on the lint config, not only on the fixtures
+ok 2 a guard fires when its own implementation changes
+ok 3 the per-file hook and the sweep are separate entries, because the shape differs
+ok 4 the per-file pattern still matches the script's own selector
+ok 5 the commit gate excludes the blind-spot corpus and says so in its name
+ok 6 make test still runs the corpus the gate skips

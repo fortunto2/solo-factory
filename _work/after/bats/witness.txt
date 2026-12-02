@@ -1,0 +1,36 @@
+1..35
+ok 1 a discriminating witness on a real tightening reads REPAIR
+ok 2 no --guard is PARTIAL, never REPAIR — no guard was named
+ok 3 a guard with an unanswerable assertion delta is PARTIAL, not REPAIR
+ok 4 a witness the parent already passes reads RETREAT-SHAPED
+ok 5 a --name matching nothing is UNKNOWN, never a clean pass
+ok 6 an absent parent revision is UNKNOWN, not a passing cell 2
+ok 7 the subject is restored byte-for-byte even when a cell fails
+ok 8 omitting --guard says cell 3 did not run
+ok 9 a partial retreat is REPAIR on the cells and reported by the delta
+ok 10 an unweakened witness gets no ALSO line
+ok 11 an unreachable solo-verify is UNCHECKED, never 'no weakening'
+ok 12 an absence-only witness is PARTIAL even when every cell holds
+ok 13 an absence-only witness is named, with what hides it
+ok 14 the REPAIR bound says what neither check weighs
+ok 15 an unreachable check-vacuous-tests is UNCHECKED, never 'no weakening'
+ok 16 width counts assertions that individually fail the parent
+ok 17 a witness that grew while narrowing shows a lower width
+ok 18 width is UNCHECKED when something else fails the parent
+ok 19 the stated bound changes with what actually ran
+ok 20 the witness file is restored after a width run
+ok 21 width 0 while the witness fails the parent is UNCHECKED, not a low score
+ok 22 bats aborts on the first failing assertion — the premise, pinned
+ok 23 a witness that narrowed across the change is a retreat, not a REPAIR
+ok 24 a witness that did not narrow says so, rather than staying silent
+ok 25 an unchanged witness file says there is nothing to compare
+ok 26 the witness file survives a comparison that rewrites it twice
+ok 27 an equal width is not a narrowing
+ok 28 a parent width that could not be measured is not 'not narrowed'
+ok 29 an unmeasurable parent width demotes: a check that could not run leaves no green
+ok 30 the verdict reads a state, not a word inside a sentence
+ok 31 the bound distinguishes 'no change to compare' from 'could not compare'
+ok 32 SIGTERM mid-run restores BOTH the subject and the test file
+ok 33 a record for EITHER file makes the next run refuse
+ok 34 one implementation of the crumb, not two
+ok 35 SIGKILL leaves a record for the test file, which is what the crumb is for

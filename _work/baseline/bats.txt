@@ -1,0 +1,9 @@
+
+=== skill_frontmatter.bats ===
+1..9
+not ok 9 the doc-count check runs on this repo and stays out of a scratch one
+# (in test file tests/skill_frontmatter.bats, line 136)
+#   `[ "$status" -eq 0 ]' failed
+  608 passed, 1 failed across 38 file(s)
+python3 scripts/run-tests  139.15s user 126.70s system 58% cpu 7:35.55 total
+exit=1

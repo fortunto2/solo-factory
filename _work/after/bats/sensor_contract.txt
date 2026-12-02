@@ -1,0 +1,11 @@
+1..10
+ok 1 the real file passes, and says how many call sites it checked
+ok 2 a skip with no kind is caught
+ok 3 a skip with no reason is caught
+ok 4 an empty reason is caught
+ok 5 an unknown kind is caught
+ok 6 a correct skip is left alone
+ok 7 a pass or fail Result is not governed by this check
+ok 8 the word skip inside prose is not a call site
+ok 9 zero call sites is UNKNOWN, never a clean pass
+ok 10 the summary names the file it walked, and what it does not cover

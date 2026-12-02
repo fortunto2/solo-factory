@@ -1,0 +1,10 @@
+1..9
+ok 1 a clean machine says what it checked, not just ok
+ok 2 a copy under the PUBLISHED name is caught — the shape that was invisible
+ok 3 a copy under the repo's own directory name is still caught
+ok 4 a symlink into the repo is a duplicate too: one skill, two descriptions
+ok 5 the shared store accepts a symlink into the repo and refuses a copy
+ok 6 a symlink in the shared store pointing somewhere else is named as such
+ok 7 an absent shared store is a stated skip, not silence
+ok 8 a project registering a plugin skill a second time is caught
+ok 9 a project's own skill is left alone

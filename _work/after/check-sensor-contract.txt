@@ -1,0 +1,2 @@
+  32 skip call site(s) in solo-verify, 0 violation(s)
+  scope: solo-verify only — this contract governs its Result(...) skips. Other scripts have their own UNKNOWN paths and are not covered here.

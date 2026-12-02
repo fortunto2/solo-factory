@@ -1,0 +1,6 @@
+1..5
+ok 1 a valid file is silent
+ok 2 a broken file is reported as broken
+ok 3 an unreadable file is NOT CHECKED, not SYNTAX BROKEN
+ok 4 javascript with no node says so instead of passing in silence
+ok 5 a valid javascript file with node available is still silent

@@ -1,0 +1,280 @@
+error[unresolved-import]: Cannot resolve imported module `yaml`
+  --> scripts/check_skills.py:27:8
+   |
+25 | from pathlib import Path
+26 |
+27 | import yaml
+   |        ^^^^
+28 |
+29 | # Anchored to this repository, which is right for a repo-only check — and it left
+   |
+info: Searched in the following paths during module resolution:
+info:   1. <repo> (extra search path specified on the CLI or in your config file)
+info:   2. /Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/Modules (extra search path specified on the CLI or in your config file)
+info:   3. vendored://stdlib (stdlib typeshed stubs vendored by ty)
+info:   4. ~/.local/share/uv/tools/ty/lib/python3.10/site-packages (site-packages)
+info: make sure your Python environment is properly configured: https://docs.astral.sh/ty/modules/#python-environment
+info: rule `unresolved-import` is enabled by default
+
+error[unresolved-import]: Cannot resolve imported module `secret_guard`
+  --> scripts/keycheck:29:8
+   |
+28 | sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
+29 | import secret_guard as sg  # noqa: E402
+   |        ^^^^^^^^^^^^^^^^^^
+30 |
+31 | CONFIG = re.compile(r"(^\.env.*|.*\.(env|json|ya?ml|toml|ini|cfg|conf|jsonl)$|.*rc$)")
+   |
+info: Searched in the following paths during module resolution:
+info:   1. <repo> (extra search path specified on the CLI or in your config file)
+info:   2. /Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/Modules (extra search path specified on the CLI or in your config file)
+info:   3. vendored://stdlib (stdlib typeshed stubs vendored by ty)
+info:   4. ~/.local/share/uv/tools/ty/lib/python3.10/site-packages (site-packages)
+info: make sure your Python environment is properly configured: https://docs.astral.sh/ty/modules/#python-environment
+info: rule `unresolved-import` is enabled by default
+
+error[invalid-argument-type]: Method `__getitem__` of type `Overload[(key: SupportsIndex | slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex | None], /) -> LiteralString, (key: SupportsIndex | slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex | None], /) -> str]` cannot be called with key of type `Literal["result"]` on object of type `str`
+   --> scripts/keycheck:134:30
+    |
+132 |         ok = code == 200 and isinstance(b, dict) and b.get("ok")
+133 |         return (
+134 |             ("LIVE", f"bot @{b['result'].get('username')}")
+    |                              ^
+135 |             if ok
+136 |             else ("DEAD", f"http {code}")
+    |
+info: rule `invalid-argument-type` is enabled by default
+
+error[unresolved-attribute]: Attribute `get` is not defined on `str` in union `dict[Unknown, Unknown] | str`
+   --> scripts/keycheck:144:31
+    |
+142 |         ok = isinstance(b, dict) and b.get("ok")
+143 |         return (
+144 |             ("LIVE", f"slack:{b.get('team')}/{b.get('user')}")
+    |                               ^^^^^
+145 |             if ok
+146 |             else ("DEAD", str(b.get("error") if isinstance(b, dict) else code))
+    |
+info: rule `unresolved-attribute` is enabled by default
+
+error[unresolved-attribute]: Attribute `get` is not defined on `str` in union `dict[Unknown, Unknown] | str`
+   --> scripts/keycheck:144:47
+    |
+142 |         ok = isinstance(b, dict) and b.get("ok")
+143 |         return (
+144 |             ("LIVE", f"slack:{b.get('team')}/{b.get('user')}")
+    |                                               ^^^^^
+145 |             if ok
+146 |             else ("DEAD", str(b.get("error") if isinstance(b, dict) else code))
+    |
+info: rule `unresolved-attribute` is enabled by default
+
+error[invalid-argument-type]: Method `__getitem__` of type `Overload[(key: SupportsIndex | slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex | None], /) -> LiteralString, (key: SupportsIndex | slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex | None], /) -> str]` cannot be called with key of type `Literal["result"]` on object of type `str`
+   --> scripts/keycheck:188:42
+    |
+186 |         ok = isinstance(b, dict) and b.get("success")
+187 |         return (
+188 |             ("LIVE", f"cloudflare token {b['result'].get('status')}")
+    |                                          ^
+189 |             if ok
+190 |             else ("DEAD", f"http {code}")
+    |
+info: rule `invalid-argument-type` is enabled by default
+
+error[unresolved-import]: Cannot resolve imported module `rich.console`
+  --> scripts/memory_map.py:34:10
+   |
+33 | try:
+34 |     from rich.console import Console
+   |          ^^^^^^^^^^^^
+35 |     from rich.panel import Panel
+36 |     from rich.table import Table
+   |
+info: Searched in the following paths during module resolution:
+info:   1. <repo> (extra search path specified on the CLI or in your config file)
+info:   2. /Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/Modules (extra search path specified on the CLI or in your config file)
+info:   3. vendored://stdlib (stdlib typeshed stubs vendored by ty)
+info:   4. ~/.local/share/uv/tools/ty/lib/python3.10/site-packages (site-packages)
+info: make sure your Python environment is properly configured: https://docs.astral.sh/ty/modules/#python-environment
+info: rule `unresolved-import` is enabled by default
+
+error[unresolved-import]: Cannot resolve imported module `rich.panel`
+  --> scripts/memory_map.py:35:10
+   |
+33 | try:
+34 |     from rich.console import Console
+35 |     from rich.panel import Panel
+   |          ^^^^^^^^^^
+36 |     from rich.table import Table
+37 |     from rich.text import Text
+   |
+info: Searched in the following paths during module resolution:
+info:   1. <repo> (extra search path specified on the CLI or in your config file)
+info:   2. /Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/Modules (extra search path specified on the CLI or in your config file)
+info:   3. vendored://stdlib (stdlib typeshed stubs vendored by ty)
+info:   4. ~/.local/share/uv/tools/ty/lib/python3.10/site-packages (site-packages)
+info: make sure your Python environment is properly configured: https://docs.astral.sh/ty/modules/#python-environment
+info: rule `unresolved-import` is enabled by default
+
+error[unresolved-import]: Cannot resolve imported module `rich.table`
+  --> scripts/memory_map.py:36:10
+   |
+34 |     from rich.console import Console
+35 |     from rich.panel import Panel
+36 |     from rich.table import Table
+   |          ^^^^^^^^^^
+37 |     from rich.text import Text
+38 |     from rich.tree import Tree
+   |
+info: Searched in the following paths during module resolution:
+info:   1. <repo> (extra search path specified on the CLI or in your config file)
+info:   2. /Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/Modules (extra search path specified on the CLI or in your config file)
+info:   3. vendored://stdlib (stdlib typeshed stubs vendored by ty)
+info:   4. ~/.local/share/uv/tools/ty/lib/python3.10/site-packages (site-packages)
+info: make sure your Python environment is properly configured: https://docs.astral.sh/ty/modules/#python-environment
+info: rule `unresolved-import` is enabled by default
+
+error[unresolved-import]: Cannot resolve imported module `rich.text`
+  --> scripts/memory_map.py:37:10
+   |
+35 |     from rich.panel import Panel
+36 |     from rich.table import Table
+37 |     from rich.text import Text
+   |          ^^^^^^^^^
+38 |     from rich.tree import Tree
+   |
+info: Searched in the following paths during module resolution:
+info:   1. <repo> (extra search path specified on the CLI or in your config file)
+info:   2. /Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/Modules (extra search path specified on the CLI or in your config file)
+info:   3. vendored://stdlib (stdlib typeshed stubs vendored by ty)
+info:   4. ~/.local/share/uv/tools/ty/lib/python3.10/site-packages (site-packages)
+info: make sure your Python environment is properly configured: https://docs.astral.sh/ty/modules/#python-environment
+info: rule `unresolved-import` is enabled by default
+
+error[unresolved-import]: Cannot resolve imported module `rich.tree`
+  --> scripts/memory_map.py:38:10
+   |
+36 |     from rich.table import Table
+37 |     from rich.text import Text
+38 |     from rich.tree import Tree
+   |          ^^^^^^^^^
+39 |
+40 |     HAS_RICH = True
+   |
+info: Searched in the following paths during module resolution:
+info:   1. <repo> (extra search path specified on the CLI or in your config file)
+info:   2. /Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/Modules (extra search path specified on the CLI or in your config file)
+info:   3. vendored://stdlib (stdlib typeshed stubs vendored by ty)
+info:   4. ~/.local/share/uv/tools/ty/lib/python3.10/site-packages (site-packages)
+info: make sure your Python environment is properly configured: https://docs.astral.sh/ty/modules/#python-environment
+info: rule `unresolved-import` is enabled by default
+
+error[unresolved-import]: Cannot resolve imported module `_safe_edit`
+   --> scripts/mutate:219:6
+    |
+218 | sys.path.insert(0, str(Path(__file__).resolve().parent))
+219 | from _safe_edit import (  # noqa: E402  (path set above; these are scripts, not a package)
+    |      ^^^^^^^^^^
+220 |     crumb_for,
+221 |     read_crumb,  # noqa: F401  — re-exported: tests exercise the production reader
+    |
+info: Searched in the following paths during module resolution:
+info:   1. <repo> (extra search path specified on the CLI or in your config file)
+info:   2. /Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/Modules (extra search path specified on the CLI or in your config file)
+info:   3. vendored://stdlib (stdlib typeshed stubs vendored by ty)
+info:   4. ~/.local/share/uv/tools/ty/lib/python3.10/site-packages (site-packages)
+info: make sure your Python environment is properly configured: https://docs.astral.sh/ty/modules/#python-environment
+info: rule `unresolved-import` is enabled by default
+
+error[unresolved-attribute]: Attribute `strip` is not defined on `None` in union `str | None`
+   --> scripts/mutate:230:15
+    |
+228 |     args = [a for a in argv[1:] if not a.startswith("--")]
+229 |     if not args:
+230 |         print(__doc__.strip().splitlines()[-2].strip(), file=sys.stderr)
+    |               ^^^^^^^^^^^^^
+231 |         return 2
+232 |     target = Path(args[0])
+    |
+info: rule `unresolved-attribute` is enabled by default
+
+error[not-subscriptable]: Cannot subscript object of type `None` with no `__getitem__` method
+   --> scripts/solo-verify:550:30
+    |
+548 |                         f"{rel(root, f)}:{exc.lineno or 1} {exc.msg} — parsed by "
+549 |                         f"Python {running[0]}.{running[1]}, but this project requires "
+550 |                         f">={floor[0]}.{floor[1]}. UNCHECKED, not broken: run the "
+    |                              ^^^^^^^^
+551 |                         f"verifier under the project's own interpreter to find out."
+552 |                     )
+    |
+info: rule `not-subscriptable` is enabled by default
+
+error[not-subscriptable]: Cannot subscript object of type `None` with no `__getitem__` method
+   --> scripts/solo-verify:550:41
+    |
+548 |                         f"{rel(root, f)}:{exc.lineno or 1} {exc.msg} — parsed by "
+549 |                         f"Python {running[0]}.{running[1]}, but this project requires "
+550 |                         f">={floor[0]}.{floor[1]}. UNCHECKED, not broken: run the "
+    |                                         ^^^^^^^^
+551 |                         f"verifier under the project's own interpreter to find out."
+552 |                     )
+    |
+info: rule `not-subscriptable` is enabled by default
+
+error[not-subscriptable]: Cannot subscript object of type `None` with no `__getitem__` method
+   --> scripts/solo-verify:587:22
+    |
+585 |                 f"every file in scope failed to parse under Python "
+586 |                 f"{running[0]}.{running[1]} while the project requires "
+587 |                 f">={floor[0]}.{floor[1]} — nothing was checked"
+    |                      ^^^^^^^^
+588 |             ),
+589 |             skip_kind=UNAVAILABLE,
+    |
+info: rule `not-subscriptable` is enabled by default
+
+error[not-subscriptable]: Cannot subscript object of type `None` with no `__getitem__` method
+   --> scripts/solo-verify:587:33
+    |
+585 |                 f"every file in scope failed to parse under Python "
+586 |                 f"{running[0]}.{running[1]} while the project requires "
+587 |                 f">={floor[0]}.{floor[1]} — nothing was checked"
+    |                                 ^^^^^^^^
+588 |             ),
+589 |             skip_kind=UNAVAILABLE,
+    |
+info: rule `not-subscriptable` is enabled by default
+
+error[unresolved-import]: Cannot resolve imported module `yaml`
+  --> scripts/validate_triggers.py:31:8
+   |
+29 | from pathlib import Path
+30 |
+31 | import yaml
+   |        ^^^^
+   |
+info: Searched in the following paths during module resolution:
+info:   1. <repo> (extra search path specified on the CLI or in your config file)
+info:   2. /Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/Modules (extra search path specified on the CLI or in your config file)
+info:   3. vendored://stdlib (stdlib typeshed stubs vendored by ty)
+info:   4. ~/.local/share/uv/tools/ty/lib/python3.10/site-packages (site-packages)
+info: make sure your Python environment is properly configured: https://docs.astral.sh/ty/modules/#python-environment
+info: rule `unresolved-import` is enabled by default
+
+error[unresolved-import]: Cannot resolve imported module `_safe_edit`
+  --> scripts/witness:44:6
+   |
+43 | sys.path.insert(0, str(Path(__file__).resolve().parent))
+44 | from _safe_edit import protect, stale_crumb_refusal  # noqa: E402
+   |      ^^^^^^^^^^
+   |
+info: Searched in the following paths during module resolution:
+info:   1. <repo> (extra search path specified on the CLI or in your config file)
+info:   2. /Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/Modules (extra search path specified on the CLI or in your config file)
+info:   3. vendored://stdlib (stdlib typeshed stubs vendored by ty)
+info:   4. ~/.local/share/uv/tools/ty/lib/python3.10/site-packages (site-packages)
+info: make sure your Python environment is properly configured: https://docs.astral.sh/ty/modules/#python-environment
+info: rule `unresolved-import` is enabled by default
+
+Found 19 diagnostics

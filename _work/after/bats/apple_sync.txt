@@ -1,0 +1,5 @@
+1..4
+ok 1 the old order leaves the destination absent while copying
+ok 2 under the staged order, an absent destination always has its content beside it
+ok 3 a kill at any point leaves the content recoverable
+ok 4 the script itself uses the staged order, not delete-then-copy

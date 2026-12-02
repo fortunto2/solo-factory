@@ -1,0 +1,5 @@
+1..4
+ok 1 a state file missing optional fields does not kill the hook
+ok 2 a signal in the transcript is acted on
+ok 3 an unreadable transcript is named, not read as no signal
+ok 4 no active pipeline stays silent

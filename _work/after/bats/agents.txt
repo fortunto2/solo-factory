@@ -1,0 +1,9 @@
+1..8
+ok 1 a well-formed agent passes, and the summary names its scope
+ok 2 a name that does not match the filename is caught
+ok 3 a missing description is caught, with why it matters
+ok 4 a description too short to describe when to trigger is caught
+ok 5 a file with no frontmatter at all is caught
+ok 6 an empty agents directory is UNKNOWN, not a clean bill
+ok 7 an absent directory is UNKNOWN too, and says nothing was checked
+ok 8 this repository's own agents pass

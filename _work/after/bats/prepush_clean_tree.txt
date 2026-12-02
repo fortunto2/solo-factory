@@ -1,0 +1,7 @@
+1..6
+ok 1 a clean commit passes although the working tree is broken
+ok 2 a broken commit fails although the working tree is fixed
+ok 3 a push that only deletes refs runs no check
+ok 4 untracked data dirs named in SOLO_PREPUSH_LINK are visible to the check
+ok 5 no leftover worktrees after a run
+ok 6 SOLO_PREPUSH_DIR keeps one worktree at a stable path and moves it to each pushed commit

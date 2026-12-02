@@ -1,0 +1,5 @@
+1..4
+ok 1 the generator writes where it is told, not into the repository
+ok 2 what the generator produces passes the frontmatter validator
+ok 3 what the generator produces yields POSITIVE trigger cases
+ok 4 the template still carries the one form the extractor reads

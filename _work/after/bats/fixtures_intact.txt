@@ -1,0 +1,14 @@
+1..13
+ok 1 the pack is intact and says how many cases it checked
+ok 2 a repaired case is caught and named
+ok 3 a missing pack is UNKNOWN, never a clean bill
+ok 4 the linter leaves the fixtures alone
+ok 5 every expected bucket is one the derivation rules define
+ok 6 a bucket the rules do not define is caught
+ok 7 the derivation rules are stated in observable terms, not our wording
+ok 8 silence is its own bucket, not clean
+ok 9 our own verifier can be classified under the four-state rules
+ok 10 the published pack is compared, and a local-only edit is caught
+ok 11 a fetch that could not happen is UNCHECKED, never 'same'
+ok 12 without --published it still checks the working tree only
+ok 13 a 200 with an empty body is UNCHECKED, not a match

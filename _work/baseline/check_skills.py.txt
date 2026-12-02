@@ -1,0 +1,3 @@
+FAIL  terminal-eyes: no SKILL.md
+
+1 problem(s) in 72 skill(s).

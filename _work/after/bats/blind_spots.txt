@@ -1,0 +1,12 @@
+1..11
+ok 1 it reports both numbers and they add up
+ok 2 a stack is measured only where its toolchain exists
+ok 3 the Go markers name a diagnostic, never just a filename
+ok 4 every miss is named, so the blind spots are published not summarised
+ok 5 it refuses to credit a coincidental finding as a detection
+ok 6 a caught case names the rule that caught it
+ok 7 the receipt's meaning is stated, not left to the reader
+ok 8 the marker control runs before any score is reported
+ok 9 a marker that names its own file refuses to produce a score
+ok 10 the denominator is what was planted, not what came back
+ok 11 a case that produces no verdict is UNKNOWN, not a lower score

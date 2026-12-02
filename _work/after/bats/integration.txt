@@ -1,0 +1,11 @@
+1..10
+ok 1 integration: happy path — build→deploy→review completes
+ok 2 integration: pipeline log file created
+ok 3 integration: redo cycles back to build
+ok 4 integration: circuit breaker aborts after 3 identical failures
+ok 5 integration: rate limit triggers backoff and retry
+ok 6 integration: plan queue cycles to next plan
+ok 7 integration: global timeout stops pipeline
+ok 8 integration: stop control file halts pipeline
+ok 9 integration: three identical failures stop the pipeline
+ok 10 integration: a skip control file advances past the stuck stage

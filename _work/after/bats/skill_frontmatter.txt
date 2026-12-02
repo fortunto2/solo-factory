@@ -1,0 +1,10 @@
+1..9
+ok 1 a well-formed skill passes
+ok 2 a name that does not match its directory is caught
+ok 3 a missing description is caught
+ok 4 a missing version is caught, because it blocks publishing
+ok 5 the count in the summary is the number of skills examined
+ok 6 an empty skills directory is not reported as everything being fine
+ok 7 every skill in this repository carries an openclaw block
+ok 8 add-openclaw-meta is idempotent, checked by running it twice
+ok 9 the doc-count check runs on this repo and stays out of a scratch one

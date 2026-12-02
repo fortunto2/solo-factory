@@ -1,0 +1,25 @@
+1..24
+ok 1 solo-verify on an unresolvable file is UNKNOWN, not a pass
+ok 2 check-vacuous-tests on a non-test path is UNKNOWN, not a pass
+ok 3 list-env-sensitive-calls finding nothing is UNKNOWN, not a clean sweep
+ok 4 mutate on a missing file is UNKNOWN, not zero survivors
+ok 5 witness on a missing subject is UNKNOWN, not a passing cell
+ok 6 the probe shape that produced a false clean sweep is itself caught
+ok 7 a --root that is not a directory is UNKNOWN, not PARTIAL with exit 0
+ok 8 a file outside --root is refused rather than misattributed
+ok 9 a file inside the root is still verified — the guard is not a wall
+ok 10 list-env-sensitive-calls says the root is missing, not that it found nothing
+ok 11 a root that is a file is refused too, not walked as empty
+ok 12 witness blames the root the caller got wrong, not the subject
+ok 13 a real directory is still walked — the guards are not walls
+ok 14 git unreachable is named, not reported as no changed files
+ok 15 a directory that is not a repository says so
+ok 16 a real repository with a real change is still verified
+ok 17 an empty scope in a real repository still says exactly that
+ok 18 a file in scope that cannot be read is named, not silently dropped
+ok 19 a readable tree says nothing about unreadability
+ok 20 the unreadable file is still not counted as parsed
+ok 21 every script that claims the UNKNOWN contract has a degenerate probe here
+ok 22 each probed script answers UNKNOWN and proves it ran
+ok 23 every checker is reachable from a make target, so make help enumerates them
+ok 24 make help really lists the targets, so the guarantee above means something

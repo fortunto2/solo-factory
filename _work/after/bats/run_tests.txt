@@ -1,0 +1,6 @@
+1..5
+ok 1 an unrecognised argument is a refusal, not a silent full run
+ok 2 --exclude removes exactly what it names, and the receipt says so
+ok 3 excluding everything is UNKNOWN, never a clean run over nothing
+ok 4 a file that collects no tests fails, because bats exits 0 on one
+ok 5 a failing file is NAMED, with its own output

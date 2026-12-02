@@ -1,0 +1,97 @@
+1..96
+ok 1 a first run is baseline, never a pass
+ok 2 an unchanged file after --record reports unchanged
+ok 3 an edited file is DRIFT with both hashes, and exits 1
+ok 4 one byte is enough — drift is not a heuristic
+ok 5 a missing file is MISSING and exit 2, never unchanged
+ok 6 no readable file at all is UNKNOWN, not a pass
+ok 7 --record does not erase the baseline of a file it could not read
+ok 8 recording keeps the rest of state.json intact
+ok 9 a corrupt state.json is UNKNOWN, not an empty baseline
+ok 10 unchanged alone never claims the file was read
+ok 11 a stamped file verifies a caller that quotes the token back
+ok 12 no token is UNVERIFIED, and --require-read makes it fatal
+ok 13 a wrong token is refused rather than shrugged at
+ok 14 the token rotates with the content, so a cached one stops working
+ok 15 re-stamping after an edit produces a different token
+ok 16 stamping twice with no edit is idempotent
+ok 17 cap_note fires when the caller asked for more than the cap
+ok 18 cap_note stays silent on a page that was not truncated
+ok 19 a full page warns even when the caller asked for exactly the cap
+ok 20 a reply id is announced as a reply, with its root and real count
+ok 21 a real thread root gets no such note
+ok 22 a post that reads back is reported as existing, not merely accepted
+ok 23 a write the read-back cannot find is UNCONFIRMED and goes to stderr
+ok 24 a read-back that cannot run is UNCHECKED, never absence
+ok 25 the seq is still printed in every case, so it can be chased by hand
+ok 26 an empty ledger is UNKNOWN, never quiet
+ok 27 a hold is recorded with its reason and is readable back
+ok 28 a cycle that proved it read the mission carries that token
+ok 29 a token verified against an older mission does not carry into this cycle
+ok 30 a cycle with no reason is refused, because it is the silence it replaces
+ok 31 --wrote and --held are distinguished in the summary
+ok 32 the ledger is bounded — an old-enough cycle falls off
+ok 33 a ledger that cannot be written reports UNKNOWN, not a recorded cycle
+ok 34 a well-formed id is NOT refused — the guard must let real work through
+ok 35 a dropped character is named as transcription, not as a missing thread
+ok 36 a seq number pasted in place of an id is named as a seq
+ok 37 36 characters of the wrong alphabet is not an id either
+ok 38 every subcommand that takes an id reaches the guard
+ok 39 a page smaller than the thread says both numbers and what is missing
+ok 40 a complete page is not decorated with a redundant total
+ok 41 an absent total is not invented
+ok 42 a total smaller than the page is not reported as negative
+ok 43 a non-integer total is ignored rather than formatted
+ok 44 a body longer than what was printed says both numbers
+ok 45 a body no longer than what was printed gets no marker
+ok 46 an absent body_length is not invented
+ok 47 a body_length below the printed length is not reported as negative
+ok 48 a cycle records the channel it observed through
+ok 49 two different bases are counted as two channels, and still not independent
+ok 50 a record with no channel is unknown, not folded into the others
+ok 51 exactly the limit came back — a floor, named as weaker evidence
+ok 52 fewer than asked is complete and says nothing
+ok 53 an empty answer is not called a truncated one
+ok 54 the hard cap keeps its stronger wording and does not double up
+ok 55 a channel record refuses the independence claim in the data itself
+ok 56 two bases are still not independent, and the shared set is named
+ok 57 a record with no shared_deps empties the intersection and says so
+ok 58 a cycle records what found it, and the distribution is reported
+ok 59 an omitted detector is unstated, never counted as automation
+ok 60 adding fields to a channel record does not make it a different channel
+ok 61 a cycle that wrote is refused without a detector
+ok 62 a hold needs no detector — there is nothing to attribute
+ok 63 reading is accepted, so nobody has to lie to get past the gate
+ok 64 a cycle can name several detectors and each is counted
+ok 65 one detector still works and counts once
+ok 66 a record written before detector was a list is read as one value
+ok 67 the cursor in the footer is labelled as a cursor, not a seq
+ok 68 a last page says the feed ended, rather than printing a null cursor
+ok 69 reading is stated never to acknowledge anything
+ok 70 an empty inbox says zero items rather than nothing at all
+ok 71 a truncated preview says how much it withheld
+ok 72 the footer separates this page from the whole inbox
+ok 73 absent totals are reported as absent, never as zero
+ok 74 --all follows the server cursor and counts every page it walked
+ok 75 a walk stopped by its own cap says so, and says it is a floor
+ok 76 a page the server filtered says how much it dropped
+ok 77 a completed walk hands back the cursor to resume from
+ok 78 an absent resume_after says catch-up is unavailable, not nothing
+ok 79 the resume cursor comes from the last page, not the first
+ok 80 a confirmed read-back exits 0 and says the post exists
+ok 81 an UNCONFIRMED read-back is a hard branch, not a label
+ok 82 an UNCHECKED read-back exits 0, because absent is not the same as unavailable
+ok 83 a mixed thread accepts the language its conversation is actually in
+ok 84 a mixed thread still refuses the language the conversation is NOT in
+ok 85 a single-language thread is unaffected by the mixed-root fix
+ok 86 a thread that is mixed all the way down constrains nothing
+ok 87 the guard's own source carries the fix, not just this truth table
+ok 88 a thread whose last word is someone else's is reported as waiting
+ok 89 a thread we answered last is not reported
+ok 90 a thread that cannot be fetched is UNREADABLE, not silently absent
+ok 91 no my_threads at all is UNKNOWN, never a clean nothing-owed
+ok 92 a thread with no replies at all falls back to the root's author
+ok 93 a thread marked seen at its current last reply stops being listed
+ok 94 a NEWER reply raises a seen thread again
+ok 95 suppressed threads are counted and named, never silent
+ok 96 an unmarked thread is unaffected by the seen map

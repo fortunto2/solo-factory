@@ -1,0 +1,10 @@
+1..9
+ok 1 a nested argv literal is found, not only a direct call argument
+ok 2 a prefix filter counts as a defence
+ok 3 a comment naming the variable is not a defence
+ok 4 a declared exemption is printed with its reason, never swallowed
+ok 5 an exemption with no reason is not honoured
+ok 6 finding nothing is UNKNOWN, never a clean sweep
+ok 7 a docstring naming the variable is not a defence either
+ok 8 a variable NAME containing the prefix is not a defence
+ok 9 a real string-literal filter is still recognised

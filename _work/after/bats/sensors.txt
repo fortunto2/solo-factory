@@ -1,0 +1,125 @@
+1..119
+ok 1 zero scope is UNKNOWN and exit 2, never a pass
+ok 2 a changed file no sensor looked at is named in UNCHECKED
+ok 3 every skip states a reason
+ok 4 counters agree with status: a passing sensor reports zero violations
+ok 5 a Python file with no .py suffix is still checked (shebang detection)
+ok 6 touching a test file or lint config is reported loudly with a hash
+ok 7 harness edits alone do not fail the run
+ok 8 broken syntax fails
+ok 9 findings carry a fix instruction, not just a rule id
+ok 10 an over-long function trips the 150-line threshold
+ok 11 a missing tool is described as PATH-relative, not as absent
+ok 12 edit hook flags broken syntax and stays silent on valid files
+ok 13 edit hook does not run semantic checks (no lint noise mid-refactor)
+ok 14 stop hook blocks once on red, then lets the turn end
+ok 15 stop hook blocks when changes exist but nothing was verified
+ok 16 stop hook is silent when nothing changed
+ok 17 SOLO_SENSOR_STOP=off disables the gate entirely
+ok 18 go: unformatted file fails, and the receipt names it
+ok 19 go: a module with zero tests is FAIL, not a green exit 0
+ok 20 exit codes 124/126/127 are skips, not failures
+ok 21 a timed-out test run reports the timeout, not 'collected 0 tests'
+ok 22 cargo-fmt respects scope: a clean changed file passes in a dirty repo
+ok 23 an empty scope reports no findings at all, even in a dirty repo
+ok 24 a Swift file activates swiftlint without a Package.swift
+ok 25 a promised sensor that never reports is a HARNESS GAP, not a pass
+ok 26 swift: broken syntax is caught, an unknown type is not
+ok 27 limits ignores a pre-existing oversized file that this change did not grow
+ok 28 limits still catches a newly added oversized function
+ok 29 limits reports growth of an already-oversized module
+ok 30 limits advises splitting a change over the size limit and does not fail on it
+ok 31 the change-size threshold is a known answer: 100 lines trip a 50-line limit and not the default
+ok 32 a sensor that applied but could not run makes the verdict PARTIAL, not PASS
+ok 33 the same file is FAIL when the tool is present — absence must not flip it
+ok 34 a not-applicable skip does not make a run PARTIAL
+ok 35 the receipt labels each skip as applicable or not
+ok 36 a fail must never be printed beside a zero count
+ok 37 an uncoded ruff diagnostic is counted, not dropped
+ok 38 a coded violation still parses, with its fix hint
+ok 39 an empty file parses and says so rather than being skipped in silence
+ok 40 a filename with spaces and non-ascii is covered, not silently dropped
+ok 41 a tool that fails with output nobody can parse says so, not zero
+ok 42 a named file that does not resolve says so, not "no changed files"
+ok 43 pytest keeps its own words when it collects nothing
+ok 44 a sensor whose output nobody parsed says unparsed, never a bare fail
+ok 45 the guard keeps quiet when the tool did parse, or when it never ran
+ok 46 a project targeting a newer python is NOT CHECKED, never called broken
+ok 47 the receipt names which interpreter did the parsing
+ok 48 a project on an older floor still gets a real syntax failure
+ok 49 no requires-python at all behaves as before
+ok 50 a repo with no ruff config is labelled ruff-defaults, and says so
+ok 51 a repo that chooses its own rules is labelled repo, with no note
+ok 52 a bare ruff.toml counts as configured
+ok 53 the note appears only when there is something to note
+ok 54 solo-verify still runs under the oldest python a stranger may have
+ok 55 go pair: a module that does not compile still yields a named finding
+ok 56 go pair: go-vet reports a count, never a bare fail
+ok 57 rust pair: a crate that does not compile is reported, not shrugged at
+ok 58 a declared exemption replaces the finding with a standing statement
+ok 59 an exemption with no reason is not honoured, and is its own finding
+ok 60 an exemption covers only the rule it names
+ok 61 a file with no exemption is unaffected
+ok 62 a docstring showing the syntax is documentation, not a decision
+ok 63 a real comment is still honoured after the tokenizer change
+ok 64 an unparseable file gets no free pass from a comment it cannot tokenize
+ok 65 a non-python file falls back to the first 40 lines, and says so nowhere silently
+ok 66 eslint absent makes the verdict PARTIAL, not PASS
+ok 67 the syntax sensor names the real cause for a file it has no parser for
+ok 68 a genuinely empty type scope still says exactly that
+ok 69 pytest with no tests directory is not-applicable, not an unknown skip
+ok 70 pytest runs inside the project environment when pyproject declares deps
+ok 71 with no pyproject the tool still runs, through uvx as before
+ok 72 swiftlint reports how many violations, not just how many files
+ok 73 a receipt never prints an absolute path
+ok 74 swiftlint honours its exit code, so an incomplete run is not a pass
+ok 75 tsc failing without an 'error TS' line says unparsed, not zero
+ok 76 tsc with a real type error still counts it normally
+ok 77 swiftlint on an unconfigured repo is labelled tool-defaults
+ok 78 a repo with .swiftlint.yml is labelled repo
+ok 79 the shellcheck promise states whose threshold it is
+ok 80 rustfmt says whether the style is the repo's or the default
+ok 81 a version-unparseable file ALONE in scope still reports the version cause
+ok 82 the classification fixture pack behaves as its expected.json claims
+ok 83 a deletion-only change names the deletion, not an absence of changes
+ok 84 a deletion beside a real change does not hide the real one
+ok 85 an ordinary empty change still says exactly that
+ok 86 the two invocation shapes agree on the same tree
+not ok 87 a foreign GIT_DIR does not decide what solo-verify verifies
+# (in test file tests/sensors.bats, line 1177)
+#   `python3 -c "' failed
+# Traceback (most recent call last):
+#   File "<string>", line 6, in <module>
+# AssertionError: (['_work/after/bats/_rc.txt', '_work/after/bats/agents.txt', '_work/after/bats/apple_sync.txt', '_work/after/bats/argument_parsing.txt', '_work/after/bats/blind_spots.txt', '_work/after/bats/board_rules.txt', '_work/after/bats/circuit_breaker.txt', '_work/after/bats/control.txt', '_work/after/bats/degenerate.txt', '_work/after/bats/drift_hook.txt', '_work/after/bats/edit_hook.txt', '_work/after/bats/env_calls.txt', '_work/after/bats/fixtures_intact.txt', '_work/after/bats/guard_reach.txt', '_work/after/bats/integration.txt', '_work/after/bats/irreversible_guard.txt', '_work/after/bats/memory_map.txt', '_work/after/bats/mutate.txt', '_work/after/bats/new_skill.txt', '_work/after/bats/openclaw_meta.txt', '_work/after/bats/pipeline_hook.txt', '_work/after/bats/plan_cycling.txt', '_work/after/bats/prepush_clean_tree.txt', '_work/after/bats/promises.txt', '_work/after/bats/research_pipeline.txt', '_work/after/bats/rules_budget.txt', '_work/after/bats/run_tests.txt', '_work/after/bats/secret_guard.txt', '_work/after/bats/secrets.txt', '_work/after/bats/sensor_contract.txt', '_work/after/bats/sensors.txt', '_work/after/bats/shippable.txt', '_work/after/bats/signals.txt', '_work/after/bats/skill_frontmatter.txt', '_work/after/bats/skill_shelf.txt', '_work/after/bats/skill_stores.txt', '_work/after/bats/stop_gate.txt', '_work/after/bats/timeout.txt', '_work/after/bats/trigger_coverage.txt', '_work/after/check-agents.txt', '_work/after/check-fixtures.txt', '_work/after/check-promises.txt', '_work/after/check-rules-budget.txt', '_work/after/check-sensor-contract.txt', '_work/after/check-shippable.txt', '_work/after/check-vacuous-tests.txt', '_work/after/check-version.txt', '_work/after/check_skills.py.txt', '_work/after/ruff.txt', '_work/after/shellcheck.txt', '_work/after/ty.txt', '_work/after/validate_triggers.py.txt', '_work/baseline/bats.txt', '_work/baseline/check-agents.txt', '_work/baseline/check-fixtures.txt', '_work/baseline/check-promises.txt', '_work/baseline/check-rules-budget.txt', '_work/baseline/check-sensor-contract.txt', '_work/baseline/check-shippable.txt', '_work/baseline/check-vacuous-tests.txt', '_work/baseline/check-version.txt', '_work/baseline/check_skills.py.txt', '_work/baseline/ruff.txt', '_work/baseline/shellcheck.txt', '_work/baseline/ty.txt', '_work/baseline/validate_triggers.py.txt', '_work/bats-j2.sh', '_work/checks.sh', '_work/commit.sh', '_work/msg', '_work/refactor-report.md', 'scripts/probe.py'], ['_work/after/bats/_rc.txt', '_work/after/bats/agents.txt', '_work/after/bats/apple_sync.txt', '_work/after/bats/argument_parsing.txt', '_work/after/bats/blind_spots.txt', '_work/after/bats/board_rules.txt', '_work/after/bats/circuit_breaker.txt', '_work/after/bats/control.txt', '_work/after/bats/degenerate.txt', '_work/after/bats/drift_hook.txt', '_work/after/bats/edit_hook.txt', '_work/after/bats/env_calls.txt', '_work/after/bats/fixtures_intact.txt', '_work/after/bats/guard_reach.txt', '_work/after/bats/integration.txt', '_work/after/bats/irreversible_guard.txt', '_work/after/bats/memory_map.txt', '_work/after/bats/mutate.txt', '_work/after/bats/new_skill.txt', '_work/after/bats/openclaw_meta.txt', '_work/after/bats/pipeline_hook.txt', '_work/after/bats/plan_cycling.txt', '_work/after/bats/prepush_clean_tree.txt', '_work/after/bats/promises.txt', '_work/after/bats/research_pipeline.txt', '_work/after/bats/rules_budget.txt', '_work/after/bats/run_tests.txt', '_work/after/bats/secret_guard.txt', '_work/after/bats/secrets.txt', '_work/after/bats/sensor_contract.txt', '_work/after/bats/sensors.txt', '_work/after/bats/shippable.txt', '_work/after/bats/signals.txt', '_work/after/bats/skill_frontmatter.txt', '_work/after/bats/skill_shelf.txt', '_work/after/bats/skill_stores.txt', '_work/after/bats/stop_gate.txt', '_work/after/bats/timeout.txt', '_work/after/bats/trigger_coverage.txt', '_work/after/bats/vacuous_tests.txt', '_work/after/check-agents.txt', '_work/after/check-fixtures.txt', '_work/after/check-promises.txt', '_work/after/check-rules-budget.txt', '_work/after/check-sensor-contract.txt', '_work/after/check-shippable.txt', '_work/after/check-vacuous-tests.txt', '_work/after/check-version.txt', '_work/after/check_skills.py.txt', '_work/after/ruff.txt', '_work/after/shellcheck.txt', '_work/after/ty.txt', '_work/after/validate_triggers.py.txt', '_work/baseline/bats.txt', '_work/baseline/check-agents.txt', '_work/baseline/check-fixtures.txt', '_work/baseline/check-promises.txt', '_work/baseline/check-rules-budget.txt', '_work/baseline/check-sensor-contract.txt', '_work/baseline/check-shippable.txt', '_work/baseline/check-vacuous-tests.txt', '_work/baseline/check-version.txt', '_work/baseline/check_skills.py.txt', '_work/baseline/ruff.txt', '_work/baseline/shellcheck.txt', '_work/baseline/ty.txt', '_work/baseline/validate_triggers.py.txt', '_work/bats-j2.sh', '_work/checks.sh', '_work/commit.sh', '_work/msg', '_work/refactor-report.md', 'scripts/probe.py'])
+ok 88 check-shippable answers about this repo whatever GIT_DIR says
+ok 89 git_named_but_absent reports the staged-then-removed file and nothing else
+ok 90 a directory git names is not reported as an unreadable file
+ok 91 a dangling symlink is present in the tree, not a file git named and lost
+ok 92 an exemption with no reason cannot borrow the next line, or its own hyphen
+ok 93 deleting assertions is reported with both counts
+ok 94 adding more than was removed is not reported
+ok 95 a swap of equal size is not reported
+ok 96 a non-test file is not examined for this at all
+ok 97 a whole scope unparseable on version still NAMES the files
+ok 98 a mixed scope still names them too — the case that already worked
+ok 99 a file already over the limit and undeclared is stated, not failed
+ok 100 a declared exemption keeps its own wording and its reason
+ok 101 a file under the limit says neither
+ok 102 the assertion-delta line points at the tool that answers it, when present
+ok 103 it names no command when that command is not there
+ok 104 two runs on one tree produce the same verdict digest
+ok 105 the digest moves when a finding changes
+ok 106 a line that changes no finding leaves the digest alone
+ok 107 timings are excluded, so a slower run is not a different verdict
+ok 108 a wrapped exemption reason is kept whole, not cut at the first line
+ok 109 a comment separated by a blank line is not swallowed into the reason
+ok 110 a second declaration is not absorbed into the first one's reason
+ok 111 a declaration with no reason is REJECTED out loud, not silently ignored
+ok 112 a file with no declaration says nothing about rejection
+ok 113 an accepted declaration is not reported as rejected
+ok 114 a promised sensor that says nothing produces HARNESS GAP
+ok 115 a harness gap makes the verdict UNKNOWN, never PASS
+ok 116 a sensor that skipped counts as having spoken
+ok 117 the published exit-code line names every verdict the code can return
+ok 118 a change with no Rust or Python files does not run their suites
+ok 119 a changed .py file still runs pytest

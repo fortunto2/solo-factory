@@ -1,0 +1,39 @@
+1..38
+ok 1 a file the tests cover thoroughly leaves no survivors
+ok 2 a boundary nobody asserts survives, and is named with its line
+ok 3 the file is restored, and that is checked by hash not by the write
+ok 4 a red baseline is UNKNOWN — a mutant proves nothing against it
+ok 5 equivalent mutants are not offered at all
+ok 6 a missing target is UNKNOWN, never a clean run
+ok 7 a mutation that does not change the file is a SKIP, never a conclusion
+ok 8 no arguments is UNKNOWN with usage, never a clean run
+ok 9 a target without a test file cannot be measured, and says so
+ok 10 a missing test file is UNKNOWN, not zero survivors
+ok 11 --list needs no test file and never runs one
+ok 12 a module-level literal table is data and is not mutated
+ok 13 it runs under the oldest python a caller is likely to have
+ok 14 --changed scopes to the lines this working tree touched
+ok 15 --changed with nothing changed is UNKNOWN, not a clean sweep
+ok 16 an if with a trailing comment is reachable by the operators
+ok 17 a suite that cannot see the file at all is UNKNOWN, not a sweep of survivors
+ok 18 zero applicable mutations is UNKNOWN, never 0 killed 0 survived
+ok 19 one direction caught and its mirror missed is reported
+ok 20 both directions caught is not one-sided
+ok 21 both directions surviving is two gaps, not an asymmetry
+ok 22 one direction that never ran is not an asymmetry
+ok 23 other mutation kinds on the same line do not create an asymmetry
+ok 24 the section is absent when nothing is one-sided
+ok 25 SIGTERM mid-run restores the subject
+ok 26 a crumb from a killed run makes the next one refuse, not measure
+ok 27 the crumb holds the original, so the undo it prints actually works
+ok 28 a clean run leaves no crumb behind
+ok 29 mutate itself writes the crumb, and it holds the original
+ok 30 a failed restore keeps the crumb, which is the only record left
+ok 31 a killed crumb write is never CORRUPT, only absent or valid
+ok 32 recovery has three outcomes, and names the cause of the third
+ok 33 a corrupt crumb is quarantined, never offered as an undo
+ok 34 the crumb appears only by rename, never by writing the crumb path
+ok 35 --replace mutates a shell script and restores it
+ok 36 an anchor matching twice is UNKNOWN, not an arbitrary edit
+ok 37 an anchor matching nothing is UNKNOWN, never a survivor
+ok 38 --replace carries the same crumb protection as the operator table

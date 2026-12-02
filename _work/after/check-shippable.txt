@@ -1,0 +1,16 @@
+  declared version : 1.104.0
+  installed        : 1.100.0, 1.100.1, 1.101.0, 1.102.0, 1.102.1, 1.103.0, 1.104.0, 1.23.0, 1.75.0, 1.76.0, 1.77.0, 1.78.0, 1.79.0, 1.79.2, 1.80.0, 1.81.0, 1.81.1, 1.82.0, 1.82.1, 1.83.0, 1.83.1, 1.83.2, 1.83.3, 1.84.1, 1.91.0, 1.92.0, 1.92.1, 1.93.0, 1.94.0, 1.95.0, 1.95.1, 1.96.0, 1.97.0, 1.98.0, 1.99.0
+  commits since it : 9  (9 user-facing)
+
+Unreleased and user-facing:
+  f176f38  board/gpb: split cmd_cycle (217 lines) into status display and entry
+  4d75627  secret_guard: one secret_id() for the marker, the audit and keycheck
+  cba2d38  board/gpb: main (580 lines) becomes a parser builder and one function per comm
+  2d47372  pipeline status, stop hook: drop variables nothing reads
+  331b743  solo-research: share the pipeline loop's pieces with solo-dev through solo-lib
+  00ec3ce  witness: split main (256 lines) into its steps
+  7ca9fdd  mutate: split main (254 lines) into its steps
+  e8f9533  sensor-stop: one block() for all three "turn cannot end" payloads
+  d5adda0  memory_map: split audit_memory (252 lines) into one function per hint family
+
+9 change(s) are pushed and undeliverable: Claude Code compares version strings, so an installed 1.104.0 is offered no update. Bump the version in .claude-plugin/plugin.json and run `make plugin-publish`.
