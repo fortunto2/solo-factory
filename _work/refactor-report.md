@@ -1,6 +1,6 @@
 # Refactor run, solo-factory, 2026-12-02
 
-Branch `fortunto2/refactor-solo-factory`, 14 commits on top of `main` (5280c83).
+Branch `fortunto2/refactor-solo-factory`, 15 commits on top of `main` (5280c83).
 Nothing merged, nothing published, no version bump.
 
 ## Result
@@ -9,7 +9,7 @@ Nothing merged, nothing published, no version bump.
 |---|---|---|
 | Python functions over 150 lines (scripts, hooks, skill scripts) | 5: `gpb main` 580, `witness main` 256, `mutate main` 254, `memory_map audit_memory` 252, `gpb cmd_cycle` 217 | 0 (largest touched: `gpb build_parser` 130) |
 | `scripts/solo-dev.sh` | 1032 lines | 938 |
-| `scripts/solo-research.sh` | 485 lines, did not source `solo-lib.sh` | 393, sources it |
+| `scripts/solo-research.sh` | 485 lines, did not source `solo-lib.sh` | 391, sources it |
 | Scripts with no test | `memory_map.py`, `solo-research.sh` among them | both tested (15 new bats cases) |
 | bats | 608 passed, 1 failed, 38 files | 623 passed, 0 failed, 40 files |
 
