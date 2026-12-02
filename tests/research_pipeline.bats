@@ -170,3 +170,21 @@ EOF2
   grep -q "^send-keys -t %2 tail -f '$LOG_FILE' C-m" "$FAKE/calls"
   grep -q "^send-keys -t %3 .*$FAKE/solo-pipeline-status.sh proj" "$FAKE/calls"
 }
+
+@test "all_stages_done: a stage checked by a glob counts once something matches it" {
+  # solo-research's final status used a plain -f here and so could never see a
+  # glob stage as done, while the loop above it could. One answer for both now.
+  D="$BATS_TEST_TMPDIR/g"; mkdir -p "$D/plan/01"
+  touch "$D/a"
+  STAGE_IDS=(a plan)
+  STAGE_CHECKS=("$D/a" "$D/plan/*/spec.md")
+  run all_stages_done
+  [ "$status" -ne 0 ]
+  find_next_stage
+  [ "$CURRENT_STAGE" -eq 1 ]
+  touch "$D/plan/01/spec.md"
+  run all_stages_done
+  [ "$status" -eq 0 ]
+  find_next_stage
+  [ "$CURRENT_STAGE" -eq -1 ]
+}
