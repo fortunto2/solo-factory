@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # solo-verify: allow long-module — one stdlib file run directly, documented in
 # CLAUDE.md as `python scripts/memory_map.py`; splitting it would trade the single
-# thing it offers a stranger for tidiness nobody reading it asked for. It crossed
-# 1000 lines by six, and shaving six lines to pass a threshold would be the same
+# thing it offers a stranger for tidiness nobody reading it asked for. It sits a
+# few lines over 1000, and shaving those to pass a threshold would be the same
 # formality as waiving it without a reason.
 """
 Claude Code Memory Map — replicates Claude Code's memory loading algorithm.
@@ -226,6 +226,63 @@ def short_path(p: Path) -> str:
 # ── Main loader ────────────────────────────────────────────────────
 
 
+def _auto_memory_files(cwd: Path) -> list[MemoryFile]:
+    """MEMORY.md (first AUTO_MEMORY_LIMIT lines load) and its on-demand topic files."""
+    auto_memory = AUTO_MEMORY_BASE / get_project_key(cwd) / "memory" / "MEMORY.md"
+    if not auto_memory.exists():
+        return []
+    total = count_lines(auto_memory)
+    found = [
+        MemoryFile(
+            path=auto_memory.resolve(),
+            kind="auto_memory",
+            priority=0,
+            lines=total,
+            loaded_lines=min(total, AUTO_MEMORY_LIMIT),
+        )
+    ]
+    for topic in sorted(auto_memory.parent.glob("*.md")):
+        if topic.name != "MEMORY.md":
+            found.append(_on_demand(topic, "auto_memory_topic"))
+    return found
+
+
+def _on_demand(path: Path, kind: str) -> MemoryFile:
+    return MemoryFile(
+        path=path.resolve(),
+        kind=kind,
+        priority=0,
+        lines=count_lines(path),
+        loaded_lines=0,
+    )
+
+
+def _child_files(cwd: Path) -> list[MemoryFile]:
+    """CLAUDE.md in subdirectories: read when Claude works there, not at startup."""
+    return [
+        _on_demand(child_claude, "child")
+        for child_claude in sorted(cwd.rglob("*/CLAUDE.md"))
+        if child_claude.parent != cwd  # skip CWD's own CLAUDE.md
+    ]
+
+
+def _skill_files(cwd: Path) -> list[MemoryFile]:
+    """.md files under .claude/skills and .agents/skills, loaded when invoked.
+
+    Files inside references/, scripts/ and assets/ are not skills.
+    """
+    skip_subdirs = {"references", "scripts", "assets"}
+    found = []
+    for skills_dir in [cwd / ".claude" / "skills", cwd / ".agents" / "skills"]:
+        if skills_dir.exists():
+            for skill_file in sorted(skills_dir.rglob("*.md")):
+                rel = skill_file.relative_to(skills_dir)
+                if any(part in skip_subdirs for part in rel.parts[:-1]):
+                    continue
+                found.append(_on_demand(skill_file, "skill"))
+    return found
+
+
 def load_memory_map(cwd: Path) -> list[MemoryFile]:
     """Replicate Claude Code's memory loading algorithm."""
     memories: list[MemoryFile] = []
@@ -271,34 +328,10 @@ def load_memory_map(cwd: Path) -> list[MemoryFile]:
             )
 
     # 4. Auto-memory
-    project_key = get_project_key(cwd)
-    auto_memory = AUTO_MEMORY_BASE / project_key / "memory" / "MEMORY.md"
-    if auto_memory.exists():
-        total = count_lines(auto_memory)
+    for mf in _auto_memory_files(cwd):
         priority += 1
-        memories.append(
-            MemoryFile(
-                path=auto_memory.resolve(),
-                kind="auto_memory",
-                priority=priority,
-                lines=total,
-                loaded_lines=min(total, AUTO_MEMORY_LIMIT),
-            )
-        )
-        # Check for topic files
-        memory_dir = auto_memory.parent
-        for topic in sorted(memory_dir.glob("*.md")):
-            if topic.name != "MEMORY.md":
-                priority += 1
-                memories.append(
-                    MemoryFile(
-                        path=topic.resolve(),
-                        kind="auto_memory_topic",
-                        priority=priority,
-                        lines=count_lines(topic),
-                        loaded_lines=0,  # on-demand only
-                    )
-                )
+        mf.priority = priority
+        memories.append(mf)
 
     # 5. Directory hierarchy (root → CWD)
     hierarchy = []
@@ -338,41 +371,11 @@ def load_memory_map(cwd: Path) -> list[MemoryFile]:
         deduped.append(m)
     memories = deduped
 
-    # 7. Child directories (just detect, not loaded at startup)
-    for child_claude in sorted(cwd.rglob("*/CLAUDE.md")):
-        if child_claude.parent == cwd:
-            continue  # skip CWD's own CLAUDE.md
+    # 7. Child directories, 8. skills: detected, not loaded at startup
+    for mf in _child_files(cwd) + _skill_files(cwd):
         priority += 1
-        memories.append(
-            MemoryFile(
-                path=child_claude.resolve(),
-                kind="child",
-                priority=priority,
-                lines=count_lines(child_claude),
-                loaded_lines=0,  # on-demand
-            )
-        )
-
-    # 8. Skills (detect .claude/skills/ and .agents/skills/)
-    # Skip files inside references/, scripts/, assets/ subdirs (not skills)
-    skip_subdirs = {"references", "scripts", "assets"}
-    for skills_dir in [cwd / ".claude" / "skills", cwd / ".agents" / "skills"]:
-        if skills_dir.exists():
-            for skill_file in sorted(skills_dir.rglob("*.md")):
-                # Skip files in reference/script/asset subdirectories
-                rel = skill_file.relative_to(skills_dir)
-                if any(part in skip_subdirs for part in rel.parts[:-1]):
-                    continue
-                priority += 1
-                memories.append(
-                    MemoryFile(
-                        path=skill_file.resolve(),
-                        kind="skill",
-                        priority=priority,
-                        lines=count_lines(skill_file),
-                        loaded_lines=0,  # on-demand (invoked by user)
-                    )
-                )
+        mf.priority = priority
+        memories.append(mf)
 
     return memories
 
@@ -380,18 +383,71 @@ def load_memory_map(cwd: Path) -> list[MemoryFile]:
 # ── Audit ─────────────────────────────────────────────────────────
 
 
-def audit_memory(memories: list[MemoryFile], cwd: Path | None = None) -> list[str]:
-    """Analyze memory map and return optimization hints."""
-    hints: list[str] = []
+# What the documentation calls the startup context budget, in characters.
+CONTEXT_BUDGET = 40000
+
+
+@dataclass
+class Partition:
+    """The memory list split the way every view of it needs."""
+
+    startup: list[MemoryFile]
+    always: list[MemoryFile]
+    conditional: list[MemoryFile]
+    on_demand: list[MemoryFile]
+    skills: list[MemoryFile]
+    base_chars: int  # always loaded
+    max_chars: int  # every conditional rule active
+
+
+def partition(memories: list[MemoryFile]) -> Partition:
     startup = [
         m for m in memories if m.kind not in ("child", "auto_memory_topic", "skill")
     ]
     always = [m for m in startup if not m.conditional]
-    conditional = [m for m in startup if m.conditional]
-    base_chars = sum(m.chars for m in always)
-    max_chars = sum(m.chars for m in startup)
+    return Partition(
+        startup=startup,
+        always=always,
+        conditional=[m for m in startup if m.conditional],
+        on_demand=[m for m in memories if m.kind in ("child", "auto_memory_topic")],
+        skills=[m for m in memories if m.kind == "skill"],
+        base_chars=sum(m.chars for m in always),
+        max_chars=sum(m.chars for m in startup),
+    )
 
-    # Broken symlinks
+
+def split_skills(
+    skills: list[MemoryFile],
+) -> tuple[list[MemoryFile], list[MemoryFile], list[MemoryFile]]:
+    """(proper, legacy, refs): SKILL.md files, .md files in a folder that has no
+    SKILL.md, and .md files sitting next to one."""
+    with_skill_md = {s.path.parent for s in skills if s.path.name == "SKILL.md"}
+    proper = [s for s in skills if s.path.name == "SKILL.md"]
+    others = [s for s in skills if s.path.name != "SKILL.md"]
+    legacy = [s for s in others if s.path.parent not in with_skill_md]
+    refs = [s for s in others if s.path.parent in with_skill_md]
+    return proper, legacy, refs
+
+
+def paths_summary(m: MemoryFile) -> str:
+    """First two `paths:` globs of a conditional rule, then a count of the rest."""
+    text = ", ".join(m.paths_filter[:2])
+    if len(m.paths_filter) > 2:
+        text += f" +{len(m.paths_filter) - 2}"
+    return text
+
+
+def section_headers(text: str) -> list[str]:
+    """Lower-cased `## ` headings, in order."""
+    return [
+        line.strip().lstrip("#").strip().lower()
+        for line in text.splitlines()
+        if line.startswith("## ")
+    ]
+
+
+def _audit_broken_symlinks(memories: list[MemoryFile]) -> list[str]:
+    hints = []
     for m in memories:
         if m.path.is_symlink():
             target = m.path.resolve()
@@ -399,17 +455,21 @@ def audit_memory(memories: list[MemoryFile], cwd: Path | None = None) -> list[st
                 hints.append(
                     f"BROKEN SYMLINK: {short_path(m.path)} → {short_path(target)} (target missing)"
                 )
+    return hints
 
-    # Context budget (base = always loaded, max = all rules active)
-    budget = 40000
-    base_pct = int(base_chars / budget * 100) if budget else 0
-    max_pct = int(max_chars / budget * 100) if budget else 0
-    if conditional:
-        hints.append(
+
+def _audit_budget(part: Partition) -> list[str]:
+    """Base = always loaded, max = all rules active."""
+    budget = CONTEXT_BUDGET
+    base_chars, max_chars = part.base_chars, part.max_chars
+    base_pct = int(base_chars / budget * 100)
+    max_pct = int(max_chars / budget * 100)
+    if part.conditional:
+        hints = [
             f"BUDGET: base {base_chars:,}c ({base_pct}%) / max {max_chars:,}c ({max_pct}%) of {budget // 1000}k"
-        )
+        ]
     else:
-        hints.append(f"BUDGET: {base_chars:,}c ({base_pct}%) of {budget // 1000}k")
+        hints = [f"BUDGET: {base_chars:,}c ({base_pct}%) of {budget // 1000}k"]
 
     if base_chars > budget:
         hints.append(
@@ -419,212 +479,205 @@ def audit_memory(memories: list[MemoryFile], cwd: Path | None = None) -> list[st
         hints.append(
             f"MAX OVER BUDGET: worst-case {max_chars - budget:,} chars over limit (when all rules active)."
         )
+    return hints
 
-    # Large files (by lines or chars)
+
+def _audit_file_shape(startup: list[MemoryFile]) -> list[str]:
+    """Large files, then rules that load unconditionally."""
+    hints = []
     for m in startup:
         mc = m.chars
         if m.lines > 300 or mc > 10000:
-            pct_file = int(mc / budget * 100) if budget else 0
+            pct_file = int(mc / CONTEXT_BUDGET * 100)
             hints.append(
                 f"LARGE: {short_path(m.path)} ({m.lines}L / {mc:,}c = {pct_file}% of budget) — consider splitting"
             )
-
-    # Rules without paths: (always loaded)
     for m in startup:
         if m.kind == "project_rule" and not m.conditional and m.lines > 30:
             hints.append(
                 f"UNCONDITIONAL: {short_path(m.path)} ({m.lines} lines) — add paths: frontmatter to make conditional"
             )
+    return hints
 
-    # Dead conditional rules — paths: globs that match nothing
-    if cwd:
-        for m in startup:
-            if m.conditional and m.paths_filter:
-                has_match = False
-                for pattern in m.paths_filter:
-                    if list(cwd.glob(pattern)):
-                        has_match = True
-                        break
-                if not has_match:
-                    hints.append(
-                        f"DEAD RULE: {short_path(m.path)} — paths: {m.paths_filter} match no files in {short_path(cwd)}"
-                    )
 
-    # Inheritance chain — check for gaps in project hierarchy
-    if cwd:
-        project_files = [m for m in startup if m.kind == "project"]
-        if project_files:
-            deepest = cwd.resolve()
-            git_root = find_git_root(cwd)
-            chain_root = git_root if git_root else deepest
-            # Walk from chain_root up — check each parent for CLAUDE.md
-            current = deepest.parent
-            while current != current.parent and current != chain_root.parent:
-                expected = current / "CLAUDE.md"
-                if (
-                    current.name
-                    and not current.name.startswith(".")
-                    and any(
-                        d.is_dir() and (d / "CLAUDE.md").exists()
-                        for d in current.iterdir()
-                    )
-                    and not expected.exists()
-                ):
-                    hints.append(
-                        f"CHAIN GAP: {short_path(current)} has child projects but no CLAUDE.md"
-                    )
-                current = current.parent
-
-    # Essential sections in CWD CLAUDE.md
-    if cwd:
-        cwd_claude = cwd / "CLAUDE.md"
-        if cwd_claude.exists():
-            try:
-                text = cwd_claude.read_text().lower()
-                headers = {
-                    line.strip().lstrip("#").strip()
-                    for line in text.splitlines()
-                    if line.startswith("## ")
-                }
-                missing = []
-                # Check for common essential headers (flexible matching)
-                has_structure = any(
-                    h
-                    for h in headers
-                    if "structure" in h or "directory" in h or "layout" in h
+def _audit_dead_rules(startup: list[MemoryFile], cwd: Path) -> list[str]:
+    """Conditional rules whose `paths:` globs match nothing."""
+    hints = []
+    for m in startup:
+        if m.conditional and m.paths_filter:
+            if not any(list(cwd.glob(pattern)) for pattern in m.paths_filter):
+                hints.append(
+                    f"DEAD RULE: {short_path(m.path)} — paths: {m.paths_filter} match no files in {short_path(cwd)}"
                 )
-                has_commands = any(
-                    h for h in headers if "command" in h or "usage" in h or "make" in h
-                )
-                if not has_structure:
-                    missing.append("project structure")
-                if not has_commands:
-                    missing.append("commands/usage")
-                if missing:
-                    hints.append(
-                        f"INCOMPLETE: {short_path(cwd_claude)} missing sections: {', '.join(missing)}"
-                    )
-            except Exception:
-                pass
+    return hints
 
-    # Duplicate content detection (same section headers)
-    sections_by_file: dict[str, list[str]] = {}
+
+def _audit_chain_gaps(startup: list[MemoryFile], cwd: Path) -> list[str]:
+    """Parents between CWD and the git root that hold projects but no CLAUDE.md."""
+    if not any(m.kind == "project" for m in startup):
+        return []
+    hints = []
+    deepest = cwd.resolve()
+    chain_root = find_git_root(cwd) or deepest
+    current = deepest.parent
+    while current != current.parent and current != chain_root.parent:
+        expected = current / "CLAUDE.md"
+        if (
+            current.name
+            and not current.name.startswith(".")
+            and any(
+                d.is_dir() and (d / "CLAUDE.md").exists() for d in current.iterdir()
+            )
+            and not expected.exists()
+        ):
+            hints.append(
+                f"CHAIN GAP: {short_path(current)} has child projects but no CLAUDE.md"
+            )
+        current = current.parent
+    return hints
+
+
+def _audit_essential_sections(cwd: Path) -> list[str]:
+    """CWD's CLAUDE.md should say how the project is laid out and how to run it."""
+    cwd_claude = cwd / "CLAUDE.md"
+    if not cwd_claude.exists():
+        return []
+    try:
+        headers = set(section_headers(cwd_claude.read_text().lower()))
+    except Exception:
+        return []
+    missing = []
+    if not any("structure" in h or "directory" in h or "layout" in h for h in headers):
+        missing.append("project structure")
+    if not any("command" in h or "usage" in h or "make" in h for h in headers):
+        missing.append("commands/usage")
+    if not missing:
+        return []
+    return [
+        f"INCOMPLETE: {short_path(cwd_claude)} missing sections: {', '.join(missing)}"
+    ]
+
+
+def _audit_duplicate_sections(startup: list[MemoryFile]) -> list[str]:
+    """The same `## ` heading in more than one startup file."""
+    files_by_header: dict[str, list[str]] = {}
+    seen: set[str] = set()
     for m in startup:
         try:
             text = m.path.read_text()
         except Exception:
             continue
-        headers = [
-            line.strip().lstrip("#").strip().lower()
-            for line in text.splitlines()
-            if line.startswith("## ")
-        ]
-        sections_by_file[short_path(m.path)] = headers
+        fpath = short_path(m.path)
+        if fpath in seen:
+            continue
+        seen.add(fpath)
+        for h in section_headers(text):
+            files_by_header.setdefault(h, []).append(fpath)
+    return [
+        f"DUPLICATE: section '{header}' appears in {', '.join(files)}"
+        for header, files in files_by_header.items()
+        if len(files) > 1
+    ]
 
-    all_headers: dict[str, list[str]] = {}
-    for fpath, headers in sections_by_file.items():
-        for h in headers:
-            all_headers.setdefault(h, []).append(fpath)
-    for header, files in all_headers.items():
-        if len(files) > 1:
-            hints.append(f"DUPLICATE: section '{header}' appears in {', '.join(files)}")
 
-    # ── Memory best practices (per code.claude.com/docs/en/memory) ──
+def _audit_local_ignored(cwd: Path) -> list[str]:
+    local_md = cwd / "CLAUDE.local.md"
+    if not local_md.exists():
+        return []
+    gitignore = cwd / ".gitignore"
+    if gitignore.exists():
+        try:
+            if "CLAUDE.local.md" in gitignore.read_text():
+                return []
+        except Exception:
+            pass
+    return [f"LOCAL NOT IGNORED: {short_path(local_md)} exists but not in .gitignore"]
 
-    # CLAUDE.local.md should be in .gitignore
-    if cwd:
-        local_md = cwd / "CLAUDE.local.md"
-        if local_md.exists():
-            gitignore = cwd / ".gitignore"
-            is_ignored = False
-            if gitignore.exists():
-                try:
-                    gi_text = gitignore.read_text()
-                    is_ignored = "CLAUDE.local.md" in gi_text
-                except Exception:
-                    pass
-            if not is_ignored:
-                hints.append(
-                    f"LOCAL NOT IGNORED: {short_path(local_md)} exists but not in .gitignore"
-                )
 
-    # Auto-memory MEMORY.md > 200 lines (only first 200 loaded)
+GENERIC_RULE_NAMES = {"rules.md", "misc.md", "other.md", "notes.md", "extra.md"}
+
+
+def _audit_memory_practices(memories: list[MemoryFile]) -> list[str]:
+    """Per code.claude.com/docs/en/memory: MEMORY.md length, rule file names."""
+    hints = []
     for m in memories:
-        if m.kind == "auto_memory" and m.lines > 200:
+        if m.kind == "auto_memory" and m.lines > AUTO_MEMORY_LIMIT:
             hints.append(
                 f"AUTO-MEMORY LONG: {short_path(m.path)} ({m.lines}L) — only first 200 loaded. Move details to topic files"
             )
-
-    # Rules with generic names (should be descriptive per official docs)
-    generic_names = {"rules.md", "misc.md", "other.md", "notes.md", "extra.md"}
     for m in memories:
         if m.kind in ("project_rule", "user_rule"):
-            if m.path.name.lower() in generic_names:
+            if m.path.name.lower() in GENERIC_RULE_NAMES:
                 hints.append(
                     f"GENERIC RULE NAME: {short_path(m.path)} — use descriptive name (e.g., testing.md, api-design.md)"
                 )
+    return hints
 
-    # ── Skills best practices ──
-    skills = [m for m in memories if m.kind == "skill"]
-    if skills:
-        # Group by parent folder to distinguish references from legacy
-        skill_folders: dict[Path, list[MemoryFile]] = {}
-        for s in skills:
-            skill_folders.setdefault(s.path.parent, []).append(s)
 
-        legacy_count = 0
-        for folder, files in skill_folders.items():
-            has_skill_md = any(f.path.name == "SKILL.md" for f in files)
-            if not has_skill_md:
-                # All .md files in this folder are legacy (no SKILL.md)
-                for f in files:
-                    legacy_count += 1
-                    hints.append(
-                        f"LEGACY SKILL: {short_path(f.path)} — migrate to {folder.name}/SKILL.md"
-                    )
+def _audit_skill_frontmatter(s: MemoryFile) -> list[str]:
+    try:
+        text = s.path.read_text()
+    except Exception:
+        return []
+    if not text.startswith("---"):
+        return [
+            f"SKILL NO FRONTMATTER: {short_path(s.path)} — add name: and description:"
+        ]
+    end = text.find("---", 3)
+    if end == -1:
+        return []
+    fields = [line.strip() for line in text[3:end].splitlines()]
+    hints = []
+    if not any(f.startswith("name:") for f in fields):
+        hints.append(f"SKILL NO NAME: {short_path(s.path)} — add name: field")
+    if not any(f.startswith("description:") for f in fields):
+        hints.append(
+            f"SKILL NO DESC: {short_path(s.path)} — add description: with trigger phrases"
+        )
+    if s.lines > 200:
+        hints.append(
+            f"SKILL LARGE: {short_path(s.path)} ({s.lines}L) — move details to references/"
+        )
+    return hints
 
-        # Check SKILL.md frontmatter quality
-        for s in skills:
-            if s.path.name != "SKILL.md":
-                continue
-            try:
-                text = s.path.read_text()
-            except Exception:
-                continue
-            # Check for frontmatter
-            if not text.startswith("---"):
-                hints.append(
-                    f"SKILL NO FRONTMATTER: {short_path(s.path)} — add name: and description:"
-                )
-                continue
-            end = text.find("---", 3)
-            if end == -1:
-                continue
-            fm = text[3:end]
-            has_name = any(line.strip().startswith("name:") for line in fm.splitlines())
-            has_desc = any(
-                line.strip().startswith("description:") for line in fm.splitlines()
-            )
-            if not has_name:
-                hints.append(f"SKILL NO NAME: {short_path(s.path)} — add name: field")
-            if not has_desc:
-                hints.append(
-                    f"SKILL NO DESC: {short_path(s.path)} — add description: with trigger phrases"
-                )
-            # Large skill
-            if s.lines > 200:
-                hints.append(
-                    f"SKILL LARGE: {short_path(s.path)} ({s.lines}L) — move details to references/"
-                )
 
-        # Too many skills
-        proper_count = sum(1 for s in skills if s.path.name == "SKILL.md")
-        if proper_count > 20:
-            hints.append(
-                f"SKILL OVERLOAD: {proper_count} skills — consider selective enablement or skill packs"
-            )
+def _audit_skills(skills: list[MemoryFile]) -> list[str]:
+    if not skills:
+        return []
+    proper, legacy, _refs = split_skills(skills)
+    # Grouped by folder, folders in order of first appearance.
+    folders = list(dict.fromkeys(s.path.parent for s in skills))
+    hints = [
+        f"LEGACY SKILL: {short_path(f.path)} — migrate to {f.path.parent.name}/SKILL.md"
+        for f in sorted(legacy, key=lambda f: folders.index(f.path.parent))
+    ]
+    for s in proper:
+        hints.extend(_audit_skill_frontmatter(s))
+    if len(proper) > 20:
+        hints.append(
+            f"SKILL OVERLOAD: {len(proper)} skills — consider selective enablement or skill packs"
+        )
+    return hints
 
-    # No auto-memory
+
+def audit_memory(memories: list[MemoryFile], cwd: Path | None = None) -> list[str]:
+    """Analyze memory map and return optimization hints."""
+    part = partition(memories)
+    startup = part.startup
+
+    hints = _audit_broken_symlinks(memories)
+    hints += _audit_budget(part)
+    hints += _audit_file_shape(startup)
+    if cwd:
+        hints += _audit_dead_rules(startup, cwd)
+        hints += _audit_chain_gaps(startup, cwd)
+        hints += _audit_essential_sections(cwd)
+    hints += _audit_duplicate_sections(startup)
+    if cwd:
+        hints += _audit_local_ignored(cwd)
+    hints += _audit_memory_practices(memories)
+    hints += _audit_skills(part.skills)
+
     if not any(m.kind == "auto_memory" for m in memories):
         hints.append("NO AUTO-MEMORY: consider enabling for cross-session learning")
 
@@ -686,15 +739,10 @@ def display_rich(
     console = Console()
     git_root = find_git_root(cwd)
 
-    startup = [
-        m for m in memories if m.kind not in ("child", "auto_memory_topic", "skill")
-    ]
-    on_demand = [m for m in memories if m.kind in ("child", "auto_memory_topic")]
-    skills = [m for m in memories if m.kind == "skill"]
-    always = [m for m in startup if not m.conditional]
-    conditional = [m for m in startup if m.conditional]
-    base_chars = sum(m.chars for m in always)
-    max_chars = sum(m.chars for m in startup)
+    part = partition(memories)
+    always, conditional = part.always, part.conditional
+    on_demand, skills = part.on_demand, part.skills
+    base_chars, max_chars = part.base_chars, part.max_chars
 
     # Header
     header = Text()
@@ -709,7 +757,7 @@ def display_rich(
     )
 
     # Budget line
-    budget = 40000
+    budget = CONTEXT_BUDGET
     base_pct = int(base_chars / budget * 100)
     max_pct = int(max_chars / budget * 100)
     budget_style = "green" if base_pct < 50 else ("yellow" if base_pct < 75 else "red")
@@ -748,9 +796,7 @@ def display_rich(
                 if m.chars > 0
                 else f"{m.loaded_lines}L"
             )
-            paths_str = ", ".join(m.paths_filter[:2])
-            if len(m.paths_filter) > 2:
-                paths_str += f" +{len(m.paths_filter) - 2}"
+            paths_str = paths_summary(m)
             entry = f"[yellow]{name}[/] [dim]{size} → {paths_str}[/]"
             cond_branch.add(entry)
 
@@ -762,24 +808,7 @@ def display_rich(
 
     # Skills branch
     if skills:
-        # Group by folder to distinguish references from true legacy
-        sk_folders: dict[Path, list[MemoryFile]] = {}
-        for s in skills:
-            sk_folders.setdefault(s.path.parent, []).append(s)
-
-        proper = [s for s in skills if s.path.name == "SKILL.md"]
-        true_legacy = [
-            s
-            for s in skills
-            if s.path.name != "SKILL.md"
-            and not any(f.path.name == "SKILL.md" for f in sk_folders[s.path.parent])
-        ]
-        refs = [
-            s
-            for s in skills
-            if s.path.name != "SKILL.md"
-            and any(f.path.name == "SKILL.md" for f in sk_folders[s.path.parent])
-        ]
+        proper, true_legacy, refs = split_skills(skills)
 
         skills_label = f"[bold bright_blue]Skills[/] ({len(proper)}"
         if true_legacy:
@@ -813,19 +842,29 @@ def display_rich(
             console.print(table)
 
 
+def _print_plain_entries(files: list[MemoryFile]) -> None:
+    for m in files:
+        marker = KIND_MARKERS.get(m.kind, "  ")
+        label = KIND_LABELS.get(m.kind, m.kind)
+        display_path = short_path(m.path)
+        size = m.size_display
+        imp = (
+            f" (from {m.imported_by.replace(str(Path.home()), '~')})"
+            if m.imported_by
+            else ""
+        )
+        print(f"  [{marker}] {display_path}")
+        print(f"       {label} | {size}{imp}")
+
+
 def display_plain(
     cwd: Path, memories: list[MemoryFile], show_audit: bool = False
 ) -> None:
     """Plain text fallback display."""
-    startup = [
-        m for m in memories if m.kind not in ("child", "auto_memory_topic", "skill")
-    ]
-    always = [m for m in startup if not m.conditional]
-    conditional = [m for m in startup if m.conditional]
-    base_chars = sum(m.chars for m in always)
-    max_chars = sum(m.chars for m in startup)
-    on_demand_list = [m for m in memories if m.kind in ("child", "auto_memory_topic")]
-    skills_list = [m for m in memories if m.kind == "skill"]
+    part = partition(memories)
+    always, conditional = part.always, part.conditional
+    on_demand_list, skills_list = part.on_demand, part.skills
+    base_chars, max_chars = part.base_chars, part.max_chars
 
     print(f"\n{'=' * 60}")
     print("  Claude Code Memory Map")
@@ -834,7 +873,7 @@ def display_plain(
     if git_root:
         print(f"  Git: {git_root}")
     print(f"  Project key: {get_project_key(cwd)}")
-    budget = 40000
+    budget = CONTEXT_BUDGET
     base_pct = int(base_chars / budget * 100)
     max_pct = int(max_chars / budget * 100)
     budget_line = f"  Budget: {base_chars:,}c base ({base_pct}%)"
@@ -847,18 +886,7 @@ def display_plain(
     # Always loaded
     print(f"  Always loaded ({len(always)} files, {base_chars:,}c):")
     print(f"  {'─' * 50}")
-    for m in always:
-        marker = KIND_MARKERS.get(m.kind, "  ")
-        label = KIND_LABELS.get(m.kind, m.kind)
-        display_path = short_path(m.path)
-        size = m.size_display
-        imp = (
-            f" (from {m.imported_by.replace(str(Path.home()), '~')})"
-            if m.imported_by
-            else ""
-        )
-        print(f"  [{marker}] {display_path}")
-        print(f"       {label} | {size}{imp}")
+    _print_plain_entries(always)
     print()
 
     # Conditional rules
@@ -870,9 +898,7 @@ def display_plain(
             marker = KIND_MARKERS.get(m.kind, "  ")
             display_path = short_path(m.path)
             size = m.size_display
-            paths_str = ", ".join(m.paths_filter[:2])
-            if len(m.paths_filter) > 2:
-                paths_str += f" +{len(m.paths_filter) - 2}"
+            paths_str = paths_summary(m)
             print(f"  [{marker}] {display_path}")
             print(f"       {size} → {paths_str}")
         print()
@@ -881,38 +907,12 @@ def display_plain(
     if on_demand_list:
         print(f"  On-demand ({len(on_demand_list)} files):")
         print(f"  {'─' * 50}")
-        for m in on_demand_list:
-            marker = KIND_MARKERS.get(m.kind, "  ")
-            label = KIND_LABELS.get(m.kind, m.kind)
-            display_path = short_path(m.path)
-            size = m.size_display
-            imp = (
-                f" (from {m.imported_by.replace(str(Path.home()), '~')})"
-                if m.imported_by
-                else ""
-            )
-            print(f"  [{marker}] {display_path}")
-            print(f"       {label} | {size}{imp}")
+        _print_plain_entries(on_demand_list)
         print()
 
     # Skills
     if skills_list:
-        sk_folders: dict[Path, list[MemoryFile]] = {}
-        for s in skills_list:
-            sk_folders.setdefault(s.path.parent, []).append(s)
-        proper = [s for s in skills_list if s.path.name == "SKILL.md"]
-        true_legacy = [
-            s
-            for s in skills_list
-            if s.path.name != "SKILL.md"
-            and not any(f.path.name == "SKILL.md" for f in sk_folders[s.path.parent])
-        ]
-        refs = [
-            s
-            for s in skills_list
-            if s.path.name != "SKILL.md"
-            and any(f.path.name == "SKILL.md" for f in sk_folders[s.path.parent])
-        ]
+        proper, true_legacy, refs = split_skills(skills_list)
         label = f"  Skills ({len(proper)}"
         if true_legacy:
             label += f", {len(true_legacy)} legacy"
