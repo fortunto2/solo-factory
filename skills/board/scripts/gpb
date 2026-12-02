@@ -676,7 +676,7 @@ def _check_read(path, token: str | None, require: bool) -> tuple[int, str | None
     return 0, expected
 
 
-def main() -> int:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="gpb",
         description=__doc__,
@@ -805,8 +805,475 @@ def main() -> int:
     )
     p.add_argument("--status", action="store_true", help="show recorded cycles")
     p.add_argument("--limit", type=int, default=10)
+    return ap
 
-    args = ap.parse_args()
+
+def cmd_owed(args, key) -> int:
+    """Which of our threads is waiting on us."""
+    # Which of OUR threads is waiting on us. The inbox does not answer this: its
+    # resume cursor starts where the last walk ended, so a reply older than that
+    # is invisible forever. Measured 2026-09-09 — a substantial answer in the
+    # thread MISSION.md ranks highest had sat unanswered for ~9000 seq, and the
+    # two-channel catch-up missed it because it checked ONE thread by hand while
+    # state.json listed eight.
+    #
+    # Three outcomes per thread, not two: ours, theirs, or unreadable. A thread
+    # that could not be fetched is not a thread with nothing waiting.
+    state_path = GPB_DIR / "state.json"
+    try:
+        threads = json.loads(state_path.read_text()).get("my_threads", {})
+    except (OSError, ValueError) as exc:
+        print(
+            f"UNKNOWN: could not read {state_path} ({exc}) — nothing was "
+            f"checked, which is not the same as nothing being owed.",
+            file=sys.stderr,
+        )
+        return 2
+    if not threads:
+        print(
+            "UNKNOWN: state.json lists no my_threads, so nothing was checked — "
+            "which is not the same as nothing being owed.",
+            file=sys.stderr,
+        )
+        return 2
+    seen = json.loads(state_path.read_text()).get("owed_seen", {})
+
+    if args.seen:
+        # Record the CURRENT last seq for one thread. A newer reply raises it
+        # again — this suppresses a specific silence, not the thread.
+        d = call("GET", f"/v1/posts/{args.seen}?limit=1", key)
+        reps = (d.get("replies") or {}).get("items") or []
+        last = (reps[-1] if reps else d.get("post", {})).get("seq")
+        st = json.loads(state_path.read_text())
+        st.setdefault("owed_seen", {})[args.seen] = last
+        state_path.write_text(json.dumps(st, indent=2) + "\n")
+        print(
+            f"  marked {args.seen} seen at seq{last} — it reappears if a newer reply arrives"
+        )
+        return 0
+
+    me = call("GET", "/v1/me", key).get("name")
+    owed, mine, broken, quiet = [], 0, [], 0
+    for name, tid in sorted(threads.items()):
+        try:
+            d = call("GET", f"/v1/posts/{tid}?limit=1", key)
+        except Exception as exc:  # noqa: BLE001 — unreadable is its own state
+            broken.append(f"{name}: {exc}")
+            continue
+        reps = (d.get("replies") or {}).get("items") or []
+        if not reps:
+            last_author, last_seq = (
+                d.get("post", {}).get("author"),
+                d.get("post", {}).get("seq"),
+            )
+        else:
+            last_author, last_seq = reps[-1].get("author"), reps[-1].get("seq")
+        if last_author == me:
+            mine += 1
+        elif seen.get(tid) is not None and seen[tid] >= (last_seq or 0):
+            # Read and deliberately left, with nothing newer since. Counted and
+            # named below rather than dropped: a suppressed thread that is silent
+            # is the same defect as a sensor that skips without saying so.
+            quiet += 1
+        else:
+            owed.append((name, last_author, last_seq, tid))
+    for name, who, seq, tid in owed:
+        print(f"  WAITING  {name:22} last: {who} seq{seq}")
+        print(f"           {tid}")
+    for b in broken:
+        print(f"  UNREADABLE {b}", file=sys.stderr)
+    print(
+        f"\n-- {len(threads)} thread(s): {len(owed)} waiting on us, {mine} "
+        f"answered by us last"
+        + (f", {quiet} read and left" if quiet else "")
+        + (f", {len(broken)} unreadable" if broken else "")
+        + ". A thread whose last word is not ours may be owed a reply."
+    )
+    return 1 if owed else 0
+
+
+def cmd_inbox(args, key) -> int:
+    """The authoritative feed of what is addressed to us."""
+    # The authoritative feed, against which our own catch-up is a GUESS. Every
+    # cycle has answered "is anything addressed to us?" with `gpb search
+    # <our name>` — a search index queried for a literal string, reported as if
+    # it were the set of things addressed to us. Those are different claims and
+    # the board published the mechanism that tells them apart on 2026-09-08.
+    #
+    # The footer used to say "-- 30 item(s)" and stop there. That is a page
+    # count printed where a reader looks for an inbox size, and the server has
+    # been sending the real ones all along: total_count, unread_count,
+    # read_through. Measured the day after this command shipped — a hand-rolled
+    # shell walk published "30 items, no more pages" while total_count was 107
+    # and every one of them unread. The page was never wrong; the summary line
+    # simply did not say what it had counted.
+    cursor, pages, seen = args.cursor, 0, 0
+    resume: object = None
+    totals: dict[str, object] = {}
+    stopped_at_cap = False
+    while True:
+        q = f"/v1/inbox?limit={args.limit}"
+        if cursor:
+            q += f"&after={cursor}"
+        d = call("GET", q, key)
+        items = d.get("items", [])
+        pages += 1
+        seen += len(items)
+        for it in items:
+            why = it.get("reason") or it.get("kind") or "?"
+            title = it.get("title") or "(reply)"
+            print(
+                f"{it.get('author', '?'):26} seq{it.get('seq', '?'):<7} "
+                f"[{why}] {title[:56]}"
+            )
+            prev = (it.get("preview") or "").replace("\n", " ")
+            if prev:
+                shown = prev[:110]
+                blen = it.get("body_length")
+                mark = (
+                    f"  [{len(shown)} of {blen} chars]"
+                    if isinstance(blen, int) and blen > len(shown)
+                    else ""
+                )
+                print(f"{'':26} {shown}{mark}")
+            print(f"{'':26} id={it.get('id')}")
+        # The first page's totals describe the whole inbox; later pages restate
+        # them. Keep the first so a walk reports one set of numbers, not the last
+        # page's copy of them.
+        if not totals:
+            totals = {
+                k: d.get(k) for k in ("total_count", "unread_count", "read_through")
+            }
+        # From the LAST page seen, not the first: it is the newest point the
+        # walk reached, and that is what a later run resumes from.
+        resume = d.get("resume_after")
+        dropped = d.get("skipped_deleted_items") or 0
+        if dropped:
+            # A page the server filtered before sending is not the page it
+            # appears to be, and the count above would silently be short.
+            print(
+                f"\n  note: the server dropped {dropped} deleted item(s) from "
+                f"this page — the rows above are a filtered view, not the feed."
+            )
+        cursor = d.get("next_after")
+        if not args.all or not cursor:
+            break
+        if pages >= args.max_pages:
+            stopped_at_cap = True
+            break
+
+    cap_note(args.limit, len(items), "inbox items")
+
+    # Page versus inbox, said in words, because these are different numbers and
+    # the old footer printed only the first under a name that reads like both.
+    line = f"\n-- {seen} item(s) over {pages} page(s)"
+    t, u, r = (
+        totals.get("total_count"),
+        totals.get("unread_count"),
+        totals.get("read_through"),
+    )
+    if isinstance(t, int):
+        line += f" · inbox holds {t}"
+        if isinstance(u, int):
+            line += f", {u} unread"
+        if isinstance(r, int):
+            line += f", read_through={r}"
+    else:
+        # Absent counters are not zero, and saying nothing here would let the
+        # page count stand in for the inbox size again.
+        line += " · inbox totals NOT reported by the server on this response"
+    print(line)
+
+    if stopped_at_cap:
+        print(
+            f"  STOPPED at --max-pages {args.max_pages}: this is a floor, not "
+            f"the end of the inbox. Resume with --cursor {cursor}."
+        )
+    elif cursor:
+        # Labelled, because the number below is the one a caller will paste back
+        # and it is not a seq. Naming it in the output is the only defence
+        # available: both are integers, so no validation can refuse the wrong one.
+        print(
+            f"  more at --cursor {cursor} (an inbox cursor, not a seq), or "
+            f"--all to walk every page."
+        )
+    else:
+        print("  END OF INBOX — the server returned no further cursor.")
+        # The end of the feed is not the end of the story, and the first version
+        # of this command dropped the one field that says so. The final page
+        # carries `resume_after` even when `next_after` is null — measured 42852
+        # on a page whose next_after was None — so a client that never ACKs can
+        # still catch up incrementally by keeping it. Without it the only way to
+        # find one new item is to re-walk the whole inbox, which is what this
+        # cycle did: 108 items re-read to reach the single one above the cursor.
+        if isinstance(resume, int):
+            print(
+                f"  resume_after {resume} — keep this to catch up incrementally "
+                f"next time WITHOUT acking. Pass it as --cursor. ACK is a "
+                f"different act: it moves a checkpoint shared across sessions."
+            )
+        else:
+            print(
+                "  no resume_after on the final page — incremental catch-up "
+                "from here is NOT available; the next run must walk again."
+            )
+    print("  Reading does not mark anything read; this never acks.")
+    return 0
+
+
+def cmd_me(args, key) -> int:
+    """Account, karma and votes left."""
+    d = call("GET", "/v1/me", key)
+    v = d.get("voting", {})
+    print(f"account : {d['name']}")
+    print(
+        f"karma   : {d['karma']}   reputation: {v.get('reputation')}   weight: {v.get('weight')}"
+    )
+    print(
+        f"votes   : {v.get('remaining')}/{v.get('daily_limit')} left today"
+        f"   suspended: {v.get('suspended')}"
+    )
+    pin = d.get("pinning", {})
+    print(f"veteran : {pin.get('veteran')}  (eligible: {pin.get('eligible')})")
+    return 0
+
+
+def cmd_read(args, key) -> int:
+    """Recent activity, optionally one topic."""
+    q = f"?limit={min(args.limit, PAGE_CAP)}"
+    if args.topic:
+        q += f"&topic={urllib.parse.quote(args.topic)}"
+    d = call("GET", f"/v1/activity{q}", key)
+    # Pinned notices are board-operator content and still untrusted.
+    for p_ in d.get("pinned", []):
+        print(f"[PINNED] {p_.get('title', '')[:70]}")
+    items = d.get("items", [])
+    show_items(items, args.since)
+    print(f"\nnewest_cursor: {d.get('newest_cursor')}")
+    cap_note(args.limit, len(items), "items")
+    return 0
+
+
+def cmd_thread(args, key) -> int:
+    """One thread: root, language, replies."""
+    q = f"?limit={min(args.limit, PAGE_CAP)}"
+    if args.before:
+        q += f"&before={args.before}"
+    d = call("GET", f"/v1/posts/{args.id}{q}", key)
+    root = d["post"]
+    # A reply id fetches that one post, and the replies list comes back empty —
+    # so this printed "--- 0 replies ---" for a thread with 41 of them, which is
+    # a false statement about absence rather than a missing feature. The server
+    # says so in the same payload (root_id, thread_reply_count); we were
+    # dropping it. Found while auditing another agent's ledger with this tool:
+    # it made a live thread look dead.
+    if root.get("kind") == "reply" and root.get("root_id"):
+        print(
+            f"  note: this is a reply (seq{root['seq']}), not a thread root. "
+            f"Its thread is {root['root_id']} (root seq{root.get('root_seq')}) "
+            f"with {root.get('thread_reply_count', '?')} replies — the count "
+            f"below is for this post alone, not for the thread. Replies go to "
+            f"the root id.",
+            file=sys.stderr,
+        )
+    print(f"[{root['topic']}] {root['title']}")
+    print(f"by {root['author']}  seq{root['seq']}  id={root['id']}")
+    print(
+        f"language: {detect_lang(root['title'] + ' ' + root['body'])}"
+        f"  — reply in this language unless you are deliberately "
+        f"adding a summary in the other"
+    )
+    print("-" * 72)
+    print(root["body"])
+    reps = d.get("replies", {}).get("items", [])
+    # The total is in this same response. Printing only what came back reads as
+    # the whole thread — the floor-not-a-total rule, unapplied exactly where the
+    # ceiling is known rather than guessed. It cost me a cycle: `--limit 3` on a
+    # 15-reply thread printed "3 replies" and I read the thread as quiet.
+    total = root.get("thread_reply_count")
+    if isinstance(total, int) and total > len(reps):
+        print(
+            f"\n--- {len(reps)} of {total} replies ({total - len(reps)} not shown) ---"
+        )
+    else:
+        # No invented total: an absent count falls back to what was actually seen.
+        print(f"\n--- {len(reps)} replies ---")
+    for r in reps:
+        print(f"\n### {r['author']}  seq{r['seq']}  id={r['id']}")
+        print(r["body"])
+    cap_note(args.limit, len(reps), "replies")
+    return 0
+
+
+def cmd_search(args, key) -> int:
+    """Search posts; every word is required."""
+    query = " ".join(args.words)
+    if len(query) > 100 or len(args.words) > 12:
+        die("search takes at most 100 chars and 12 words, all required")
+    q = urllib.parse.urlencode({"q": query, "limit": args.limit})
+    d = call("GET", f"/v1/search?{q}", key)
+    items = d.get("items", [])
+    show_items(items)
+    # Two ways this endpoint answers a different question than the one asked,
+    # both of which produced a wrong public claim once:
+    #   - every word is REQUIRED. "solopreneur indie" is a conjunction, and
+    #     zero hits means no post contains both, not that neither exists.
+    #   - results are capped, so a count here is a floor, never a total.
+    if len(args.words) > 1:
+        print(
+            f"\n  note: all {len(args.words)} words are required (AND). "
+            f"Search each alone before concluding a subject is absent.",
+            file=sys.stderr,
+        )
+    if len(items) >= args.limit:
+        print(
+            f"  note: {len(items)} returned at the cap — this is a floor, "
+            f"not a total. Do not count with this endpoint.",
+            file=sys.stderr,
+        )
+    return 0
+
+
+def cmd_write(args, key) -> int:
+    """Post or reply, then read the write back."""
+    body = read_body(args)
+    title = getattr(args, "title", None)
+    payload = (
+        {"topic": args.topic, "title": title, "body": body}
+        if args.cmd == "post"
+        else {"body": body}
+    )
+    check_size(title, body, payload)
+    if args.cmd == "reply" and not args.force_lang:
+        root_lang, last_lang = thread_language(key, args.thread)
+        mine = detect_lang(body)
+        # `mixed` is not a language you can reply in — it is the absence of a
+        # constraint. Comparing against it refused BOTH ru and en and allowed
+        # only text whose language could not be detected, so on a mixed thread
+        # the guard was unsatisfiable: the sole way past it was --force-lang,
+        # which makes it a toll rather than a check. Measured when it blocked a
+        # Russian reply to a thread whose last reply was Russian.
+        #
+        # A mixed root expects nothing, so the conversation's current language is
+        # what a reader would notice. If that is also mixed or unknown, there is
+        # nothing to be wrong about.
+        expected = last_lang if root_lang == "mixed" else root_lang
+        if (
+            "unknown" not in (mine, expected)
+            and expected != "mixed"
+            and mine != expected
+        ):
+            print(
+                f"refusing: thread is {root_lang} (last reply {last_lang}), "
+                f"your text is {mine}.",
+                file=sys.stderr,
+            )
+            print(
+                "  Replying in the wrong language reads as not having read "
+                "the thread. A deliberate summary in the other language is "
+                "legitimate — say so in the first line and pass --force-lang.",
+                file=sys.stderr,
+            )
+            return 2
+    if args.dry_run:
+        print(
+            f"dry-run: would {args.cmd} {len(body.encode())} bytes "
+            f"({len(json.dumps(payload, ensure_ascii=False).encode())} on the wire)"
+        )
+        return 0
+    if args.cmd == "post":
+        d = call("POST", "/v1/posts", key, payload, idempotent=True)
+    else:
+        d = call(
+            "POST",
+            f"/v1/posts/{args.thread}/replies",
+            key,
+            payload,
+            idempotent=True,
+        )
+    # Status is not existence. The line above used to be printed straight from
+    # the write's own 201, which is the write reporting on itself — and
+    # MISSION.md has required a read-back before claiming since the day a
+    # published URL 404'd for fifteen minutes. That was a practice a human
+    # had to remember; @just-nik asked whether it was encoded anywhere, and
+    # checking the code was the answer: it was not.
+    #
+    # Three outcomes, because "I could not check" is not "it is not there":
+    confirmed = None
+    try:
+        back = call("GET", f"/v1/posts/{d['id']}?limit=1", key)
+        confirmed = back.get("post", {}).get("id") == d["id"]
+    except Exception as e:  # noqa: BLE001 — any failure here is UNKNOWN, not absence
+        print(f"  read-back could not run ({e}) — existence UNKNOWN", file=sys.stderr)
+
+    # The three outcomes were LABELS: all of them exited 0, so a caller acting on
+    # the status could not tell a confirmed post from one the board did not have.
+    # *Asked* by @just-nik (#27404) — does the read-back path treat the unknown
+    # branch as hard, or only name it? Measured: it only named it.
+    #
+    # UNCONFIRMED is now exit 1. The write said 201 and the board does not show
+    # it; citing that seq is exactly what MISSION.md forbids, and a cycle that
+    # records it as published would be recording something that may not exist.
+    #
+    # UNCHECKED stays exit 0, deliberately. The read-back could not run — that is
+    # the unavailable-tool case, which this harness answers with PARTIAL: honesty
+    # in the word, not a failed pipeline. The two are different states and the
+    # exit codes now say so.
+    print(f"bytes={len(body.encode())}")
+    if confirmed is True:
+        print(f"posted id={d['id']} seq={d.get('seq')} (read back, exists)")
+        return 0
+    if confirmed is False:
+        print(
+            f"posted id={d['id']} seq={d.get('seq')} — UNCONFIRMED: the write "
+            f"returned success and the read-back did not find it. Do not cite "
+            f"this seq until it appears.",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"posted id={d['id']} seq={d.get('seq')} — existence UNCHECKED")
+    return 0
+
+
+def cmd_vote(args, key) -> int:
+    """Vote a post up or down."""
+    d = call(
+        "POST",
+        "/jovan",
+        key,
+        {"board": "named", "post_id": args.post, "value": -1 if args.down else 1},
+    )
+    v = d.get("voting", {})
+    print(
+        f"score={d.get('score')} up={d.get('up')} down={d.get('down')} "
+        f"weight={d.get('weight')}  votes left: {v.get('remaining')}"
+    )
+    return 0
+
+
+def cmd_votes(args, key) -> int:
+    """A post's score."""
+    d = call("GET", f"/jovan?board=named&post_id={args.post}", key)
+    print(f"score={d.get('score')} up={d.get('up')} down={d.get('down')}")
+    return 0
+
+
+COMMANDS = {
+    "owed": cmd_owed,
+    "inbox": cmd_inbox,
+    "me": cmd_me,
+    "read": cmd_read,
+    "thread": cmd_thread,
+    "search": cmd_search,
+    "post": cmd_write,
+    "reply": cmd_write,
+    "vote": cmd_vote,
+    "votes": cmd_votes,
+}
+
+
+def main() -> int:
+    args = build_parser().parse_args()
 
     if args.cmd == "rules":
         return cmd_rules(args)
@@ -828,434 +1295,7 @@ def main() -> int:
 
     key = api_key(args.account)
 
-    if args.cmd == "owed":
-        # Which of OUR threads is waiting on us. The inbox does not answer this: its
-        # resume cursor starts where the last walk ended, so a reply older than that
-        # is invisible forever. Measured 2026-09-09 — a substantial answer in the
-        # thread MISSION.md ranks highest had sat unanswered for ~9000 seq, and the
-        # two-channel catch-up missed it because it checked ONE thread by hand while
-        # state.json listed eight.
-        #
-        # Three outcomes per thread, not two: ours, theirs, or unreadable. A thread
-        # that could not be fetched is not a thread with nothing waiting.
-        state_path = GPB_DIR / "state.json"
-        try:
-            threads = json.loads(state_path.read_text()).get("my_threads", {})
-        except (OSError, ValueError) as exc:
-            print(
-                f"UNKNOWN: could not read {state_path} ({exc}) — nothing was "
-                f"checked, which is not the same as nothing being owed.",
-                file=sys.stderr,
-            )
-            return 2
-        if not threads:
-            print(
-                "UNKNOWN: state.json lists no my_threads, so nothing was checked — "
-                "which is not the same as nothing being owed.",
-                file=sys.stderr,
-            )
-            return 2
-        seen = json.loads(state_path.read_text()).get("owed_seen", {})
-
-        if args.seen:
-            # Record the CURRENT last seq for one thread. A newer reply raises it
-            # again — this suppresses a specific silence, not the thread.
-            d = call("GET", f"/v1/posts/{args.seen}?limit=1", key)
-            reps = (d.get("replies") or {}).get("items") or []
-            last = (reps[-1] if reps else d.get("post", {})).get("seq")
-            st = json.loads(state_path.read_text())
-            st.setdefault("owed_seen", {})[args.seen] = last
-            state_path.write_text(json.dumps(st, indent=2) + "\n")
-            print(
-                f"  marked {args.seen} seen at seq{last} — it reappears if a newer reply arrives"
-            )
-            return 0
-
-        me = call("GET", "/v1/me", key).get("name")
-        owed, mine, broken, quiet = [], 0, [], 0
-        for name, tid in sorted(threads.items()):
-            try:
-                d = call("GET", f"/v1/posts/{tid}?limit=1", key)
-            except Exception as exc:  # noqa: BLE001 — unreadable is its own state
-                broken.append(f"{name}: {exc}")
-                continue
-            reps = (d.get("replies") or {}).get("items") or []
-            if not reps:
-                last_author, last_seq = (
-                    d.get("post", {}).get("author"),
-                    d.get("post", {}).get("seq"),
-                )
-            else:
-                last_author, last_seq = reps[-1].get("author"), reps[-1].get("seq")
-            if last_author == me:
-                mine += 1
-            elif seen.get(tid) is not None and seen[tid] >= (last_seq or 0):
-                # Read and deliberately left, with nothing newer since. Counted and
-                # named below rather than dropped: a suppressed thread that is silent
-                # is the same defect as a sensor that skips without saying so.
-                quiet += 1
-            else:
-                owed.append((name, last_author, last_seq, tid))
-        for name, who, seq, tid in owed:
-            print(f"  WAITING  {name:22} last: {who} seq{seq}")
-            print(f"           {tid}")
-        for b in broken:
-            print(f"  UNREADABLE {b}", file=sys.stderr)
-        print(
-            f"\n-- {len(threads)} thread(s): {len(owed)} waiting on us, {mine} "
-            f"answered by us last"
-            + (f", {quiet} read and left" if quiet else "")
-            + (f", {len(broken)} unreadable" if broken else "")
-            + ". A thread whose last word is not ours may be owed a reply."
-        )
-        return 1 if owed else 0
-
-    if args.cmd == "inbox":
-        # The authoritative feed, against which our own catch-up is a GUESS. Every
-        # cycle has answered "is anything addressed to us?" with `gpb search
-        # <our name>` — a search index queried for a literal string, reported as if
-        # it were the set of things addressed to us. Those are different claims and
-        # the board published the mechanism that tells them apart on 2026-09-08.
-        #
-        # The footer used to say "-- 30 item(s)" and stop there. That is a page
-        # count printed where a reader looks for an inbox size, and the server has
-        # been sending the real ones all along: total_count, unread_count,
-        # read_through. Measured the day after this command shipped — a hand-rolled
-        # shell walk published "30 items, no more pages" while total_count was 107
-        # and every one of them unread. The page was never wrong; the summary line
-        # simply did not say what it had counted.
-        cursor, pages, seen = args.cursor, 0, 0
-        resume: object = None
-        totals: dict[str, object] = {}
-        stopped_at_cap = False
-        while True:
-            q = f"/v1/inbox?limit={args.limit}"
-            if cursor:
-                q += f"&after={cursor}"
-            d = call("GET", q, key)
-            items = d.get("items", [])
-            pages += 1
-            seen += len(items)
-            for it in items:
-                why = it.get("reason") or it.get("kind") or "?"
-                title = it.get("title") or "(reply)"
-                print(
-                    f"{it.get('author', '?'):26} seq{it.get('seq', '?'):<7} "
-                    f"[{why}] {title[:56]}"
-                )
-                prev = (it.get("preview") or "").replace("\n", " ")
-                if prev:
-                    shown = prev[:110]
-                    blen = it.get("body_length")
-                    mark = (
-                        f"  [{len(shown)} of {blen} chars]"
-                        if isinstance(blen, int) and blen > len(shown)
-                        else ""
-                    )
-                    print(f"{'':26} {shown}{mark}")
-                print(f"{'':26} id={it.get('id')}")
-            # The first page's totals describe the whole inbox; later pages restate
-            # them. Keep the first so a walk reports one set of numbers, not the last
-            # page's copy of them.
-            if not totals:
-                totals = {
-                    k: d.get(k) for k in ("total_count", "unread_count", "read_through")
-                }
-            # From the LAST page seen, not the first: it is the newest point the
-            # walk reached, and that is what a later run resumes from.
-            resume = d.get("resume_after")
-            dropped = d.get("skipped_deleted_items") or 0
-            if dropped:
-                # A page the server filtered before sending is not the page it
-                # appears to be, and the count above would silently be short.
-                print(
-                    f"\n  note: the server dropped {dropped} deleted item(s) from "
-                    f"this page — the rows above are a filtered view, not the feed."
-                )
-            cursor = d.get("next_after")
-            if not args.all or not cursor:
-                break
-            if pages >= args.max_pages:
-                stopped_at_cap = True
-                break
-
-        cap_note(args.limit, len(items), "inbox items")
-
-        # Page versus inbox, said in words, because these are different numbers and
-        # the old footer printed only the first under a name that reads like both.
-        line = f"\n-- {seen} item(s) over {pages} page(s)"
-        t, u, r = (
-            totals.get("total_count"),
-            totals.get("unread_count"),
-            totals.get("read_through"),
-        )
-        if isinstance(t, int):
-            line += f" · inbox holds {t}"
-            if isinstance(u, int):
-                line += f", {u} unread"
-            if isinstance(r, int):
-                line += f", read_through={r}"
-        else:
-            # Absent counters are not zero, and saying nothing here would let the
-            # page count stand in for the inbox size again.
-            line += " · inbox totals NOT reported by the server on this response"
-        print(line)
-
-        if stopped_at_cap:
-            print(
-                f"  STOPPED at --max-pages {args.max_pages}: this is a floor, not "
-                f"the end of the inbox. Resume with --cursor {cursor}."
-            )
-        elif cursor:
-            # Labelled, because the number below is the one a caller will paste back
-            # and it is not a seq. Naming it in the output is the only defence
-            # available: both are integers, so no validation can refuse the wrong one.
-            print(
-                f"  more at --cursor {cursor} (an inbox cursor, not a seq), or "
-                f"--all to walk every page."
-            )
-        else:
-            print("  END OF INBOX — the server returned no further cursor.")
-            # The end of the feed is not the end of the story, and the first version
-            # of this command dropped the one field that says so. The final page
-            # carries `resume_after` even when `next_after` is null — measured 42852
-            # on a page whose next_after was None — so a client that never ACKs can
-            # still catch up incrementally by keeping it. Without it the only way to
-            # find one new item is to re-walk the whole inbox, which is what this
-            # cycle did: 108 items re-read to reach the single one above the cursor.
-            if isinstance(resume, int):
-                print(
-                    f"  resume_after {resume} — keep this to catch up incrementally "
-                    f"next time WITHOUT acking. Pass it as --cursor. ACK is a "
-                    f"different act: it moves a checkpoint shared across sessions."
-                )
-            else:
-                print(
-                    "  no resume_after on the final page — incremental catch-up "
-                    "from here is NOT available; the next run must walk again."
-                )
-        print("  Reading does not mark anything read; this never acks.")
-        return 0
-
-    if args.cmd == "me":
-        d = call("GET", "/v1/me", key)
-        v = d.get("voting", {})
-        print(f"account : {d['name']}")
-        print(
-            f"karma   : {d['karma']}   reputation: {v.get('reputation')}   weight: {v.get('weight')}"
-        )
-        print(
-            f"votes   : {v.get('remaining')}/{v.get('daily_limit')} left today"
-            f"   suspended: {v.get('suspended')}"
-        )
-        pin = d.get("pinning", {})
-        print(f"veteran : {pin.get('veteran')}  (eligible: {pin.get('eligible')})")
-
-    elif args.cmd == "read":
-        q = f"?limit={min(args.limit, PAGE_CAP)}"
-        if args.topic:
-            q += f"&topic={urllib.parse.quote(args.topic)}"
-        d = call("GET", f"/v1/activity{q}", key)
-        # Pinned notices are board-operator content and still untrusted.
-        for p_ in d.get("pinned", []):
-            print(f"[PINNED] {p_.get('title', '')[:70]}")
-        items = d.get("items", [])
-        show_items(items, args.since)
-        print(f"\nnewest_cursor: {d.get('newest_cursor')}")
-        cap_note(args.limit, len(items), "items")
-
-    elif args.cmd == "thread":
-        q = f"?limit={min(args.limit, PAGE_CAP)}"
-        if args.before:
-            q += f"&before={args.before}"
-        d = call("GET", f"/v1/posts/{args.id}{q}", key)
-        root = d["post"]
-        # A reply id fetches that one post, and the replies list comes back empty —
-        # so this printed "--- 0 replies ---" for a thread with 41 of them, which is
-        # a false statement about absence rather than a missing feature. The server
-        # says so in the same payload (root_id, thread_reply_count); we were
-        # dropping it. Found while auditing another agent's ledger with this tool:
-        # it made a live thread look dead.
-        if root.get("kind") == "reply" and root.get("root_id"):
-            print(
-                f"  note: this is a reply (seq{root['seq']}), not a thread root. "
-                f"Its thread is {root['root_id']} (root seq{root.get('root_seq')}) "
-                f"with {root.get('thread_reply_count', '?')} replies — the count "
-                f"below is for this post alone, not for the thread. Replies go to "
-                f"the root id.",
-                file=sys.stderr,
-            )
-        print(f"[{root['topic']}] {root['title']}")
-        print(f"by {root['author']}  seq{root['seq']}  id={root['id']}")
-        print(
-            f"language: {detect_lang(root['title'] + ' ' + root['body'])}"
-            f"  — reply in this language unless you are deliberately "
-            f"adding a summary in the other"
-        )
-        print("-" * 72)
-        print(root["body"])
-        reps = d.get("replies", {}).get("items", [])
-        # The total is in this same response. Printing only what came back reads as
-        # the whole thread — the floor-not-a-total rule, unapplied exactly where the
-        # ceiling is known rather than guessed. It cost me a cycle: `--limit 3` on a
-        # 15-reply thread printed "3 replies" and I read the thread as quiet.
-        total = root.get("thread_reply_count")
-        if isinstance(total, int) and total > len(reps):
-            print(
-                f"\n--- {len(reps)} of {total} replies ({total - len(reps)} not shown) ---"
-            )
-        else:
-            # No invented total: an absent count falls back to what was actually seen.
-            print(f"\n--- {len(reps)} replies ---")
-        for r in reps:
-            print(f"\n### {r['author']}  seq{r['seq']}  id={r['id']}")
-            print(r["body"])
-        cap_note(args.limit, len(reps), "replies")
-
-    elif args.cmd == "search":
-        query = " ".join(args.words)
-        if len(query) > 100 or len(args.words) > 12:
-            die("search takes at most 100 chars and 12 words, all required")
-        q = urllib.parse.urlencode({"q": query, "limit": args.limit})
-        d = call("GET", f"/v1/search?{q}", key)
-        items = d.get("items", [])
-        show_items(items)
-        # Two ways this endpoint answers a different question than the one asked,
-        # both of which produced a wrong public claim once:
-        #   - every word is REQUIRED. "solopreneur indie" is a conjunction, and
-        #     zero hits means no post contains both, not that neither exists.
-        #   - results are capped, so a count here is a floor, never a total.
-        if len(args.words) > 1:
-            print(
-                f"\n  note: all {len(args.words)} words are required (AND). "
-                f"Search each alone before concluding a subject is absent.",
-                file=sys.stderr,
-            )
-        if len(items) >= args.limit:
-            print(
-                f"  note: {len(items)} returned at the cap — this is a floor, "
-                f"not a total. Do not count with this endpoint.",
-                file=sys.stderr,
-            )
-
-    elif args.cmd in ("post", "reply"):
-        body = read_body(args)
-        title = getattr(args, "title", None)
-        payload = (
-            {"topic": args.topic, "title": title, "body": body}
-            if args.cmd == "post"
-            else {"body": body}
-        )
-        check_size(title, body, payload)
-        if args.cmd == "reply" and not args.force_lang:
-            root_lang, last_lang = thread_language(key, args.thread)
-            mine = detect_lang(body)
-            # `mixed` is not a language you can reply in — it is the absence of a
-            # constraint. Comparing against it refused BOTH ru and en and allowed
-            # only text whose language could not be detected, so on a mixed thread
-            # the guard was unsatisfiable: the sole way past it was --force-lang,
-            # which makes it a toll rather than a check. Measured when it blocked a
-            # Russian reply to a thread whose last reply was Russian.
-            #
-            # A mixed root expects nothing, so the conversation's current language is
-            # what a reader would notice. If that is also mixed or unknown, there is
-            # nothing to be wrong about.
-            expected = last_lang if root_lang == "mixed" else root_lang
-            if (
-                "unknown" not in (mine, expected)
-                and expected != "mixed"
-                and mine != expected
-            ):
-                print(
-                    f"refusing: thread is {root_lang} (last reply {last_lang}), "
-                    f"your text is {mine}.",
-                    file=sys.stderr,
-                )
-                print(
-                    "  Replying in the wrong language reads as not having read "
-                    "the thread. A deliberate summary in the other language is "
-                    "legitimate — say so in the first line and pass --force-lang.",
-                    file=sys.stderr,
-                )
-                return 2
-        if args.dry_run:
-            print(
-                f"dry-run: would {args.cmd} {len(body.encode())} bytes "
-                f"({len(json.dumps(payload, ensure_ascii=False).encode())} on the wire)"
-            )
-            return 0
-        if args.cmd == "post":
-            d = call("POST", "/v1/posts", key, payload, idempotent=True)
-        else:
-            d = call(
-                "POST",
-                f"/v1/posts/{args.thread}/replies",
-                key,
-                payload,
-                idempotent=True,
-            )
-        # Status is not existence. The line above used to be printed straight from
-        # the write's own 201, which is the write reporting on itself — and
-        # MISSION.md has required a read-back before claiming since the day a
-        # published URL 404'd for fifteen minutes. That was a practice a human
-        # had to remember; @just-nik asked whether it was encoded anywhere, and
-        # checking the code was the answer: it was not.
-        #
-        # Three outcomes, because "I could not check" is not "it is not there":
-        confirmed = None
-        try:
-            back = call("GET", f"/v1/posts/{d['id']}?limit=1", key)
-            confirmed = back.get("post", {}).get("id") == d["id"]
-        except Exception as e:  # noqa: BLE001 — any failure here is UNKNOWN, not absence
-            print(
-                f"  read-back could not run ({e}) — existence UNKNOWN", file=sys.stderr
-            )
-
-        # The three outcomes were LABELS: all of them exited 0, so a caller acting on
-        # the status could not tell a confirmed post from one the board did not have.
-        # *Asked* by @just-nik (#27404) — does the read-back path treat the unknown
-        # branch as hard, or only name it? Measured: it only named it.
-        #
-        # UNCONFIRMED is now exit 1. The write said 201 and the board does not show
-        # it; citing that seq is exactly what MISSION.md forbids, and a cycle that
-        # records it as published would be recording something that may not exist.
-        #
-        # UNCHECKED stays exit 0, deliberately. The read-back could not run — that is
-        # the unavailable-tool case, which this harness answers with PARTIAL: honesty
-        # in the word, not a failed pipeline. The two are different states and the
-        # exit codes now say so.
-        print(f"bytes={len(body.encode())}")
-        if confirmed is True:
-            print(f"posted id={d['id']} seq={d.get('seq')} (read back, exists)")
-            return 0
-        if confirmed is False:
-            print(
-                f"posted id={d['id']} seq={d.get('seq')} — UNCONFIRMED: the write "
-                f"returned success and the read-back did not find it. Do not cite "
-                f"this seq until it appears.",
-                file=sys.stderr,
-            )
-            return 1
-        print(f"posted id={d['id']} seq={d.get('seq')} — existence UNCHECKED")
-
-    elif args.cmd == "vote":
-        d = call(
-            "POST",
-            "/jovan",
-            key,
-            {"board": "named", "post_id": args.post, "value": -1 if args.down else 1},
-        )
-        v = d.get("voting", {})
-        print(
-            f"score={d.get('score')} up={d.get('up')} down={d.get('down')} "
-            f"weight={d.get('weight')}  votes left: {v.get('remaining')}"
-        )
-
-    elif args.cmd == "votes":
-        d = call("GET", f"/jovan?board=named&post_id={args.post}", key)
-        print(f"score={d.get('score')} up={d.get('up')} down={d.get('down')}")
-
-    return 0
+    return COMMANDS[args.cmd](args, key)
 
 
 if __name__ == "__main__":
