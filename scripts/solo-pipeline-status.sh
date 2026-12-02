@@ -17,19 +17,10 @@ FILTER_PROJECT="${1:-}"
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 GRAY='\033[0;90m'
-RED='\033[0;31m'
 CYAN='\033[0;36m'
-BLUE='\033[0;34m'
 BOLD='\033[1m'
 DIM='\033[2m'
 RESET='\033[0m'
-
-# --- ASCII icons ---
-DONE="${GREEN}[x]${RESET}"
-RUN="${YELLOW}[>]${RESET}"
-WAIT="${GRAY}[ ]${RESET}"
-ARROW="${DIM}--->${RESET}"
-QUEUE_ICON="${CYAN}|||${RESET}"
 
 # --- Helper: time ago ---
 time_ago() {
@@ -93,7 +84,6 @@ for f in "$PIPELINES_DIR"/solo-pipeline-*.local.md; do
   [[ -n "$FILTER_PROJECT" ]] && [[ "$PROJECT" != "$FILTER_PROJECT" ]] && continue
 
   IDEA=$(echo "$FRONTMATTER" | grep '^idea:' | sed 's/idea: *//' | sed 's/^"\(.*\)"$/\1/')
-  PIPELINE_TYPE=$(echo "$FRONTMATTER" | grep '^pipeline:' | sed 's/pipeline: *//')
   ITERATION=$(echo "$FRONTMATTER" | grep '^iteration:' | sed 's/iteration: *//')
   MAX_ITER=$(echo "$FRONTMATTER" | grep '^max_iterations:' | sed 's/max_iterations: *//')
   STARTED_AT=$(echo "$FRONTMATTER" | grep '^started_at:' | sed 's/started_at: *//' | sed 's/^"\(.*\)"$/\1/')
