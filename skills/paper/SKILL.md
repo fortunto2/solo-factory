@@ -1,10 +1,10 @@
 ---
 name: solo-paper
-description: Turn a research result (math, algorithms, video/audio, systems, datasets) into a solid preprint or conference paper — LaTeX (amsart/article) built locally with tectonic, written from the project's research journal, references verified against databases, reviewed for errors and overclaims, code and data with a DOI, then submitted to arXiv (endorsement, category, license, AI-use disclosure). Use when the user says "напиши статью", "препринт", "на архив", "arXiv", "оформи результат", "статья на конференцию", "куда подать статью", "paper draft", "write this up", or a result is ready to be published. Do NOT use for publishing datasets alone (use /open-dataset), for printable PDFs from markdown (use /pdf-print), or for blog posts (use /content-gen).
+description: Turn a research result (math, algorithms, video/audio, systems, datasets) into a solid preprint or conference paper — LaTeX (amsart/article) built locally with tectonic, written from the project's research journal, references verified against databases, reviewed for errors and overclaims, code and data with a DOI, then submitted to arXiv (endorsement, category, license, AI-use disclosure). Use when the user says "напиши статью", "препринт", "на архив", "arXiv", "оформи результат", "статья на конференцию", "куда подать статью", "paper draft", "write this up", or a result is ready to be published, or it needs ORCID/Scholar/OpenReview, a DOI or promotion after publishing. Do NOT use for publishing datasets alone (use /open-dataset), for printable PDFs from markdown (use /pdf-print), or for blog posts (use /content-gen).
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.0.0"
+  version: "1.1.0"
   openclaw:
     emoji: "📄"
 ---
@@ -86,6 +86,12 @@ thin to stand alone (an appendix at most). Say which, in one line, before drafti
   page count and "code: <DOI>".
 - **Identity**: an ORCID linked to the arXiv account, and the same name form in the paper,
   CITATION.cff and Zenodo.
+
+## After publication
+
+Identity (ORCID, Scholar, OpenReview), indexing (Zenodo, Software Heritage), the
+journal route when there is no arXiv endorser, outreach rules and evidence capture:
+`references/after-publication.md`. Run its *every new work* table for each release.
 
 ## Verification
 
