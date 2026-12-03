@@ -4,7 +4,7 @@ description: Rent many CPU cores (48-128 threads) by the hour on Vast.ai for a l
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.2.0"
+  version: "1.2.1"
   openclaw:
     emoji: "🖥️"
 ---
@@ -87,6 +87,11 @@ Switching machines is `up job2` on a better offer, push the last checkpoint, res
    irreversible, so copy first.
 
 ## Traps
+
+- **A forking job outlives its parent.** Killing the PID you started leaves its forked workers
+  running as orphans (PPID 1); on 2026-12-04 one such worker of a stopped laptop probe grew to
+  25 GB and pushed the Mac into swap. Stop the whole process group: `kill -- -$(ps -o pgid= -p PID)`,
+  then check `pgrep -fl <prog>` is empty. A watcher that stops a probe must do the same.
 
 - Marketplace hosts can vanish. Long jobs must checkpoint (write each finished level) so a
   new box can resume.
