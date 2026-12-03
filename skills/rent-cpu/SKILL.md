@@ -4,7 +4,7 @@ description: Rent many CPU cores (48-128 threads) by the hour on Vast.ai for a l
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.1.0"
+  version: "1.2.0"
   openclaw:
     emoji: "🖥️"
 ---
@@ -40,7 +40,16 @@ $S ssh job1 'tmux new -d -s run "./prog > run.log 2>&1; echo EXIT \$? >> run.log
 $S ls                               # boxes, $/h, credit
 $S pull job1 /root/w/out ./out      # results home
 $S down job1 --yes                  # destroy (irreversible, pull first)
+$S log                              # ledger: every rental, hours, ~cost, LIVE ones flagged
 ```
+
+**On/off without forgetting.** `up --max-hours 12` (or `deadman job1 12` later) arms a
+dead-man timer on the box: it stops itself through the instance's own API key, so a
+forgotten rental only bills disk. `run job1 CMD` starts the job in tmux and writes
+`/root/w/.done` with the exit code; `watch job1 --pull /root/w/out --local ./out --then stop`
+polls for it, pulls, checks something arrived, then stops (or `--then down`). `stop`/`start`
+pause and resume by hand. A stopped box may fail to start if the host rented its GPUs to
+someone else, so pull before stopping anything you need.
 
 Switching machines is `up job2` on a better offer, push the last checkpoint, resume, then
 `down job1`. The ranking is rough: EPYC 9xxx counts 2x a 2017 Xeon per thread, EPYC 7xxx 1.4x.
