@@ -1,0 +1,68 @@
+---
+name: solo-rent-cpu
+description: Rent many CPU cores (48-128 threads) by the hour on Vast.ai for a long CPU-bound job, run it there, pull the results back and destroy the box so billing stops. Use when user says "арендуй сервер", "не грузи мак", "нужно много ядер", "посчитай в облаке", "vast", "rent a box", or a search/enumeration/simulation would take hours on the laptop. Do NOT use for GPU training or CUDA work (use /kaggle-gpu first), or for always-on services (a VPS, not a rental).
+license: MIT
+metadata:
+  author: fortunto2
+  version: "1.0.0"
+  openclaw:
+    emoji: "🖥️"
+---
+
+# rent-cpu — dozens of cores for a few dollars, then gone
+
+Vast.ai is a marketplace of other people's servers. Most listings are GPU boxes, but each one
+carries a big CPU, and a rental gives you a share of its threads and RAM. For CPU-bound work
+(exhaustive search, SAT, enumeration, simulation) a 48-96 thread box costs about $0.15-0.40/h,
+billed per second, which is 5-10x cheaper than AWS on-demand or Hetzner CCX in 2026.
+
+## One-time setup
+
+1. `uv tool install vastai`
+2. API key: console → Keys → create. Keep it in the OS keychain, then write the file the CLI
+   reads: `security find-generic-password -s vast-api-key -w > ~/.config/vastai/vast_api_key`
+   (`chmod 600`). Never paste the key into a chat or a tool argument.
+3. A dedicated SSH key: `ssh-keygen -t ed25519 -N "" -f ~/.ssh/vast_ed25519`, then
+   `vastai create ssh-key "$(cat ~/.ssh/vast_ed25519.pub)"`. Add it **before** renting: keys
+   added later reach a running box only through `vastai attach ssh`.
+4. Credit: the human tops up in Billing. Payment details are theirs to enter.
+
+## Workflow
+
+1. **Probe locally first.** Run the job's small levels on the laptop at background priority
+   (`taskpolicy -b` on macOS, `nice -n 19` on Linux) for 10-20 minutes. Record time and peak
+   RSS per level; extrapolate. This decides RAM, thread count and whether renting is needed.
+2. **Pick by price per thread, not by GPU.** Filter on CPU:
+   ```bash
+   vastai search offers 'verified=true rentable=true cpu_cores_effective>=48 cpu_ram>=64 reliability>=0.98 disk_space>=60' -o 'dph_total' --limit 10
+   ```
+   `cpu_cores_effective` is your share. Your RAM is `cpu_ram * effective / cpu_cores`, not
+   the host total. Offers disappear in minutes; re-query right before renting.
+3. **Rent** a plain image, SSH runtype, a label:
+   ```bash
+   vastai create instance <OFFER_ID> --image ubuntu:24.04 --disk 40 --ssh --direct --label <task>
+   vastai show instances        # wait for "running", read ssh host/port
+   ```
+4. **Connect without the agent's key pile.** Many keys in ssh-agent cause "Too many
+   authentication failures" before yours is tried. Use
+   `ssh -F /dev/null -o IdentitiesOnly=yes -i ~/.ssh/vast_ed25519 -p <PORT> root@<IP>`
+   (direct port from `vastai show instance <ID> --raw`, field `ports["22/tcp"]`).
+5. **Build there, verify there.** `apt-get install -y build-essential tmux`, build from source
+   what the job links (e.g. nauty: its headers are included as `<nauty/nauty.h>`, so symlink
+   the source dir as `inc/nauty`). Then run one **known-answer case** and compare with the
+   laptop's number before the real run. A remote box with a different CPU is a new instrument.
+6. **Run inside tmux**, log to a file, write `EXIT $?` at the end:
+   `tmux new -d -s job "./prog args > job.log 2>&1; echo EXIT \$? >> job.log"`.
+7. **Watch the money.** `vastai show user` (credit) and the instance's `dph_total`. Storage
+   bills even when the box is stopped.
+8. **Pull results, then destroy.** `rsync -e "ssh ..." root@IP:/root/w/out ./` and check sizes,
+   then `vastai destroy instance <ID>`. Stop is not enough: disk keeps billing. Destroy is
+   irreversible, so copy first.
+
+## Traps
+
+- Marketplace hosts can vanish. Long jobs must checkpoint (write each finished level) so a
+  new box can resume.
+- The rental is someone else's machine: no secrets, no private data on it.
+- `make -j` with the full thread count on a shared host can be slower than half; measure.
+- A rental billed per second still bills while you think. Destroy as soon as results are home.
