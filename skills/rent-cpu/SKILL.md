@@ -4,7 +4,7 @@ description: Rent many CPU cores (48-128 threads) by the hour on Vast.ai for a l
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.0.0"
+  version: "1.1.0"
   openclaw:
     emoji: "🖥️"
 ---
@@ -26,6 +26,24 @@ billed per second, which is 5-10x cheaper than AWS on-demand or Hetzner CCX in 2
    `vastai create ssh-key "$(cat ~/.ssh/vast_ed25519.pub)"`. Add it **before** renting: keys
    added later reach a running box only through `vastai attach ssh`.
 4. Credit: the human tops up in Billing. Payment details are theirs to enter.
+
+## Fast path: `scripts/vastbox.py`
+
+One script over the `vastai` CLI, boxes addressed by label (state in `~/.cache/vastbox/`):
+
+```bash
+S=<skill-dir>/scripts/vastbox.py
+$S pick --min-threads 64            # offers ranked by threads x CPU generation per dollar
+$S up job1 --bootstrap setup.sh     # rent the best, wait for ssh, run setup.sh on it
+$S push job1 ./code /root/w/        # rsync up
+$S ssh job1 'tmux new -d -s run "./prog > run.log 2>&1; echo EXIT \$? >> run.log"'
+$S ls                               # boxes, $/h, credit
+$S pull job1 /root/w/out ./out      # results home
+$S down job1 --yes                  # destroy (irreversible, pull first)
+```
+
+Switching machines is `up job2` on a better offer, push the last checkpoint, resume, then
+`down job1`. The ranking is rough: EPYC 9xxx counts 2x a 2017 Xeon per thread, EPYC 7xxx 1.4x.
 
 ## Workflow
 
