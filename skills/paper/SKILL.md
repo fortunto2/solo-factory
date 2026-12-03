@@ -4,7 +4,7 @@ description: Turn a research result (math, algorithms, video/audio, systems, dat
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.1.0"
+  version: "1.1.1"
   openclaw:
     emoji: "📄"
 ---
@@ -49,8 +49,12 @@ thin to stand alone (an appendix at most). Say which, in one line, before drafti
    (`api.openalex.org/works?search=…&sort=publication_date:desc`, no key), arXiv listing,
    zbMATH Open, the community site of the problem (e.g. erdosproblems.com), a web search.
    Feed each source a query with a known answer first: a silent zero is not "nothing new".
-   Put what you found in the related-work paragraph, including results that make yours
-   smaller.
+   Also search **GitHub** (repos and code, the problem number and key terms) and **Zenodo**:
+   agent-run projects publish certificates there, not on arXiv. Then run an independent
+   second pass with a separate researcher (e.g. Claude Science in claude.ai, which searches
+   scientific databases and literature): give it the exact claim, ask "who has shown this
+   or something stronger, with dates", and do not show it your own search. Put what you
+   found in the related-work paragraph, including results that make yours smaller.
 2. **Skeleton from the journal.** Map research-journal entries to sections:
    goal → abstract/introduction; *what* lines in order → method (keep the dead ends that
    justify the final method); *result* lines → results, numbers verbatim; controls →
