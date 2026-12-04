@@ -4,7 +4,7 @@ description: Check a domain's email authentication from public DNS — DKIM key 
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.0.0"
+  version: "1.1.0"
   openclaw:
     emoji: "📬"
 ---
@@ -31,7 +31,7 @@ Exit 0: nothing to fix. 1: findings. 2: DNS lookup failed (say so, do not report
 
 | Check | Finding |
 |---|---|
-| DKIM, 58 common selectors | RSA under 2048 bits; under 1024 is urgent (cheap to factor) |
+| DKIM, 61 common selectors | RSA under 2048 bits; under 1024 is urgent (cheap to factor) |
 | Shared provider key | `mandrill`, Mailchimp `k1`, Brevo `mail`: one key for tens of thousands of domains |
 | SPF | more than one record (permerror: every SPF check fails), `+all`, missing |
 | DMARC | missing, or no `rua=` (no reports); report the policy |

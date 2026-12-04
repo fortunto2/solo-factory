@@ -25,7 +25,7 @@ from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
 HERE = Path(__file__).parent
 # fallback when run from a URL (uv run https://…/mail_check.py): no selectors.txt beside it.
 # tests/test_harness.py keeps it equal to selectors.txt
-EMBEDDED_SELECTORS = "20161025 20210112 20230601 a1 amazonses cf2024-1 cm default default1 dk dkim dkim1 dkim2 email everlytickey1 everlytickey2 fm1 fm2 fm3 google google2048 hs1 hs2 k1 k2 k3 key1 key2 krs mail mail1 mail2 mailjet mailo mandrill ml mta mte1 mte2 mx mxvault pm protonmail protonmail2 protonmail3 s1 s1024 s2 s2048 selector selector1 selector2 sig1 sm smtp smtp1 zendesk1 zendesk2".split()
+EMBEDDED_SELECTORS = "20161025 20210112 20230601 a1 amazonses brevo1 brevo2 cf2024-1 cm default default1 dk dkim dkim1 dkim2 email everlytickey1 everlytickey2 fm1 fm2 fm3 google google2048 hs1 hs2 k1 k2 k3 key1 key2 krs m1 mail mail1 mail2 mailjet mailo mandrill ml mta mte1 mte2 mx mxvault pm protonmail protonmail2 protonmail3 s1 s1024 s2 s2048 selector selector1 selector2 sig1 sm smtp smtp1 zendesk1 zendesk2".split()
 SELECTORS = (
     (HERE / "selectors.txt").read_text().split()
     if (HERE / "selectors.txt").exists()

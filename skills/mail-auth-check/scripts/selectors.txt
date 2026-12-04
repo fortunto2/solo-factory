@@ -3,6 +3,8 @@
 20230601
 a1
 amazonses
+brevo1
+brevo2
 cf2024-1
 cm
 default
@@ -27,6 +29,7 @@ k3
 key1
 key2
 krs
+m1
 mail
 mail1
 mail2
