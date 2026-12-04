@@ -1,15 +1,4 @@
----
-name: solo-kaggle-gpu
-description: Run GPU or TPU work for free on Kaggle from the terminal — push a local folder as a private kernel on 2x T4, P100 or TPU v5e-8, wait, pull the outputs back. Use when user says "обучи модель", "нужен GPU", "посчитать на видеокарте", "бесплатный GPU", "train a model", "fine-tune", "CUDA kernel", "run it on kaggle", "колаб", or a job is GPU-shaped and the Mac has no CUDA or is too slow. Do NOT use for CPU-bound jobs or private data (keep both local), or for exporting trained weights to devices (use /model-shrink).
-license: MIT
-metadata:
-  author: fortunto2
-  version: "1.0.1"
-  openclaw:
-    emoji: "🎮"
----
-
-# kaggle-gpu — free NVIDIA and TPU time, one command per run
+# Kaggle: free NVIDIA and TPU time, one command per run
 
 Kaggle gives every phone-verified account about 30 GPU hours a week (two T4s or one
 P100) plus TPU time, and its CLI can push a script, run it headless and download what it
@@ -58,7 +47,7 @@ Put the job in a folder with `run.sh` as its entry point. It runs in `/kaggle/wo
 whatever it leaves there comes back.
 
 ```bash
-S=${CLAUDE_PLUGIN_ROOT}/skills/kaggle-gpu/scripts/kaggle-run.sh
+S=${CLAUDE_PLUGIN_ROOT}/skills/rent-compute/scripts/kaggle-run.sh
 $S jobs/probe                    # CPU
 $S jobs/train NvidiaTeslaT4      # 2x T4
 $S jobs/train NvidiaTeslaT4 --dry  # build the kernel, push nothing

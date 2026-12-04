@@ -35,12 +35,23 @@ LEDGER = Path(os.environ.get("VASTBOX_LEDGER", str(STATE / "ledger.jsonl")))
 API = "https://console.vast.ai/api/v0/instances"
 KEY = os.environ.get("VASTBOX_KEY", str(Path.home() / ".ssh" / "vast_ed25519"))
 # Rough per-thread speed relative to a 2017 Xeon Gold; good enough to rank offers.
-GEN = [("EPYC 9", 2.0), ("Ryzen 9 7", 2.0), ("EPYC 7", 1.4), ("Threadripper", 1.7), ("Ryzen", 1.6),
-       ("Platinum 8", 1.0), ("Gold 6", 1.0), ("E5-", 0.75), ("E7-", 0.7)]
+GEN = [
+    ("EPYC 9", 2.0),
+    ("Ryzen 9 7", 2.0),
+    ("EPYC 7", 1.4),
+    ("Threadripper", 1.7),
+    ("Ryzen", 1.6),
+    ("Platinum 8", 1.0),
+    ("Gold 6", 1.0),
+    ("E5-", 0.75),
+    ("E7-", 0.7),
+]
 
 
 def vast(*args: str) -> object:
-    out = subprocess.run(["vastai", *args, "--raw"], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(
+        ["vastai", *args, "--raw"], capture_output=True, text=True, check=True
+    ).stdout
     return json.loads(out)
 
 
@@ -49,25 +60,39 @@ def speed(name: str) -> float:
 
 
 def offers(min_threads: int, max_dph: float) -> list[dict]:
-    q = (f"verified=true rentable=true cpu_cores_effective>={min_threads} cpu_ram>=32 "
-         f"reliability>=0.98 disk_space>=40 dph_total<={max_dph}")
+    q = (
+        f"verified=true rentable=true cpu_cores_effective>={min_threads} cpu_ram>=32 "
+        f"reliability>=0.98 disk_space>=40 dph_total<={max_dph}"
+    )
     rows = vast("search", "offers", q, "-o", "dph_total", "--limit", "60")
     for o in rows:
-        o["score"] = o["cpu_cores_effective"] * speed(o.get("cpu_name")) / o["dph_total"]
+        o["score"] = (
+            o["cpu_cores_effective"] * speed(o.get("cpu_name")) / o["dph_total"]
+        )
     return sorted(rows, key=lambda o: -o["score"])
 
 
 def show(rows: list[dict], top: int) -> None:
     for o in rows[:top]:
         ram = o["cpu_ram"] * o["cpu_cores_effective"] / max(o["cpu_cores"], 1) / 1000
-        print(f"{o['id']:>10}  ${o['dph_total']:.3f}/h  {int(o['cpu_cores_effective']):>4} thr  "
-              f"{ram:5.0f} GB  score {o['score']:5.0f}  {(o.get('cpu_name') or '')[:26]:26}  {o.get('geolocation')}")
+        print(
+            f"{o['id']:>10}  ${o['dph_total']:.3f}/h  {int(o['cpu_cores_effective']):>4} thr  "
+            f"{ram:5.0f} GB  score {o['score']:5.0f}  {(o.get('cpu_name') or '')[:26]:26}  {o.get('geolocation')}"
+        )
 
 
 def ledger(event: str, b: dict, **extra: object) -> None:
     LEDGER.parent.mkdir(parents=True, exist_ok=True)
-    row = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "event": event, "label": b.get("label"), "id": b.get("id"),
-           "dph": b.get("dph"), "threads": b.get("threads"), "cpu": b.get("cpu"), **extra}
+    row = {
+        "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "event": event,
+        "label": b.get("label"),
+        "id": b.get("id"),
+        "dph": b.get("dph"),
+        "threads": b.get("threads"),
+        "cpu": b.get("cpu"),
+        **extra,
+    }
     with LEDGER.open("a") as f:
         f.write(json.dumps(row) + "\n")
 
@@ -83,9 +108,16 @@ curl -s -X PUT "%s/$CONTAINER_ID/" -H "Authorization: Bearer $CONTAINER_API_KEY"
 
 def arm_deadman(b: dict, hours: float) -> None:
     script = DEADMAN % API
-    subprocess.run([*ssh_base(b), "cat > /root/deadman.sh && chmod +x /root/deadman.sh && pkill -x deadman.sh; "
-                    f"nohup /root/deadman.sh {int(hours * 3600)} > /root/deadman.log 2>&1 &"],
-                   input=script, text=True, check=True)
+    subprocess.run(
+        [
+            *ssh_base(b),
+            "cat > /root/deadman.sh && chmod +x /root/deadman.sh && pkill -x deadman.sh; "
+            f"nohup /root/deadman.sh {int(hours * 3600)} > /root/deadman.log 2>&1 &",
+        ],
+        input=script,
+        text=True,
+        check=True,
+    )
     print(f"dead-man timer: the box stops itself in {hours} h")
 
 
@@ -102,8 +134,24 @@ def load(label: str) -> dict:
 
 
 def ssh_base(b: dict) -> list[str]:
-    return ["ssh", "-F", "/dev/null", "-o", "IdentitiesOnly=yes", "-i", KEY, "-o", "StrictHostKeyChecking=accept-new",
-            "-o", "ServerAliveInterval=30", "-o", "LogLevel=ERROR", "-p", str(b["port"]), f"root@{b['ip']}"]
+    return [
+        "ssh",
+        "-F",
+        "/dev/null",
+        "-o",
+        "IdentitiesOnly=yes",
+        "-i",
+        KEY,
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "-o",
+        "ServerAliveInterval=30",
+        "-o",
+        "LogLevel=ERROR",
+        "-p",
+        str(b["port"]),
+        f"root@{b['ip']}",
+    ]
 
 
 def wait_running(iid: int, timeout: int = 600) -> dict:
@@ -112,10 +160,18 @@ def wait_running(iid: int, timeout: int = 600) -> dict:
         d = vast("show", "instance", str(iid))
         p = (d.get("ports") or {}).get("22/tcp")
         if d.get("actual_status") == "running" and p:
-            return {"id": iid, "ip": d["public_ipaddr"], "port": int(p[0]["HostPort"]), "dph": d["dph_total"],
-                    "threads": d["cpu_cores_effective"], "cpu": d.get("cpu_name")}
+            return {
+                "id": iid,
+                "ip": d["public_ipaddr"],
+                "port": int(p[0]["HostPort"]),
+                "dph": d["dph_total"],
+                "threads": d["cpu_cores_effective"],
+                "cpu": d.get("cpu_name"),
+            }
         time.sleep(10)
-    sys.exit(f"instance {iid} not running after {timeout}s: destroy it with `vastai destroy instance {iid}`")
+    sys.exit(
+        f"instance {iid} not running after {timeout}s: destroy it with `vastai destroy instance {iid}`"
+    )
 
 
 def cmd_up(a: argparse.Namespace) -> None:
@@ -128,7 +184,19 @@ def cmd_up(a: argparse.Namespace) -> None:
             sys.exit("no offer matches")
         show(rows, 3)
         oid = str(rows[0]["id"])
-    r = vast("create", "instance", oid, "--image", a.image, "--disk", str(a.disk), "--ssh", "--direct", "--label", a.label)
+    r = vast(
+        "create",
+        "instance",
+        oid,
+        "--image",
+        a.image,
+        "--disk",
+        str(a.disk),
+        "--ssh",
+        "--direct",
+        "--label",
+        a.label,
+    )
     iid = r["new_contract"]
     print(f"rented offer {oid} as instance {iid}, waiting for ssh...")
     b = wait_running(iid)
@@ -141,7 +209,9 @@ def cmd_up(a: argparse.Namespace) -> None:
     ledger("up", b, offer=oid, max_hours=a.max_hours)
     if a.max_hours:
         arm_deadman(b, a.max_hours)
-    print(f"up: {b['threads']:.0f} threads {b['cpu']} ${b['dph']:.3f}/h  ssh -p {b['port']} root@{b['ip']}")
+    print(
+        f"up: {b['threads']:.0f} threads {b['cpu']} ${b['dph']:.3f}/h  ssh -p {b['port']} root@{b['ip']}"
+    )
     if a.bootstrap:
         with open(a.bootstrap) as f:
             subprocess.run([*ssh_base(b), "bash -s"], stdin=f, check=True)
@@ -151,8 +221,10 @@ def cmd_ls(_: argparse.Namespace) -> None:
     u = vast("show", "user")
     print(f"credit ${u.get('credit', 0):.2f}")
     for d in vast("show", "instances"):
-        print(f"{d['id']:>10}  {d.get('label') or '-':16} {d.get('actual_status'):9} ${d['dph_total']:.3f}/h  "
-              f"{d.get('cpu_cores_effective', 0):.0f} thr  {(d.get('cpu_name') or '')[:24]}")
+        print(
+            f"{d['id']:>10}  {d.get('label') or '-':16} {d.get('actual_status'):9} ${d['dph_total']:.3f}/h  "
+            f"{d.get('cpu_cores_effective', 0):.0f} thr  {(d.get('cpu_name') or '')[:24]}"
+        )
 
 
 def cmd_ssh(a: argparse.Namespace) -> None:
@@ -178,7 +250,9 @@ def cmd_pull(a: argparse.Namespace) -> None:
 def cmd_down(a: argparse.Namespace) -> None:
     b = load(a.label)
     if not a.yes:
-        sys.exit(f"destroying {b['id']} deletes its disk. Pull results first, then add --yes")
+        sys.exit(
+            f"destroying {b['id']} deletes its disk. Pull results first, then add --yes"
+        )
     subprocess.run(["vastai", "destroy", "instance", str(b["id"])], check=True)
     ledger("down", b)
     (STATE / f"{a.label}.json").unlink()
@@ -187,9 +261,14 @@ def cmd_down(a: argparse.Namespace) -> None:
 
 def cmd_stop(a: argparse.Namespace) -> None:
     b = load(a.label)
-    subprocess.run(["vastai", "stop" if a.cmd == "stop" else "start", "instance", str(b["id"])], check=True)
+    subprocess.run(
+        ["vastai", "stop" if a.cmd == "stop" else "start", "instance", str(b["id"])],
+        check=True,
+    )
     if a.cmd == "start":
-        b.update({k: v for k, v in wait_running(b["id"]).items() if k in ("ip", "port")})
+        b.update(
+            {k: v for k, v in wait_running(b["id"]).items() if k in ("ip", "port")}
+        )
         save(a.label, b)
     ledger(a.cmd, b)
 
@@ -198,7 +277,10 @@ def cmd_run(a: argparse.Namespace) -> None:
     b = load(a.label)
     job = " ".join(a.command).replace("'", "'\\''")
     inner = f"cd /root/w && ( {job} ); echo $? > /root/w/.done"
-    subprocess.run([*ssh_base(b), f"rm -f /root/w/.done; tmux new -d -s {a.label} '{inner}'"], check=True)
+    subprocess.run(
+        [*ssh_base(b), f"rm -f /root/w/.done; tmux new -d -s {a.label} '{inner}'"],
+        check=True,
+    )
     ledger("run", b, cmd=" ".join(a.command))
     print(f"running in tmux session {a.label}; marker /root/w/.done")
 
@@ -206,7 +288,11 @@ def cmd_run(a: argparse.Namespace) -> None:
 def cmd_watch(a: argparse.Namespace) -> None:
     b = load(a.label)
     while True:
-        r = subprocess.run([*ssh_base(b), "cat /root/w/.done 2>/dev/null"], capture_output=True, text=True)
+        r = subprocess.run(
+            [*ssh_base(b), "cat /root/w/.done 2>/dev/null"],
+            capture_output=True,
+            text=True,
+        )
         if r.returncode == 0 and r.stdout.strip():
             break
         time.sleep(a.every)
@@ -229,16 +315,26 @@ def cmd_log(_: argparse.Namespace) -> None:
     rows = [json.loads(x) for x in LEDGER.read_text().splitlines() if x.strip()]
     ups = {r["id"]: r for r in rows if r["event"] == "up"}
     for iid, u in ups.items():
-        end = next((r for r in rows if r["id"] == iid and r["event"] in ("down", "stop")), None)
+        end = next(
+            (r for r in rows if r["id"] == iid and r["event"] in ("down", "stop")), None
+        )
         t0 = time.mktime(time.strptime(u["t"], "%Y-%m-%dT%H:%M:%S"))
-        t1 = time.mktime(time.strptime(end["t"], "%Y-%m-%dT%H:%M:%S")) if end else time.time()
+        t1 = (
+            time.mktime(time.strptime(end["t"], "%Y-%m-%dT%H:%M:%S"))
+            if end
+            else time.time()
+        )
         h = (t1 - t0) / 3600
-        print(f"{u['t'][:16]}  {u['label']:14} {iid:>10}  {u.get('threads') or 0:.0f} thr  ${u['dph'] or 0:.3f}/h  "
-              f"{h:6.2f} h  ~${h * (u['dph'] or 0):6.2f}  {end['event'] if end else 'LIVE'}")
+        print(
+            f"{u['t'][:16]}  {u['label']:14} {iid:>10}  {u.get('threads') or 0:.0f} thr  ${u['dph'] or 0:.3f}/h  "
+            f"{h:6.2f} h  ~${h * (u['dph'] or 0):6.2f}  {end['event'] if end else 'LIVE'}"
+        )
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     s = p.add_subparsers(dest="cmd", required=True)
     x = s.add_parser("pick")
     x.add_argument("--min-threads", type=int, default=64)
@@ -252,8 +348,14 @@ def main() -> None:
     x.add_argument("--max-dph", type=float, default=1.2)
     x.add_argument("--image", default="ubuntu:24.04")
     x.add_argument("--disk", type=int, default=40)
-    x.add_argument("--bootstrap", help="local shell script run on the box once it is up")
-    x.add_argument("--max-hours", type=float, help="dead-man: the box stops itself after this many hours")
+    x.add_argument(
+        "--bootstrap", help="local shell script run on the box once it is up"
+    )
+    x.add_argument(
+        "--max-hours",
+        type=float,
+        help="dead-man: the box stops itself after this many hours",
+    )
     x.set_defaults(f=cmd_up)
     s.add_parser("ls").set_defaults(f=cmd_ls)
     x = s.add_parser("ssh")
@@ -293,7 +395,12 @@ def main() -> None:
     x = s.add_parser("deadman")
     x.add_argument("label")
     x.add_argument("hours", type=float)
-    x.set_defaults(f=lambda a: (arm_deadman(load(a.label), a.hours), ledger("deadman", load(a.label), hours=a.hours)))
+    x.set_defaults(
+        f=lambda a: (
+            arm_deadman(load(a.label), a.hours),
+            ledger("deadman", load(a.label), hours=a.hours),
+        )
+    )
     a = p.parse_args()
     a.f(a)
 

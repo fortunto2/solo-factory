@@ -1,15 +1,4 @@
----
-name: solo-rent-cpu
-description: Rent many CPU cores (48-128 threads) by the hour on Vast.ai for a long CPU-bound job, run it there, pull the results back and destroy the box so billing stops. Use when user says "арендуй сервер", "не грузи мак", "нужно много ядер", "посчитай в облаке", "vast", "rent a box", or a search/enumeration/simulation would take hours on the laptop. Do NOT use for GPU training or CUDA work (use /kaggle-gpu first), or for always-on services (a VPS, not a rental).
-license: MIT
-metadata:
-  author: fortunto2
-  version: "1.2.1"
-  openclaw:
-    emoji: "🖥️"
----
-
-# rent-cpu — dozens of cores for a few dollars, then gone
+# Vast.ai: rent a box by the hour (CPU cores or a GPU)
 
 Vast.ai is a marketplace of other people's servers. Most listings are GPU boxes, but each one
 carries a big CPU, and a rental gives you a share of its threads and RAM. For CPU-bound work
@@ -32,7 +21,7 @@ billed per second, which is 5-10x cheaper than AWS on-demand or Hetzner CCX in 2
 One script over the `vastai` CLI, boxes addressed by label (state in `~/.cache/vastbox/`):
 
 ```bash
-S=<skill-dir>/scripts/vastbox.py
+S=${CLAUDE_PLUGIN_ROOT}/skills/rent-compute/scripts/vastbox.py
 $S pick --min-threads 64            # offers ranked by threads x CPU generation per dollar
 $S up job1 --bootstrap setup.sh     # rent the best, wait for ssh, run setup.sh on it
 $S push job1 ./code /root/w/        # rsync up
@@ -98,3 +87,17 @@ Switching machines is `up job2` on a better offer, push the last checkpoint, res
 - The rental is someone else's machine: no secrets, no private data on it.
 - `make -j` with the full thread count on a shared host can be slower than half; measure.
 - A rental billed per second still bills while you think. Destroy as soon as results are home.
+
+## GPU offers
+
+The same marketplace rents single consumer and datacenter cards:
+
+```bash
+vastai search offers 'gpu_name=RTX_5090 num_gpus=1 rentable=true cuda_vers>=12.8' -o 'dph_total' --raw
+```
+
+`gpu_name` uses underscores (`RTX_4090`, `H100_SXM`, `H100_PCIE`). Read `cpu_cores_effective`
+and `cpu_ram` too: many GPU programs run part of the job on the host, and cheap GPU boxes
+often have 8-16 cores. Prices on 2026-12-04: RTX 3090 from $0.15/h, 4090 $0.37, 5090 $0.49,
+L40S $0.57, H100 SXM $2.40. `verified=true` is a filter in the query string; a malformed one
+silently returns no offers instead of an error.

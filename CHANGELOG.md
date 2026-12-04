@@ -4,6 +4,10 @@ What changed for the people who install this plugin. Docs describe the current s
 history lives here. One entry per version, newest first; `scripts/check-version`
 refuses a `plugin.json` version with no entry.
 
+## Unreleased
+
+- `rent-cpu` and `kaggle-gpu` merged into one skill, `rent-compute`: a provider table (Vast.ai CPU/GPU, Kaggle, Modal) and one run discipline for all of them (written budget go, local probe, known answer first, time caps, receipts, ledger, nothing left billing). Provider details moved to `references/vast.md`, `references/kaggle.md` and a new `references/modal.md` (payment method required for GPU even on credit, `gpu="H100"` may be served by an H200 so pin `H100!`, build CUDA in the image, no `-march=native`, multiple entrypoints need `::name`). Both scripts kept under `skills/rent-compute/scripts/`.
+
 ## 1.105.0 — 2026-12-02
 
 - New `html-video`: standalone motion graphics from plain HTML rendered to MP4 with HyperFrames.
