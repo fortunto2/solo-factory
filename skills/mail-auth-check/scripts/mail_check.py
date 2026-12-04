@@ -166,7 +166,9 @@ def check(domain: str, selectors: list[str]) -> dict:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(
+        description=(__doc__ or "mail-auth-check").splitlines()[0]
+    )
     ap.add_argument("domains", nargs="+")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--selectors", help="comma-separated extra selectors to try")
