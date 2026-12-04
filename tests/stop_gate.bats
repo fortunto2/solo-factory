@@ -155,7 +155,8 @@ edit_as() {  # record a write by session $1 of file $2 the way the PostToolUse h
 }
 
 shell_as() {  # run $2 as a Bash tool call of session $1, through the pre/post hooks
-  local in='{"session_id":"'"$1"'","cwd":"'"$R"'"}'
+  local in
+  in=$(jq -nc --arg s "$1" --arg c "$R" --arg cmd "$2" '{session_id:$s, cwd:$c, tool_input:{command:$cmd}}')
   printf '%s' "$in" | bash "${BATS_TEST_DIRNAME}/../hooks/sensor-shell.sh" pre
   (cd "$R" && eval "$2")
   printf '%s' "$in" | bash "${BATS_TEST_DIRNAME}/../hooks/sensor-shell.sh" post
@@ -178,4 +179,73 @@ shell_as() {  # run $2 as a Bash tool call of session $1, through the pre/post h
   shell_as s-quiet "true"
   out=$(printf '%s' "$in" | bash "$H" 2>/dev/null | ctx)
   [ -z "$out" ]
+}
+
+@test "a commit's stash and restore of a neighbour's dirty file does not make it the session's" {
+  printf 'import os\n' > "$R/d.py"            # the neighbour's red file, dirty before the session
+  in='{"session_id":"s-stash","cwd":"'"$R"'"}'
+  printf '%s' "$in" | bash "${BATS_TEST_DIRNAME}/../hooks/sensor-baseline.sh"
+  sleep 1; shell_as s-stash "cp d.py d.bak && rm d.py && mv d.bak d.py"   # same bytes, new mtime
+  out=$(printf '%s' "$in" | bash "$H" 2>/dev/null | ctx)
+  [ -z "$out" ]
+}
+
+@test "a long command is credited only with the files it names" {
+  # 27.11.2026: a 75-second `ssh … sleep` was credited with 32 files the neighbours wrote meanwhile.
+  in='{"session_id":"s-long","cwd":"'"$R"'"}'
+  printf '%s' "$in" | bash "${BATS_TEST_DIRNAME}/../hooks/sensor-baseline.sh"
+  export SOLO_SHELL_ATTRIB_MAX_S=0
+  sleep 1
+  ( sleep 1; printf 'import os\n' > "$R/d.py" ) &   # the neighbour, writing while our command runs
+  shell_as s-long "sleep 2; printf 'import sys\\n' > own.py"
+  wait
+  unset SOLO_SHELL_ATTRIB_MAX_S
+  out=$(printf '%s' "$in" | bash "$H" 2>/dev/null | ctx)
+  [[ "$out" == *"own.py"* ]]
+  [[ "$out" != *"d.py"* ]]
+}
+
+@test "a file another session claimed during the command stays theirs" {
+  in='{"session_id":"s-mine","cwd":"'"$R"'"}'
+  printf '%s' "$in" | bash "${BATS_TEST_DIRNAME}/../hooks/sensor-baseline.sh"
+  GD=$(git -C "$R" rev-parse --absolute-git-dir); RP=$(cd "$R" && pwd -P)
+  sleep 1
+  ( sleep 1; printf 'import os\n' > "$R/e.py"; mkdir -p "$GD/solo-sensor-touched"
+    echo "$RP/e.py" > "$GD/solo-sensor-touched/s-other" ) &   # the neighbour writes and claims it
+  shell_as s-mine "sleep 2"
+  wait
+  out=$(printf '%s' "$in" | bash "$H" 2>/dev/null | ctx)
+  [ -z "$out" ]
+}
+
+@test "a write in a sibling repo through cd is gated there, the home repo stays quiet" {
+  # 27.11.2026: `cd ../control-bot && cargo fmt` left that repo's change unchecked.
+  S="$BATS_TEST_TMPDIR/sib"; mkdir -p "$S"
+  ( cd "$S" && git init -q . && git config user.email t@e && git config user.name t
+    printf 'x = 1\n' > b.py && git add -A && git commit -q -m base )
+  export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/cfg"
+  in='{"session_id":"s-sib","cwd":"'"$R"'"}'
+  printf '%s' "$in" | bash "${BATS_TEST_DIRNAME}/../hooks/sensor-baseline.sh"
+  sleep 1; shell_as s-sib "cd '$S' && printf 'import os\\nx = 1\\n' > b.py"
+  out=$(printf '%s' "$in" | bash "$H" 2>/dev/null | ctx)
+  [[ "$out" == *"verification is red"* ]]
+  [[ "$out" == *"b.py"* ]]
+  [[ "$out" == *"$S"* || "$out" == *"sib"* ]]
+  [[ "$out" != *"a.py"* ]]
+}
+
+
+@test "parallel Bash calls of one session (subagents) keep separate snapshots" {
+  hook() { jq -nc --arg s s-par --arg c "$R" --arg t "$1" '{session_id:$s, cwd:$c, tool_use_id:$t, tool_input:{command:"x"}}' \
+             | bash "${BATS_TEST_DIRNAME}/../hooks/sensor-shell.sh" "$2"; }
+  hook toolA pre
+  hook toolB pre
+  printf 'b = 1\n' > "$R/b.py"
+  hook toolB post
+  printf 'a = 1\n' > "$R/a.py"
+  hook toolA post   # a per-session snapshot was gone by now: a.py went unrecorded
+  gd=$(git -C "$R" rev-parse --absolute-git-dir)
+  run sort "$gd/solo-sensor-touched/s-par"
+  [[ "$output" == *"/a.py"* ]]
+  [[ "$output" == *"/b.py"* ]]
 }

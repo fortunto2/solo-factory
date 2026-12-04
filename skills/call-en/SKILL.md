@@ -34,6 +34,8 @@ Parakeet, local: v3 when installed (it is, and supervox picks it for every langu
 
 `${CLAUDE_PLUGIN_ROOT}/skills/supervox/scripts/supervox-chat en` starts supervox and opens Claude Code with the supervox channel and this skill already loaded: phrases arrive as `<channel source="supervox" kind="transcript">` events instead of through Monitor. Handle each one as step 2 says.
 
+With a call booked, pass what you know: `supervox-chat en --context "who, why, what we want"` (or `--context-file F`). The session writes a prep card to the panel and waits for the call. Inside Orca it opens a new tab "Call (en)" instead of taking over the current pane; `--here` keeps it in place.
+
 ## Gotchas
 
 - English only; for another language use `/solo:call-tr` or `/solo:call-ru`.

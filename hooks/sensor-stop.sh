@@ -35,6 +35,36 @@ ACTIVE=$(printf '%s' "$INPUT" | jq -r '.stop_hook_active // false' 2>/dev/null)
 CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
 ROOT="${CLAUDE_PROJECT_DIR:-${CWD:-$PWD}}"
 
+# Other repos the session wrote in through the shell (`cd ../other && …`, recorded by
+# sensor-shell.sh): each is gated by this same script, and the blocks are joined into one.
+# 27.11.2026: a session's Rust change in a sibling repo was never checked at all.
+if [[ -z "${SOLO_SENSOR_ONE:-}" ]]; then
+  _SID=$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null)
+  _EXTRA="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/solo/sensor-roots/${_SID//[^A-Za-z0-9_-]/}"
+  _REAL=$(cd "$ROOT" 2>/dev/null && pwd -P)
+  if [[ -n "$_SID" && -s "$_EXTRA" ]] && grep -qvxF "$_REAL" "$_EXTRA"; then
+    _OUT=""; _BLOCK=0
+    while IFS= read -r r; do
+      [[ -d "$r" ]] || continue
+      extra=1; [[ "$r" == "$_REAL" ]] && extra=""
+      c=$(printf '%s' "$INPUT" | SOLO_SENSOR_ONE=1 SOLO_SENSOR_EXTRA="$extra" CLAUDE_PROJECT_DIR="$r" bash "${BASH_SOURCE[0]}")
+      [[ -z "$c" ]] && continue
+      printf '%s' "$c" | jq -e '.hookSpecificOutput.continue' >/dev/null 2>&1 && _BLOCK=1
+      _OUT="${_OUT}[${r}]
+$(printf '%s' "$c" | jq -r '.hookSpecificOutput.additionalContext // empty')
+
+"
+    done < <({ printf '%s\n' "$_REAL"; cat "$_EXTRA"; } | awk '!seen[$0]++')
+    [[ -z "$_OUT" ]] && exit 0
+    if [[ "$_BLOCK" == 1 ]]; then
+      jq -n --arg ctx "$_OUT" '{hookSpecificOutput:{hookEventName:"Stop", continue:true, additionalContext:$ctx}}'
+    else
+      jq -n --arg ctx "$_OUT" '{hookSpecificOutput:{hookEventName:"Stop", additionalContext:$ctx}}'
+    fi
+    exit 0
+  fi
+fi
+
 VERIFY="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}/scripts/solo-verify"
 [[ -x "$VERIFY" ]] || exit 0
 
@@ -67,6 +97,8 @@ SCOPE_NOTE=""
 if [[ -n "$SID" && -f "$BASE" && ! -f "$TOUCHED_LIST" ]]; then
   exit 0
 fi
+# A sibling repo is gated only on what the session was credited with there, never its whole tree.
+[[ -n "${SOLO_SENSOR_EXTRA:-}" && ! -s "$TOUCHED_LIST" ]] && exit 0
 if [[ -n "$SID" && -f "$TOUCHED_LIST" ]]; then
   REAL_ROOT=$(cd "$ROOT" && pwd -P)
   MINE=()

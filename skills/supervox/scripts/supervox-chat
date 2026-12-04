@@ -1,18 +1,49 @@
 #!/usr/bin/env bash
-# supervox-chat <ru|en|tr> [claude options...]
+# supervox-chat <ru|en|tr> [--context "who, why, what I want"] [--context-file F] [--here] [claude options...]
 #
 # One command for a call in channel mode: starts supervox for the language (supervox-call,
 # detached in tmux), then opens Claude Code with the supervox channel loaded and the
 # /solo:call-<lang> skill as the first prompt. Every finished phrase arrives in the session
 # as <channel source="supervox" kind="transcript">, so no Monitor is needed; en/tr lines get
 # a Russian translation, context and suggested replies (see skills/call-<lang>).
+#
+# Inside Orca (ORCA_WORKTREE_ID set) it does not take over the current pane: it opens a new
+# Orca terminal tab in the active worktree and runs itself there with --here. Elsewhere, or
+# with --here, it runs in the current terminal.
+#
+# --context gives the session the call's background (who calls, from where, what they want,
+# what you want out of it). The session reads it, writes a short prep card to the panel and
+# waits for the call to start; it does not summarise silence.
+#
 # Claude Code shows a confirmation screen for the development channel on every start.
 set -euo pipefail
 
 lang="${1:-}"; shift || true
-case "$lang" in ru|en|tr) ;; *) echo "usage: supervox-chat <ru|en|tr> [claude options]" >&2; exit 2 ;; esac
+case "$lang" in ru|en|tr) ;; *) echo "usage: supervox-chat <ru|en|tr> [--context TEXT] [--context-file F] [--here] [claude options]" >&2; exit 2 ;; esac
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+context="" ; in_place=0 ; rest=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --context) context="${2:-}"; shift 2 ;;
+    --context-file) context="$(cat "${2:?--context-file needs a path}")"; shift 2 ;;
+    --here) in_place=1; shift ;;
+    *) rest+=("$1"); shift ;;
+  esac
+done
+
+# Orca: open a fresh tab instead of replacing the pane we were called from.
+if [ "$in_place" = 0 ] && [ -n "${ORCA_WORKTREE_ID:-}" ]; then
+  orca_bin="${ORCA_CLI_COMMAND:-orca}"
+  ctx_file="${XDG_CACHE_HOME:-$HOME/.cache}/solo-tts/supervox-chat-context.txt"
+  mkdir -p "$(dirname "$ctx_file")"
+  printf '%s' "$context" > "$ctx_file"
+  cmd="$(printf '%q ' "$here/supervox-chat" "$lang" --here --context-file "$ctx_file" ${rest[@]+"${rest[@]}"})"
+  "$orca_bin" terminal create --worktree active --title "Call ($lang)" --command "cd $(printf '%q' "$PWD") && $cmd" --json
+  echo "Opened a new Orca tab \"Call ($lang)\": confirm the development-channel screen there."
+  exit 0
+fi
+
 uv_bin="$(command -v uv)" || { echo "uv is not on PATH" >&2; exit 1; }
 
 "$here/supervox-call" "$lang" --detach
@@ -27,4 +58,13 @@ json.dump({"mcpServers": {"supervox": {"command": uv, "args": ["run", "--script"
 PY
 
 prompt="/solo:call-$lang Channel mode: supervox is already running and every phrase arrives as a supervox channel event, so skip step 1 and the Monitor; handle each event as step 2 says."
-exec claude --mcp-config "$cfg" --dangerously-load-development-channels server:supervox "$@" "$prompt"
+if [ -n "$context" ]; then
+  prompt="$prompt
+Call context (from the owner, before the call): $context
+Before the first phrase: put a short prep card at the top of summary.md (who, what they want, what we want, 3 questions to ask, red flags), say in one line that you are waiting for the call, then wait. Heartbeats with no transcript are the call not having started yet, not a dead stream."
+else
+  prompt="$prompt
+Before the first phrase: say in one line that you are waiting for the call, then wait."
+fi
+# `--` before the prompt: --mcp-config and --dangerously-load-development-channels are variadic and swallow it.
+exec claude --mcp-config "$cfg" --dangerously-load-development-channels server:supervox ${rest[@]+"${rest[@]}"} -- "$prompt"

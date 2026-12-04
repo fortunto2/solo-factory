@@ -34,6 +34,8 @@ Whisper large-v3-turbo (q5_0, Metal) via a per-run config; Parakeet v3 has no Tu
 
 `${CLAUDE_PLUGIN_ROOT}/skills/supervox/scripts/supervox-chat tr` starts supervox and opens Claude Code with the supervox channel and this skill already loaded: phrases arrive as `<channel source="supervox" kind="transcript">` events instead of through Monitor. Handle each one as step 2 says.
 
+With a call booked, pass what you know: `supervox-chat tr --context "who, why, what we want"` (or `--context-file F`). The session writes a prep card to the panel and waits for the call. Inside Orca it opens a new tab "Call (tr)" instead of taking over the current pane; `--here` keeps it in place.
+
 ## Gotchas
 
 - Model file `~/.supervox/models/ggml-large-v3-turbo-q5_0.bin` (574 MB) must exist; the launcher prints the download command if not.

@@ -34,6 +34,8 @@ Parakeet v3 (25 European languages, Russian included), local, no Whisper.
 
 `${CLAUDE_PLUGIN_ROOT}/skills/supervox/scripts/supervox-chat ru` starts supervox and opens Claude Code with the supervox channel and this skill already loaded: phrases arrive as `<channel source="supervox" kind="transcript">` events instead of through Monitor. Handle each one as step 2 says.
 
+With a call booked, pass what you know: `supervox-chat ru --context "who, why, what we want"` (or `--context-file F`). The session writes a prep card to the panel and waits for the call. Inside Orca it opens a new tab "Call (ru)" instead of taking over the current pane; `--here` keeps it in place.
+
 ## Gotchas
 
 - Needs `~/.supervox/models/parakeet-tdt-v3`; the launcher does not check it, supervox falls back to English v2 if it is missing and the text turns into English nonsense.

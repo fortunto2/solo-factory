@@ -141,7 +141,7 @@ make apple-skills          # export
 What is in the set, and the rules that most often hit real code:
 [`skills/swiftui-design-system/references/apple-xcode-skills.md`](skills/swiftui-design-system/references/apple-xcode-skills.md).
 
-### Promotion (19 skills)
+### Promotion (20 skills)
 
 | Command | What it does |
 |---------|-------------|
@@ -152,6 +152,7 @@ What is in the set, and the rules that most often hit real code:
 | `/solo:content-gen` | Social media pack — LinkedIn post, Reddit draft, Twitter/X thread + release notes |
 | `/solo:community-outreach` | Find Reddit/HN/PH threads, draft value-first responses + launch checklist |
 | `/solo:video-promo` | Promo video plan — 30-45s script, storyboard, Remotion config |
+| `/solo:ad-video` | Short ad videos and stills for Meta and Google, each scored on measured picture quality before it ships |
 | `/solo:video-edit` | Real footage to a film with the agent as editor — cut as a script, cutaways that match the words, hook by eye, radio cleanup, masters per platform |
 | `/solo:html-video` | Standalone motion graphics from plain HTML rendered to MP4 with HyperFrames — title cards, animated explainers, app-store previews |
 | `/solo:video-reverse` | Shot-by-shot breakdown of a finished reference video with the rea-video CLI — how each shot was made, camera, light, pacing |
@@ -177,7 +178,7 @@ What is in the set, and the rules that most often hit real code:
 → Privacy policy (GDPR-ready), Terms of Service, App Store privacy labels
 ```
 
-### Utility (33 skills)
+### Utility (32 skills)
 
 | Command | What it does |
 |---------|-------------|
@@ -376,7 +377,7 @@ solo-factory/
 ├── .claude-plugin/
 │   ├── plugin.json          # Plugin manifest
 │   └── marketplace.json     # Marketplace manifest
-├── skills/                  # 72 skills
+├── skills/                  # 74 skills
 │   ├── research/            # Scout the market
 │   ├── hackathon/           # Hackathon research, gallery survey, scout mode
 │   ├── validate/            # Score → PRD

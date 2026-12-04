@@ -73,6 +73,18 @@ GWS_BIN=gws-personal uv run scripts/mail.py 'subject:"Invoice 42"' 4 --body
 
 Query pieces: `from:`, `subject:"exact phrase"`, `has:attachment`, `after:2025/05/01 before:2025/07/01`, `-from:newsletter`.
 
+## Many searches: a local index (solomail)
+
+Each `messages get` is one API call, quota-bound (a 2026 Cloud project allowed ~3 full messages a second per user). When an agent searches the same mailboxes again and again, index them once with [solomail](https://github.com/fortunto2/solomail): SQLite FTS5 on disk, ~20 ms per search, offline, Gmail operators work, results carry Gmail message ids for `batchModify`. It reuses this skill's setup: the OAuth client in `~/.config/gws-<name>/`, and `solomail login --account all --from-gws` takes the token gws already holds.
+
+```bash
+solomail sync                                  # first time: the whole box, resumable; then seconds
+solomail search 'invoice from:acme newer_than:30d' --json
+solomail thread <id>                           # whole thread with bodies
+```
+
+Search there, act here: labels, archive and replies stay with gws.
+
 ## Method for digging history
 
 1. Wide query without `--body`: see what exists and the date range.

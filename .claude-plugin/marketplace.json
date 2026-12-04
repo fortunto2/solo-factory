@@ -1,6 +1,6 @@
 {
   "name": "solo",
-  "description": "Your own path. Multiple stacks. Ship everything. 72 skills, 2 agents, code intelligence MCP — from shower thought to deployed product.",
+  "description": "Your own path. Multiple stacks. Ship everything. 74 skills, 2 agents, code intelligence MCP — from shower thought to deployed product.",
   "owner": {
     "name": "Rustam Salavatov",
     "url": "https://github.com/fortunto2"
@@ -9,14 +9,26 @@
     {
       "name": "solo",
       "source": "./",
-      "description": "72 skills, 2 agents for AI-driven startup creation",
-      "version": "1.105.0",
+      "description": "74 skills, 2 agents for AI-driven startup creation",
+      "version": "1.106.0",
       "author": {
         "name": "Rustam Salavatov",
         "url": "https://github.com/fortunto2"
       },
       "license": "MIT",
       "category": "productivity"
+    },
+    {
+      "name": "mail-auth",
+      "source": "./plugins/mail-auth",
+      "description": "One skill from solo: DKIM, SPF and DMARC check of a domain from public DNS, with what to fix",
+      "version": "1.1.1",
+      "author": {
+        "name": "Rustam Salavatov",
+        "url": "https://github.com/fortunto2"
+      },
+      "license": "MIT",
+      "category": "security"
     }
   ]
 }

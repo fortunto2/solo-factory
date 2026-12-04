@@ -276,7 +276,12 @@ def cmd_down(a: argparse.Namespace) -> None:
         sys.exit(
             f"destroying {b['id']} deletes its disk. Pull results first, then add --yes"
         )
-    subprocess.run(["vastai", "destroy", "instance", str(b["id"])], check=True)
+    # -y: newer vastai CLIs prompt, and a prompt on a non-tty stdin aborts yet exits 0
+    subprocess.run(["vastai", "destroy", "instance", str(b["id"]), "-y"], check=True)
+    if any(i.get("id") == b["id"] for i in vast_list("show", "instances")):
+        sys.exit(
+            f"destroy of {b['id']} did not take: the instance is still listed and billing"
+        )
     ledger("down", b)
     (STATE / f"{a.label}.json").unlink()
     print(f"destroyed {b['id']} ({a.label})")

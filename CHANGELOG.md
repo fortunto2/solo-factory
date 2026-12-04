@@ -4,8 +4,13 @@ What changed for the people who install this plugin. Docs describe the current s
 history lives here. One entry per version, newest first; `scripts/check-version`
 refuses a `plugin.json` version with no entry.
 
-## Unreleased
+## 1.106.0 — 2026-12-05
 
+- New plugin `mail-auth` in this marketplace: only the `mail-auth-check` skill, for people who want the DKIM/SPF/DMARC check without the other skills. `claude plugin marketplace add fortunto2/solo-factory`, then `claude plugin install mail-auth@solo`. Outside Claude Code: `npx skills add fortunto2/solo-factory --skill solo-mail-auth-check`.
+- New `ad-video`: short ad videos and stills for Meta and Google from real product material, 3D renders and generated transitions, each gated on measured picture quality.
+- `supervox-chat`: `--context`/`--context-file` give the call's background (the session writes a prep card and waits for the call); inside Orca it opens its own terminal tab (`--here` keeps the current one). `call-en`, `call-ru`, `call-tr` mention it.
+- `gmail-cli`: many searches over the same boxes go to a local index (solomail) instead of one API call per message.
+- Sensors: a shell command that writes in another repo (`cd ../other && …`, `git -C`) gets that repo checked by the Stop gate too; a long command (over 15 s) is credited only with the files it names.
 - `rent-cpu` and `kaggle-gpu` merged into one skill, `rent-compute`: a provider table (Vast.ai CPU/GPU, Kaggle, Modal) and one run discipline for all of them (written budget go, local probe, known answer first, time caps, receipts, ledger, nothing left billing). Provider details moved to `references/vast.md`, `references/kaggle.md` and a new `references/modal.md` (payment method required for GPU even on credit, `gpu="H100"` may be served by an H200 so pin `H100!`, build CUDA in the image, no `-march=native`, multiple entrypoints need `::name`). Both scripts kept under `skills/rent-compute/scripts/`.
 
 ## 1.105.0 — 2026-12-02

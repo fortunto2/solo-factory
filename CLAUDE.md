@@ -28,13 +28,14 @@ Commands are entry-point orchestrators following **Command → Agent → Skill**
 
 Commands coordinate agents and skills — they don't do work themselves.
 
-## Rules (`.claude/rules/`)
+## Rules (`rules/`, linked into `~/.claude/rules/` by `make plugin-link`)
 
 | Rule | Scope | Purpose |
 |------|-------|---------|
 | `ai-comments.md` | All files | AI-NOTE/TODO/ASK/PATTERN comment conventions |
 | `debugging.md` | All files | Background task debugging, browser MCP for logs |
 | `routing.md` | All files | Directory markers → next pipeline stage. Prompt-shape routing is the profile hook, not this file |
+| `skills.md` | All files | Where skills live: source of truth, one route per skill, never copy a SKILL.md |
 | `harness-sensors.md` | All files | The sensor contract: placements, published promises, verdicts, bypasses. Reasoning lives in `docs/harness-sensors.md` |
 
 ## Makefile Commands
@@ -166,7 +167,7 @@ The pipeline (`solo-dev.sh`) calls skills as `/solo:{name}`. Claude Code resolve
 - **MCP conditional:** skills must work with AND without MCP tools (use "IF available" pattern)
 - **No hardcoded paths:** use `${CLAUDE_PLUGIN_ROOT}` or relative paths for references
 - **Submodule:** this repo is included as git submodule in `solopreneur`
-- **MCP in pipeline:** `solo-dev.sh` passes `--mcp-config ~/.mcp.json` so solograph tools work in `--print` sessions
+- **MCP in pipeline:** `solo-dev.sh` passes `--mcp-config` only if `~/.mcp.json` or `<project>/.mcp.json` exists; otherwise user-scope MCP servers apply
 - **Codex optional:** `solo-codex.sh` runs OpenAI Codex CLI for review/test/fix — reads `AGENTS.md` in project root
 - **Factory Critic / Evolution Loop:** `/retro` Phase 10 runs factory critique (opus evaluates skills/scripts/pipeline), `solo-codex.sh --factory` adds independent Codex critique. Both append structured defects to `~/.solo/evolution.md`. Use `make evolve` to view, `make evolve-apply` to fix interactively, `make factory-critique P=project` to run Codex factory critique.
 - **Signal priority:** `<solo:redo/>` takes priority over `<solo:done/>` when both present in same iteration output. `<solo:redo/>` removes ALL markers (build+deploy+review) and re-execs from build.
