@@ -57,9 +57,7 @@ traps listed are the ones that cost time.
 ## Claims hygiene
 
 - Before writing "smallest known", "first", "record": search again on the day of
-  publishing, and not only arXiv: GitHub repositories and code (the problem number, key
-  terms), Zenodo, and problem-specific sites. Agent-run projects publish on GitHub first;
-  one such repo had every headline result three days before ours and no arXiv entry. Others move: a 30-point example replaced our "65" within a week.
+  publishing. Others move: a 30-point example replaced our "65" within a week.
 - Keep a dated list of every fact asserted about the author (bio, roles, past papers) and
   check each against a source before it goes into a profile.
 
