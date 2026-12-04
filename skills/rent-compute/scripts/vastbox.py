@@ -29,6 +29,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any, cast
 
 STATE = Path.home() / ".cache" / "vastbox"
 LEDGER = Path(os.environ.get("VASTBOX_LEDGER", str(STATE / "ledger.jsonl")))
@@ -48,14 +49,36 @@ GEN = [
 ]
 
 
-def vast(*args: str) -> object:
+# A JSON record from the vastai CLI: its fields vary by command, so values stay Any.
+Record = dict[str, Any]
+
+
+def _vast_json(*args: str) -> object:
     out = subprocess.run(
         ["vastai", *args, "--raw"], capture_output=True, text=True, check=True
     ).stdout
     return json.loads(out)
 
 
-def speed(name: str) -> float:
+def vast_one(*args: str) -> Record:
+    """A command that answers with one object (show instance, show user, create)."""
+    d = _vast_json(*args)
+    if not isinstance(d, dict):
+        raise SystemExit(
+            f"vastai {' '.join(args)}: expected an object, got {type(d).__name__}"
+        )
+    return cast(Record, d)  # shape checked above; JSON keys are str
+
+
+def vast_list(*args: str) -> list[Record]:
+    """A command that answers with a list of objects (search offers, show instances)."""
+    d = _vast_json(*args)
+    if not isinstance(d, list) or not all(isinstance(x, dict) for x in d):
+        raise SystemExit(f"vastai {' '.join(args)}: expected a list of objects")
+    return cast(list[Record], d)  # shape checked above
+
+
+def speed(name: str | None) -> float:
     return next((f for k, f in GEN if k in (name or "")), 1.0)
 
 
@@ -64,7 +87,7 @@ def offers(min_threads: int, max_dph: float) -> list[dict]:
         f"verified=true rentable=true cpu_cores_effective>={min_threads} cpu_ram>=32 "
         f"reliability>=0.98 disk_space>=40 dph_total<={max_dph}"
     )
-    rows = vast("search", "offers", q, "-o", "dph_total", "--limit", "60")
+    rows = vast_list("search", "offers", q, "-o", "dph_total", "--limit", "60")
     for o in rows:
         o["score"] = (
             o["cpu_cores_effective"] * speed(o.get("cpu_name")) / o["dph_total"]
@@ -157,7 +180,7 @@ def ssh_base(b: dict) -> list[str]:
 def wait_running(iid: int, timeout: int = 600) -> dict:
     t0 = time.time()
     while time.time() - t0 < timeout:
-        d = vast("show", "instance", str(iid))
+        d = vast_one("show", "instance", str(iid))
         p = (d.get("ports") or {}).get("22/tcp")
         if d.get("actual_status") == "running" and p:
             return {
@@ -184,7 +207,7 @@ def cmd_up(a: argparse.Namespace) -> None:
             sys.exit("no offer matches")
         show(rows, 3)
         oid = str(rows[0]["id"])
-    r = vast(
+    r = vast_one(
         "create",
         "instance",
         oid,
@@ -218,9 +241,9 @@ def cmd_up(a: argparse.Namespace) -> None:
 
 
 def cmd_ls(_: argparse.Namespace) -> None:
-    u = vast("show", "user")
+    u = vast_one("show", "user")
     print(f"credit ${u.get('credit', 0):.2f}")
-    for d in vast("show", "instances"):
+    for d in vast_list("show", "instances"):
         print(
             f"{d['id']:>10}  {d.get('label') or '-':16} {d.get('actual_status'):9} ${d['dph_total']:.3f}/h  "
             f"{d.get('cpu_cores_effective', 0):.0f} thr  {(d.get('cpu_name') or '')[:24]}"
