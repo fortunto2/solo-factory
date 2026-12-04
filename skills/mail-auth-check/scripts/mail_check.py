@@ -5,7 +5,7 @@
 """Check one or more domains' email authentication: DKIM key sizes, known shared provider keys,
 SPF and DMARC. Reads public DNS only, the same lookups a receiving mail server makes.
 
-usage: uv run mail_check.py example.com [more.com ...] [--json] [--selectors a,b]
+usage: uv run mail_check.py example.com [more.com ...] [--json] [--selectors a,b] [--headers FILE]
 Exit code: 0 nothing to fix, 1 at least one finding, 2 lookup failure.
 """
 
@@ -13,6 +13,7 @@ import argparse
 import base64
 import hashlib
 import json
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -25,7 +26,7 @@ from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
 HERE = Path(__file__).parent
 # fallback when run from a URL (uv run https://…/mail_check.py): no selectors.txt beside it.
 # tests/test_harness.py keeps it equal to selectors.txt
-EMBEDDED_SELECTORS = "20161025 20210112 20230601 a1 amazonses brevo1 brevo2 cf2024-1 cm default default1 dk dkim dkim1 dkim2 email everlytickey1 everlytickey2 fm1 fm2 fm3 google google2048 hs1 hs2 k1 k2 k3 key1 key2 krs m1 mail mail1 mail2 mailjet mailo mandrill ml mta mte1 mte2 mx mxvault pm protonmail protonmail2 protonmail3 s1 s1024 s2 s2048 selector selector1 selector2 sig1 sm smtp smtp1 zendesk1 zendesk2".split()
+EMBEDDED_SELECTORS = "20161025 20210112 20230601 a1 amazonses api brevo1 brevo2 cf2024-1 cm default default1 dk dkim dkim1 dkim2 email everlytickey1 everlytickey2 fm1 fm2 fm3 google google2048 hs1 hs2 intercom k1 k2 k3 key1 key2 kl kl2 krs litesrv m1 mail mail1 mail2 mailjet mailo mailru mandrill ml mta mte1 mte2 mx mxvault pic pm protonmail protonmail2 protonmail3 resend s1 s1024 s2 s2048 selector selector1 selector2 sig1 sm smtp smtp1 zendesk1 zendesk2 zmail zoho".split()
 SELECTORS = (
     (HERE / "selectors.txt").read_text().split()
     if (HERE / "selectors.txt").exists()
@@ -79,6 +80,50 @@ def dkim_key(record: str) -> dict:
     return {"err": "unknown key type"}
 
 
+def spf_lookups(
+    record: str, seen: frozenset = frozenset(), depth: int = 0
+) -> int | None:
+    """DNS-querying terms a receiver evaluates (RFC 7208 4.6.4: over 10 is a permerror and SPF
+    fails for every mail). include/redirect are followed; a macro include counts once.
+    None when a nested record cannot be read, so a guess is never reported as a count."""
+    n = 0
+    for term in record.split()[1:]:
+        t = term.lstrip("+-~?").lower()
+        target = (
+            t[8:]
+            if t.startswith("include:")
+            else t[9:]
+            if t.startswith("redirect=")
+            else None
+        )
+        if target:
+            n += 1
+            if n > 10 or depth > 10 or "%" in target or target in seen:
+                continue
+            sub = [r for r in txt(target) if r.lower().startswith("v=spf1")]
+            if len(sub) != 1:
+                return None
+            k = spf_lookups(sub[0], seen | {target}, depth + 1)
+            if k is None:
+                return None
+            n += k
+        elif t.split(":")[0].split("/")[0] in ("a", "mx", "ptr", "exists"):
+            n += 1
+    return n
+
+
+def selectors_from_headers(text: str, domain: str) -> list[str]:
+    """s= of every DKIM-Signature signed for this domain (d=) in a mail's raw headers."""
+    unfolded = re.sub(r"\r?\n[ \t]+", " ", text)
+    out = []
+    for line in unfolded.splitlines():
+        if line.lower().startswith("dkim-signature:"):
+            t = tags(line.split(":", 1)[1])
+            if t.get("d", "").lower() == domain and t.get("s") and t["s"] not in out:
+                out.append(t["s"])
+    return out
+
+
 def check(domain: str, selectors: list[str]) -> dict:
     findings: list[str] = []
     res: dict = {"domain": domain}
@@ -99,16 +144,28 @@ def check(domain: str, selectors: list[str]) -> dict:
             f"{len(spf)} SPF records: receivers treat this as an error (permerror). Merge into one."
         )
     elif not spf:
-        findings.append(
-            "no SPF record"
-            + (
-                ": add `v=spf1 -all` if the domain sends no mail."
-                if not res["mx"]
-                else "."
+        send_spf = [r for r in txt(f"send.{domain}") if r.lower().startswith("v=spf1")]
+        if send_spf and res["mx"]:
+            findings.append(
+                f"no SPF on {domain} itself. send.{domain} has one: that covers mail sent through Resend or Amazon SES "
+                f"(their return path). Add SPF on {domain} for any other server that sends as it, or `v=spf1 -all` if none does."
             )
-        )
+        else:
+            findings.append(
+                "no SPF record"
+                + (
+                    ": add `v=spf1 -all` if the domain sends no mail."
+                    if not res["mx"]
+                    else "."
+                )
+            )
     elif spf[0].rstrip().endswith("+all"):
         findings.append("SPF ends in +all: anyone may send as this domain.")
+    elif (n := spf_lookups(spf[0], frozenset({domain}))) is not None and n > 10:
+        findings.append(
+            f"SPF needs {n} DNS lookups; receivers stop at 10 and SPF then fails for all your mail. "
+            "Remove includes of services you no longer use, or replace some with their ip4: ranges."
+        )
 
     dmarc = [r for r in txt(f"_dmarc.{domain}") if r.lower().startswith("v=dmarc1")]
     res["dmarc"] = dmarc[0] if dmarc else None
@@ -116,10 +173,16 @@ def check(domain: str, selectors: list[str]) -> dict:
         findings.append(
             "no DMARC record: add `v=DMARC1; p=none; rua=mailto:...` and move to quarantine/reject."
         )
-    elif "rua=" not in dmarc[0].replace(" ", "").lower() and res["mx"]:
-        findings.append(
-            "DMARC has no rua= address: nobody receives the reports that show who sends as this domain."
-        )
+    else:
+        if "rua=" not in dmarc[0].replace(" ", "").lower() and res["mx"]:
+            findings.append(
+                "DMARC has no rua= address: nobody receives the reports that show who sends as this domain."
+            )
+        if tags(dmarc[0]).get("p", "").lower() == "none":
+            findings.append(
+                "DMARC is p=none: forged mail is reported but still delivered. Once the reports show only "
+                "your own senders passing, move to quarantine, then reject."
+            )
 
     wildcard = txt(
         f"zz-no-such-selector-7q._domainkey.{domain}"
@@ -134,6 +197,18 @@ def check(domain: str, selectors: list[str]) -> dict:
         )
     keys = []
     for sel, rs in recs.items():
+        if (
+            sum(
+                1
+                for r in rs
+                if "p=" in r.replace(" ", "") and r not in wildcard and tags(r).get("p")
+            )
+            > 1
+        ):
+            findings.append(
+                f"DKIM `{sel}`: several keys under one selector. A receiver accepts a signature from any of them, "
+                "so an old one stays usable: delete the record you no longer sign with."
+            )
         for r in rs:
             if "p=" not in r.replace(" ", "") or r in wildcard:
                 continue
@@ -172,9 +247,18 @@ def main() -> int:
     ap.add_argument("domains", nargs="+")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--selectors", help="comma-separated extra selectors to try")
+    ap.add_argument(
+        "--headers",
+        help="file with a sent mail's raw headers: its DKIM-Signature s= names the real selector",
+    )
     a = ap.parse_args()
     sels = SELECTORS + [s for s in (a.selectors or "").split(",") if s]
-    results = [check(d.strip().lower().rstrip("."), sels) for d in a.domains]
+    hdr = Path(a.headers).read_text(errors="replace") if a.headers else ""
+    results = []
+    for d in a.domains:
+        d = d.strip().lower().rstrip(".")
+        extra = [x for x in selectors_from_headers(hdr, d) if x not in sels]
+        results.append(check(d, sels + extra))
     if a.json:
         print(json.dumps(results, indent=2))
     else:

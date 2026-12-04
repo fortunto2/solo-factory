@@ -4,7 +4,7 @@ description: Check a domain's email authentication from public DNS — DKIM key 
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.1.1"
+  version: "1.2.0"
   openclaw:
     emoji: "📬"
 ---
@@ -23,6 +23,7 @@ shared by more than 20,000 domains.
 uv run scripts/mail_check.py example.com              # one or more domains
 uv run scripts/mail_check.py example.com --json       # machine-readable
 uv run scripts/mail_check.py example.com --selectors s2024,custom1   # add selectors you know
+uv run scripts/mail_check.py example.com --headers mail.txt    # a sent mail's raw headers: s= names the real selector
 ```
 
 Exit 0: nothing to fix. 1: findings. 2: DNS lookup failed (say so, do not report "clean").
@@ -31,10 +32,10 @@ Exit 0: nothing to fix. 1: findings. 2: DNS lookup failed (say so, do not report
 
 | Check | Finding |
 |---|---|
-| DKIM, 61 common selectors | RSA under 2048 bits; under 1024 is urgent (cheap to factor) |
+| DKIM, 71 common selectors (Resend, Zoho, Klaviyo, Intercom, Mailgun among them) | RSA under 2048 bits; under 1024 is urgent (cheap to factor); several keys under one selector (an old one stays usable) |
 | Shared provider key | `mandrill`, Mailchimp `k1`, Brevo `mail`: one key for tens of thousands of domains |
-| SPF | more than one record (permerror: every SPF check fails), `+all`, missing |
-| DMARC | missing, or no `rua=` (no reports); report the policy |
+| SPF | more than one record (permerror: every SPF check fails), `+all`, more than 10 DNS lookups through includes (RFC 7208: permerror), missing (SPF on `send.<domain>`, the Resend/SES return path, is named) |
+| DMARC | missing, no `rua=` (no reports), `p=none` (forged mail still delivered) |
 
 ## How to report
 
@@ -93,7 +94,8 @@ a 1024-bit key (check with the script after each rotation).
 ## Limits
 
 - Selectors cannot be listed from DNS; a key under a custom selector is missed. Ask the user which
-  services send their mail, or pass `--selectors`.
+  services send their mail, or ask for the raw headers of one sent mail and pass `--headers`
+  (Gmail: Show original): its `DKIM-Signature` names the selector in `s=`. `--selectors` takes names.
 - Debian-weak keys (CVE-2008-0166) and other known-broken keys: run the found key through
   [badkeys](https://badkeys.info) as a second check.
 - It does not send mail or touch the domain; changing DNS is the user's call.

@@ -1,10 +1,20 @@
 {
   "name": "mail-auth",
   "description": "One skill: check a domain's DKIM, SPF and DMARC from public DNS (1024-bit and shared DKIM keys, SPF errors, DMARC policy) and say what to fix. From the DKIM Census 2026.",
-  "version": "1.1.1",
-  "author": { "name": "Rustam Salavatov", "url": "https://github.com/fortunto2" },
+  "version": "1.2.0",
+  "author": {
+    "name": "Rustam Salavatov",
+    "url": "https://github.com/fortunto2"
+  },
   "repository": "https://github.com/fortunto2/solo-factory",
   "homepage": "https://superduperai.co/tools/email-check/",
   "license": "MIT",
-  "keywords": ["dkim", "spf", "dmarc", "email", "security", "dns"]
+  "keywords": [
+    "dkim",
+    "spf",
+    "dmarc",
+    "email",
+    "security",
+    "dns"
+  ]
 }

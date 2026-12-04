@@ -6,6 +6,7 @@ refuses a `plugin.json` version with no entry.
 
 ## 1.106.0 — 2026-12-05
 
+- `mail-auth-check` 1.2.0 (and the `mail-auth` plugin): 71 selectors (resend, zoho, zmail, kl, kl2, intercom, pic, api, litesrv, mailru), SPF over 10 DNS lookups counted through includes, SPF on `send.<domain>` named, DMARC `p=none` flagged, several keys under one selector flagged, `--headers FILE` reads the real selector from a sent mail.
 - New plugin `mail-auth` in this marketplace: only the `mail-auth-check` skill, for people who want the DKIM/SPF/DMARC check without the other skills. `claude plugin marketplace add fortunto2/solo-factory`, then `claude plugin install mail-auth@solo`. Outside Claude Code: `npx skills add fortunto2/solo-factory --skill solo-mail-auth-check`.
 - New `ad-video`: short ad videos and stills for Meta and Google from real product material, 3D renders and generated transitions, each gated on measured picture quality.
 - `supervox-chat`: `--context`/`--context-file` give the call's background (the session writes a prep card and waits for the call); inside Orca it opens its own terminal tab (`--here` keeps the current one). `call-en`, `call-ru`, `call-tr` mention it.
