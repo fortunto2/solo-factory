@@ -4,7 +4,7 @@ description: Make standalone motion graphics from plain HTML and render them to 
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.0.0"
+  version: "1.1.0"
   openclaw:
     emoji: "🎞️"
 argument-hint: "<what to animate, size, length>"
@@ -57,6 +57,17 @@ render ~1 min instead of ~25 s). Presets for `--resolution`: `portrait` 1080x192
    `--start/--end` for a span, `--workers auto` (one Chrome, ~256 MB, per worker).
 4. **Verify the file**: `ffprobe -v error -show_entries stream=codec_name,pix_fmt,width,height,r_frame_rate,nb_frames,duration -of default=nw=1 out.mp4`.
    Expect h264, yuv420p, size and `nb_frames == fps x duration` (180 for 6 s at 30).
+
+## Style and assembly: pick before the first scene
+
+- [references/styles.md](references/styles.md): ten reference visual styles (palette, type,
+  motion vocabulary, transitions, sound, when to use) and six build styles (voice-first,
+  music-first, screenshot montage, single-canvas camera, slide-to-scene, template series).
+- [references/lessons.md](references/lessons.md): what a finished 3-minute voiced explainer
+  taught: voice sets the clock (`plan.json`, `A(scene, word_time)`), captions from the script
+  with whisper timing, a 5-second hook of fast real screenshots, seeded canvas particles, counters
+  that lie in stills, a per-scene score ducked about 14 LU under the voice, synthesized effects on
+  animation cues, Telegram's square-video trap.
 
 ## Measured here (v0.9.94, M-series Mac, one 6 s portrait card, no audio)
 
