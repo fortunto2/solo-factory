@@ -146,6 +146,10 @@ review, then publish.
 - Nothing from private conversations: mentor talks become lessons without names.
 - No handles, emails or contact details; those live in `*.local.md`.
 - Run `/humanize` on the text.
+- The post has a cover, and the cover is its `og:image`: drawn from HTML in the site's one house
+  style, carrying what a text card cannot (the post's headline number with the clause it belongs
+  to, a motif for its subject). A text-only card drawn on the fly is the fallback when the
+  renderer fails, never the goal. Check it at phone width: the title must still read.
 
 ## Hub page and links
 

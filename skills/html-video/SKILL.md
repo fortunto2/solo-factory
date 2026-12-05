@@ -107,6 +107,13 @@ only after looking at the new frames.
   separately; do not crop one into the other. Keep text inside the platform safe zone (check warns).
 - **`/video-promo`**: it writes the storyboard; each text-and-motion shot becomes one composition.
 - Transparent overlay for a real editor: `--format mov` (alpha ProRes) or `webm`, not mp4.
+- **Stills (article covers, posters, thumbnails)**: a still is a film one frame long, so it comes
+  from the same compositor and looks like the same card in a film. For a batch, make each still
+  a 1 s clip of one composition and take every middle in one Chrome:
+  `snapshot --at 0.5,1.5,2.5 --no-end --keep -o shots` (files `at-0.5s.png`…; ~0.4 s a still
+  with 40 per page, against ~2 s when each still starts its own Chrome). Put the data in one
+  `window.STILLS = […]` slot and let the page lay it out; fit a title to its box only after
+  `document.fonts.ready`, or it is measured in the fallback font.
 
 ## What upstream bundles (point at it, don't copy it)
 

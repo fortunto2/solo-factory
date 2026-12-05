@@ -10,6 +10,7 @@ course_order: 3
 publish: true
 feed: true
 source_path: "1-methodology/harness-engineering.md"
+cover: https://rustman.org/covers/harness-engineering.webp
 ---
 
 # Harness Engineering — Development in the Age of Agents

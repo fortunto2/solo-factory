@@ -9,6 +9,7 @@ course_order: 1
 publish: true
 feed: true
 source_path: "0-principles/manifest.md"
+cover: https://rustman.org/covers/manifest.webp
 ---
 
 # Solo Founder Manifesto
