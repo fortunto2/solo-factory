@@ -58,6 +58,15 @@ the command, never from state the agent can change: `ask` where a prompt is guar
 `deny` with a reason in `bypassPermissions`/`dontAsk` (the human runs it with
 `! <command>`). Every match goes to `${CLAUDE_CONFIG_DIR:-~/.claude}/solo/irreversible-guard.log`.
 
+**Outbound to people** (a message, an unsubscribe, a deletion in someone's mailbox): the
+agent may prepare and request it; only the human at the machine lets it go. The tool shows
+who, where, their local time, the rule that allowed it, limits left and the exact text in
+`~/.solo/bin/approve` (`tools/approve`, `make approve-install`): a window whose button then
+asks for Touch ID or the password, so an agent that can click still cannot approve. Who may
+be written to at all, how often, and when is a policy file the tool reads, not prose here.
+Pre-approved templates send without the window inside their own limits; the approval is the
+template's hash, so any edit voids it. Logs keep a hash of the text, never the text.
+
 ## Rules the receipt obeys
 
 1. **"ok" alone is forbidden.** Every run prints `ran` / `skipped` / `UNCHECKED`.

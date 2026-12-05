@@ -152,5 +152,8 @@ hooks: ## Install pre-commit hooks
 factory-critique: ## Run Codex factory critique on a project (P=project)
 	@bash scripts/solo-codex.sh $(P) --factory
 
+approve-install: ## Build the human-approval window (tools/approve: details + Touch ID/password) into ~/.solo/bin/approve
+	mkdir -p $(HOME)/.solo/bin && xcrun swiftc -O tools/approve/approve.swift -o $(HOME)/.solo/bin/approve && codesign --force --sign - $(HOME)/.solo/bin/approve
+
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
