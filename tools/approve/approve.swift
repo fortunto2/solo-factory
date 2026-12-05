@@ -162,9 +162,9 @@ extension String { var trimmed: String { trimmingCharacters(in: .whitespacesAndN
 
 // ---- the window ------------------------------------------------------------------------
 //
-// Reading order, most important first: who it goes to and where we know them from (large),
-// the badges (channel, their time, policy), the text itself (framed in the accent colour),
-// then details in small grey, then who asked in the smallest type. A --meta key starting
+// Reading order: who it goes to (large), the message itself on white in the attention
+// colour's frame (the focus), where we know them from and the badges (channel, their time,
+// policy), then details in small grey, then who asked in the smallest type. A --meta key starting
 // with "!" is primary (large), "#" a badge, "~" minor (small grey), else a normal row.
 // --level green|yellow|red tints the whole window by how much attention it needs.
 //
@@ -258,24 +258,10 @@ titleRow.spacing = 10
 
 var blocks: [NSView] = [titleRow]
 
-// 2. The main facts, large: the first primary row is the headline, the rest under it.
-if let (_, v) = primary.first {
-    var lines: [NSView] = [text(v, .systemFont(ofSize: 20, weight: .bold))]
-    for (k, v) in primary.dropFirst() {
-        lines.append(text("\(k): \(v)", .systemFont(ofSize: 13), .secondaryLabelColor))
-    }
-    blocks.append(vstack(lines, 3))
-}
+// 2. The headline: the first primary row (who it goes to), large.
+if let (_, v) = primary.first { blocks.append(text(v, .systemFont(ofSize: 20, weight: .bold))) }
 
-// 3. Badges: one line of what a glance must catch.
-if !badges.isEmpty {
-    let colors: [NSColor] = [accent, .systemTeal, .systemGreen, .systemPink]
-    let row = NSStackView(views: badges.enumerated().map { i, kv in badge("\(kv.0) \(kv.1)", colors[i % colors.count]) })
-    row.spacing = 6
-    blocks.append(row)
-}
-
-// 4. The text itself, framed in the accent colour.
+// 3. The message: what he reads first, on white, framed in the attention colour.
 let scroll = NSScrollView()
 scroll.hasVerticalScroller = true
 scroll.drawsBackground = false
@@ -283,9 +269,11 @@ scroll.borderType = .noBorder
 let body = NSTextView()
 body.isEditable = false
 body.drawsBackground = false
-body.font = .systemFont(ofSize: 15)
+body.font = .systemFont(ofSize: 16)
+body.textColor = .black
 body.string = req.body
-body.textContainerInset = NSSize(width: 10, height: 10)
+body.textContainerInset = NSSize(width: 12, height: 12)
+body.appearance = NSAppearance(named: .aqua)  // black on white even in dark mode
 body.autoresizingMask = [.width]
 body.isVerticallyResizable = true
 scroll.documentView = body
@@ -293,12 +281,23 @@ let lines = max(2, min(12, req.body.split(separator: "\n", omittingEmptySubseque
 let frame = NSBox()
 frame.boxType = .custom
 frame.cornerRadius = 8
-frame.borderWidth = 1.5
-frame.borderColor = accent.withAlphaComponent(0.75)
-frame.fillColor = NSColor.textBackgroundColor.withAlphaComponent(0.35)
+frame.borderWidth = 3
+frame.borderColor = accent
+frame.fillColor = .white  // the message is what he reads first: white in any theme
 frame.contentViewMargins = NSSize(width: 2, height: 2)
 frame.contentView = scroll
-blocks.append(fixed(frame, w: inner, h: CGFloat(lines) * 20 + 28))
+blocks.append(fixed(frame, w: inner, h: CGFloat(lines) * 22 + 30))
+
+// 4. Context under it: the other primary rows, then the badges.
+if primary.count > 1 {
+    blocks.append(vstack(primary.dropFirst().map { k, v in text("\(k): \(v)", .systemFont(ofSize: 13), .secondaryLabelColor) }, 3))
+}
+if !badges.isEmpty {
+    let colors: [NSColor] = [accent, .systemTeal, .systemGreen, .systemPink]
+    let row = NSStackView(views: badges.enumerated().map { i, kv in badge("\(kv.0) \(kv.1)", colors[i % colors.count]) })
+    row.spacing = 6
+    blocks.append(row)
+}
 
 // 5. Details, smaller; 6. minor facts and who asked, smallest and grey.
 if !normal.isEmpty { blocks.append(grid(normal, 12, .secondaryLabelColor)) }
