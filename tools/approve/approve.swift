@@ -4,10 +4,12 @@
 //   approve --title "..." --action "Отправить" --cancel "Отмена" --hint "Потом Touch ID" < details.txt
 //   echo '{"title": "...", "body": "...", "action": "Отправить"}' | approve --json
 //
-// Shows the details (stdin) in a scrollable window with two buttons. The action button then
-// asks for Touch ID or the Mac password, so an agent that can click (computer use) still
-// cannot approve: only the person at the Mac can. Closes itself after --timeout seconds
-// (default 180) as a refusal.
+// One window: the details (stdin), a comment field, the buttons, and Touch ID inside the same
+// window (LAAuthenticationView) after a yes; the system password sheet only when Touch ID
+// cannot be used (lid closed, no finger enrolled). An agent that can click (computer use)
+// still cannot approve: only the person at the Mac can. Closes itself after --timeout
+// seconds (default 180) as a refusal. Stays on every desktop and over full-screen apps, with
+// a shield in the menu bar while it waits.
 //
 // Exit: 0 approved, 1 refused or timed out, 2 authentication failed, 3 no window possible.
 // Stdout: one JSON line {"approved": bool, "how": "owner-auth|button|refused|timeout|auth-failed|...",
@@ -20,6 +22,7 @@
 import AppKit
 import Foundation
 import LocalAuthentication
+import LocalAuthenticationEmbeddedUI
 
 struct Request {
     var title = "Confirm"
@@ -108,51 +111,125 @@ let app = NSApplication.shared
 // full-screen space (measured: with a Dock icon the window stayed behind full-screen Orca).
 app.setActivationPolicy(.accessory)
 
-let alert = NSAlert()
-alert.messageText = req.title
-alert.informativeText = req.hint ?? (req.auth ? "\(req.action) then asks for Touch ID or your password." : "")
-alert.alertStyle = .warning
-alert.icon = NSImage(systemSymbolName: "lock.shield", accessibilityDescription: "approval")
-alert.addButton(withTitle: req.action)
-if let a = req.always { alert.addButton(withTitle: a) }
-alert.addButton(withTitle: req.cancel)
-alert.buttons.last!.keyEquivalent = "\u{1b}"  // Esc refuses; Return does not approve by accident
-alert.buttons[0].keyEquivalent = ""
+let W: CGFloat = 540, H: CGFloat = 520, pad: CGFloat = 18
+let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: W, height: H),
+                    styleMask: [.titled], backing: .buffered, defer: false)
+panel.title = "Подтверждение"
+panel.level = .floating
+panel.hidesOnDeactivate = false  // clicking another app must not hide it
+panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]  // on every desktop
+let root = panel.contentView!
 
-let box = NSView(frame: NSRect(x: 0, y: 0, width: 520, height: 314))
-let note = NSTextField(frame: NSRect(x: 0, y: 0, width: 520, height: 24))
-note.placeholderString = req.commentHint
-box.addSubview(note)
-let scroll = NSScrollView(frame: NSRect(x: 0, y: 34, width: 520, height: 280))
+func label(_ text: String, _ font: NSFont, _ y: CGFloat, _ h: CGFloat) {
+    let l = NSTextField(wrappingLabelWithString: text)
+    l.font = font
+    l.frame = NSRect(x: pad + 54, y: y, width: W - 2 * pad - 54, height: h)
+    root.addSubview(l)
+}
+let icon = NSImageView(frame: NSRect(x: pad, y: H - pad - 44, width: 44, height: 44))
+icon.image = NSImage(systemSymbolName: "lock.shield", accessibilityDescription: "approval")
+icon.symbolConfiguration = .init(pointSize: 34, weight: .regular)
+root.addSubview(icon)
+label(req.title, .boldSystemFont(ofSize: 14), H - pad - 20, 20)
+label(req.hint ?? (req.auth ? "\(req.action): then Touch ID in this window." : ""), .systemFont(ofSize: 12), H - pad - 44, 18)
+
+let scroll = NSScrollView(frame: NSRect(x: pad, y: 150, width: W - 2 * pad, height: H - 150 - pad - 56))
 scroll.hasVerticalScroller = true
 scroll.borderType = .bezelBorder
 let text = NSTextView(frame: scroll.bounds)
 text.isEditable = false
-text.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+text.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
 text.string = req.body
 text.textContainerInset = NSSize(width: 6, height: 6)
 text.autoresizingMask = [.width]
 scroll.documentView = text
-box.addSubview(scroll)
-alert.accessoryView = box
+root.addSubview(scroll)
 
-app.activate(ignoringOtherApps: true)
-alert.window.level = .floating
-alert.window.hidesOnDeactivate = false  // clicking another app must not hide it
-alert.window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]  // on every desktop
-alert.window.center()
+let note = NSTextField(frame: NSRect(x: pad, y: 112, width: W - 2 * pad, height: 26))
+note.placeholderString = req.commentHint
+root.addSubview(note)
 
-// While it waits: a shield in the menu bar, and the window brought back on top every 2 s,
-// so swiping between desktops or clicking elsewhere never loses it.
+// Touch ID lives here, hidden until a yes.
+let ctx = LAContext()
+let sensor = LAAuthenticationView(context: ctx, controlSize: .regular)
+sensor.frame = NSRect(x: pad, y: 62, width: 36, height: 36)
+sensor.isHidden = true
+root.addSubview(sensor)
+let touchNote = NSTextField(labelWithString: "")
+touchNote.frame = NSRect(x: pad + 46, y: 70, width: W - 2 * pad - 46, height: 20)
+touchNote.font = .systemFont(ofSize: 13, weight: .medium)
+root.addSubview(touchNote)
+
+extension String { var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) } }
+
+final class Target: NSObject {
+    var buttons: [NSButton] = []
+    @objc func no(_ b: NSButton) { comment = note.stringValue.trimmed; finish(false, "refused", 1) }
+    @objc func once(_ b: NSButton) { yes("once") }
+    @objc func always(_ b: NSButton) { yes("always") }
+
+    func yes(_ s: String) {
+        scope = s
+        comment = note.stringValue.trimmed
+        if !req.auth { finish(true, "button", 0) }
+        buttons.forEach { $0.isEnabled = $0 === buttons.last }  // "no" stays possible
+        note.isEditable = false
+        var err: NSError?
+        if ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &err) {
+            sensor.isHidden = false
+            touchNote.stringValue = "Приложите палец к Touch ID"
+            ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: req.title) { ok, e in
+                DispatchQueue.main.async {
+                    if ok { finish(true, "touch-id", 0) }
+                    self.password(after: (e as? LAError)?.code)
+                }
+            }
+        } else {
+            password(after: nil)
+        }
+    }
+
+    /// Touch ID could not be used or failed: the system password sheet, never a silent yes.
+    func password(after code: LAError.Code?) {
+        if code == .userCancel || code == .appCancel || code == .systemCancel { finish(false, "auth-cancelled", 2) }
+        sensor.isHidden = true
+        touchNote.stringValue = "Введите пароль Mac в системном окне"
+        LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: req.title) { ok, _ in
+            DispatchQueue.main.async { ok ? finish(true, "owner-auth", 0) : finish(false, "auth-failed", 2) }
+        }
+    }
+}
+
+let target = Target()
+var x = W - pad
+var specs: [(String, Selector)] = [(req.action, #selector(Target.once(_:)))]
+if let a = req.always { specs.append((a, #selector(Target.always(_:)))) }
+specs.append((req.cancel, #selector(Target.no(_:))))
+for (title, sel) in specs {
+    let b = NSButton(title: title, target: target, action: sel)
+    b.bezelStyle = .rounded
+    b.sizeToFit()
+    b.frame.size.width += 16
+    x -= b.frame.width
+    b.frame.origin = NSPoint(x: x, y: pad)
+    x -= 8
+    root.addSubview(b)
+    target.buttons.append(b)
+}
+target.buttons.last!.keyEquivalent = "\u{1b}"  // Esc refuses; Return approves nothing
+
+// While it waits: a shield in the menu bar, the window brought back on top every 2 s, and a
+// notification with a sound, so swiping desktops or clicking elsewhere never loses it.
 let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 status.button?.image = NSImage(systemSymbolName: "lock.shield.fill", accessibilityDescription: "approval waiting")
 status.button?.title = " ждёт"
 status.button?.imagePosition = .imageLeading
-let keepOnTop = Timer(timeInterval: 2, repeats: true) { _ in alert.window.orderFrontRegardless() }
-RunLoop.main.add(keepOnTop, forMode: .common)
-RunLoop.main.add(keepOnTop, forMode: .modalPanel)
+Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in panel.orderFrontRegardless() }
+Timer.scheduledTimer(withTimeInterval: req.timeout, repeats: false) { _ in
+    comment = note.stringValue.trimmed
+    finish(false, "timeout", 1)
+}
 
-/// A Notification Center banner with a sound, for when he is not looking at the screen.
 /// Through osascript: a bare binary has no bundle id for UserNotifications.
 func notify(_ title: String, _ subtitle: String) {
     let esc = { (x: String) in x.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") }
@@ -165,39 +242,7 @@ if req.notify {
     notify("Нужно подтверждение", req.title + ". Окно на любом рабочем столе, щит в строке меню")
 }
 
-DispatchQueue.main.asyncAfter(deadline: .now() + req.timeout) {
-    NSApp.abortModal()
-}
-let answer = alert.runModal()
-keepOnTop.invalidate()
-NSStatusBar.system.removeStatusItem(status)
-comment = note.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-if answer == .abort { finish(false, "timeout", 1) }
-if answer == .alertFirstButtonReturn {
-    scope = "once"
-} else if req.always != nil && answer == .alertSecondButtonReturn {
-    scope = "always"
-} else {
-    finish(false, "refused", 1)
-}
-if !req.auth { finish(true, "button", 0) }
-
-let ctx = LAContext()
-var err: NSError?
-guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else {
-    finish(false, "no-auth-available", 2)
-}
-let done = DispatchSemaphore(value: 0)
-var ok = false
-var how = "auth-failed"
-let reason = req.title.count > 120 ? String(req.title.prefix(120)) : req.title
-ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, _ in
-    ok = success
-    if success { how = "owner-auth" }  // Touch ID or the Mac password: the API does not say which
-    done.signal()
-}
-// The callback arrives on a private queue; keep the run loop alive so the system sheet shows.
-while done.wait(timeout: .now() + 0.05) == .timedOut {
-    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-}
-ok ? finish(true, how, 0) : finish(false, how, 2)
+panel.center()
+app.activate(ignoringOtherApps: true)
+panel.makeKeyAndOrderFront(nil)
+app.run()
