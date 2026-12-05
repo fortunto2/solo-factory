@@ -59,7 +59,26 @@ func parse() -> Request {
     return r
 }
 
+/// Every answer goes to ~/.solo/approve.jsonl too: the caller's own log can be skipped or
+/// edited, this one shows how often windows were raised and refused (approval fatigue).
+func audit(_ approved: Bool, _ how: String) {
+    let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".solo")
+    let url = dir.appendingPathComponent("approve.jsonl")
+    let row: [String: Any] = ["ts": Date().timeIntervalSince1970, "title": req.title,
+                              "approved": approved, "how": how, "parent": getppid()]
+    guard let data = try? JSONSerialization.data(withJSONObject: row),
+          var line = String(data: data, encoding: .utf8) else { return }
+    line += "\n"
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    if let h = try? FileHandle(forWritingTo: url) {
+        h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close()
+    } else {
+        try? line.write(to: url, atomically: true, encoding: .utf8)
+    }
+}
+
 func finish(_ approved: Bool, _ how: String, _ code: Int32) -> Never {
+    audit(approved, how)
     print("{\"approved\": \(approved), \"how\": \"\(how)\"}")
     exit(code)
 }
@@ -72,6 +91,7 @@ let alert = NSAlert()
 alert.messageText = req.title
 alert.informativeText = req.hint ?? (req.auth ? "\(req.action) then asks for Touch ID or your password." : "")
 alert.alertStyle = .warning
+alert.icon = NSImage(systemSymbolName: "lock.shield", accessibilityDescription: "approval")
 alert.addButton(withTitle: req.action)
 alert.addButton(withTitle: req.cancel)
 alert.buttons[1].keyEquivalent = "\u{1b}"  // Esc refuses; Return does not approve by accident
