@@ -33,7 +33,7 @@ stdin is the message itself (or `--json` with `{"title", "body", "meta": [[k, v]
 | `--timeout N` | seconds until it closes itself as a refusal (default 180) |
 | `--no-auth`, `--no-notify`, `--no-sound` | button only (tests); no banner; silent |
 
-Settings in `~/.solo/approve.json` (optional): `{"sound": "Tink" | "off", "volume": 0.25, "notify": true}`.
+Settings in `~/.solo/approve.json` (optional): `{"sound": "Tink" | "off", "sound_yes": "Glass", "sound_no": "Bottle", "volume": 0.25, "notify": true}`. The answer has its own sound: a bright chime for yes, a dull one for no, none on a timeout; `"sound": "off"` silences all of them.
 
 Stdout is one JSON line, the exit code says the same:
 
@@ -60,11 +60,16 @@ else (no output, other text) as a no. Every answer is also appended to `~/.solo/
 
 - `hooks/approve_tool.py` opens it before any tool call or shell command on a list the user keeps
   (`~/.claude/approve-tools.txt`, one regex per line, `bash:` for commands, then a level).
+  Standing exceptions (a scheduled job, "yes, always" for one recipient) are policies in
+  `~/.claude/approve-policies.json`: the same regex, the recipients (`"*"` = any), an optional
+  folder, a daily cap; red calls only with `"red": true`. "Yes, always" is the button on the
+  left, apart from no/now, and writes such a policy for that call's recipients; it is not offered
+  for red calls or calls that do not name who they reach. Editing either file opens the window.
 - A CLI that sends can call it itself (6-crm `peoplegraph send`, solomail `trash`/`unsubscribe`).
 
 ## Known limits
 
-- An approval a caller stores as a file ("always", pre-approved templates) can be written by an
-  agent with file access. Sign stored approvals with a key that needs user presence if that
-  matters to you.
+- An approval a caller stores as a file ("always", policies, pre-approved templates) is guarded by
+  the hook only against the agent's own Edit/Write and obvious shell writes; a script it runs can
+  still change it. Sign stored approvals with a key that needs user presence if that matters.
 - macOS only. Without the tool, callers must fail closed (refuse), not open.

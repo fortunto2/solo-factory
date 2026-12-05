@@ -98,7 +98,7 @@
         ]
       },
       {
-        "matcher": "mcp__.*|Bash",
+        "matcher": "mcp__.*|Bash|Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",

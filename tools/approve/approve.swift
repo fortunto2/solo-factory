@@ -14,7 +14,8 @@
 // back on top every 2 s, shows a shield in the menu bar while it waits, plays a quiet sound.
 //
 // Settings (optional) in ~/.solo/approve.json:
-//   {"sound": "Tink" | "off", "volume": 0.25, "notify": true}
+//   {"sound": "Tink" | "off", "sound_yes": "Glass", "sound_no": "Bottle", "volume": 0.25, "notify": true}
+//   ("off" for sound silences all three; sound_yes/sound_no take any name in /System/Library/Sounds)
 //
 // Exit: 0 approved, 1 refused or timed out, 2 authentication failed or cancelled.
 // Stdout: one JSON line {"approved": bool, "how": "touch-id|owner-auth|button|refused|timeout|...",
@@ -151,8 +152,20 @@ func audit(_ approved: Bool, _ how: String) {
     }
 }
 
+/// The answer is heard as well as seen: a bright chime for yes, a dull one for no, nothing on a
+/// timeout (nobody was there). Waits for the sound, at most 0.7 s, so exit does not cut it.
+func answerSound(_ approved: Bool, _ how: String) {
+    guard req.sound, (settings["sound"] as? String) != "off", how != "timeout" else { return }
+    let name = approved ? (settings["sound_yes"] as? String ?? "Glass") : (settings["sound_no"] as? String ?? "Bottle")
+    guard name != "off", let s = NSSound(named: NSSound.Name(name)) else { return }
+    s.volume = Float(settings["volume"] as? Double ?? 0.25)
+    s.play()
+    Thread.sleep(forTimeInterval: min(s.duration, 0.7))
+}
+
 func finish(_ approved: Bool, _ how: String, _ code: Int32) -> Never {
     audit(approved, how)
+    answerSound(approved, how)
     let sc = scope.map(jsonString) ?? "null"
     print("{\"approved\": \(approved), \"how\": \"\(how)\", \"scope\": \(sc), \"comment\": \(jsonString(comment))}")
     exit(code)
@@ -317,7 +330,7 @@ let spacer = NSView()
 spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
 final class Target: NSObject {
-    var order: [NSButton] = []  // left to right: no, always?, now
+    var order: [NSButton] = []  // left to right as drawn: always?, no, now
     var selected = 0
     var listening = false
 
@@ -386,10 +399,15 @@ func button(_ title: String, _ sel: Selector) -> NSButton {
     b.controlSize = .large
     return b
 }
+// "Always" sits alone on the left, away from the two everyday answers, so a quick
+// Return or a reflex click on the right never grants something for good.
+let alwaysButton = req.always.map { button($0, #selector(Target.always(_:))) }
+alwaysButton?.bezelStyle = .recessed
+if let a = alwaysButton { target.order.append(a) }
 target.order.append(button(req.cancel, #selector(Target.no(_:))))
-if let a = req.always { target.order.append(button(a, #selector(Target.always(_:)))) }
 target.order.append(button(req.action, #selector(Target.once(_:))))
-let buttons = fixed(NSStackView(views: [fixed(sensor, w: 24, h: 24), touchNote, spacer] + target.order), w: inner)
+let leftSide: [NSView] = alwaysButton.map { [$0] } ?? []
+let buttons = fixed(NSStackView(views: leftSide + [fixed(sensor, w: 24, h: 24), touchNote, spacer] + target.order.filter { $0 !== alwaysButton }), w: inner)
 buttons.spacing = 8
 buttons.alignment = .centerY
 blocks.append(buttons)
