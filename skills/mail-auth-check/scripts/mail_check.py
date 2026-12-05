@@ -87,8 +87,13 @@ def spf_lookups(
     fails for every mail). include/redirect are followed; a macro include counts once.
     None when a nested record cannot be read, so a guess is never reported as a count."""
     n = 0
-    for term in record.split()[1:]:
-        t = term.lstrip("+-~?").lower()
+    # RFC 7208 4.6.2: terms after `all` are never evaluated; 6.1: redirect= is ignored with `all`
+    terms = [x.lstrip("+-~?").lower() for x in record.split()[1:]]
+    if "all" in terms:
+        terms = [
+            x for x in terms[: terms.index("all")] if not x.startswith("redirect=")
+        ]
+    for t in terms:
         target = (
             t[8:]
             if t.startswith("include:")

@@ -1,7 +1,7 @@
 {
   "name": "mail-auth",
   "description": "One skill: check a domain's DKIM, SPF and DMARC from public DNS (1024-bit and shared DKIM keys, SPF errors, DMARC policy) and say what to fix. From the DKIM Census 2026.",
-  "version": "1.2.0",
+  "version": "1.2.2",
   "author": {
     "name": "Rustam Salavatov",
     "url": "https://github.com/fortunto2"

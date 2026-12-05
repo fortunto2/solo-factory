@@ -4,7 +4,7 @@ description: Check a domain's email authentication from public DNS — DKIM key 
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.2.1"
+  version: "1.2.2"
   openclaw:
     emoji: "📬"
 ---
