@@ -161,6 +161,14 @@ Calibrated on a founder's review of 45 tool-demo drafts; they hold for any produ
    install banner or article.
 7. **Many options, shown many.** If the value is choice, flip through the choices fast.
 8. **A weak result is a product bug.** Fix the product, then film it.
+9. **Let sound be heard.** An audio feature plays its before and after out loud while the narration
+   pauses and the music ducks; level both by one gain, so a quiet "before" stays quiet.
+10. **Contrast for a viewer who is not trying.** Pick inputs and settings that make the change
+    obvious (a heavy file to compress, 4x not 2x); put the numbers (size, percent) on screen, big.
+11. **One picture when one is enough.** An overlay reads in the result alone; a product whose result
+    is its own screen opens on that screen.
+12. **No cut inside an example clip**, unless the feature is about cuts.
+13. **Every number on screen is measured from the real run**, never written in hope.
 
 Before showing a film, look at its frames yourself: problem recognisable from frame 1, real
 before/after right after it, text readable, no error or blank frame or stray person, makes sense
