@@ -12,6 +12,22 @@ project, permanently, to record something a reader needs perhaps twice a month.
 
 Nothing was cut. `make rules-budget` prints what the loaded half costs.
 
+**An approval that guards one path is bypassed by the next path to the same action.** Sending
+from the people CRM was gated by a Touch ID window; Mailroom's MCP tools were gated by a hook on
+`mcp__mailroom__send_*`. Then a probe email went out through the Mailroom CLI (`node
+cli/mailroom.mjs send`) with no window at all, sent by the agent that had just built the gate
+(2026-12-05). Fix: the list that names outward actions also matches shell commands (`bash:` lines:
+the CLI, curl to the API), and the hook runs on Bash as well as MCP. Lesson: gate the action, not
+the tool; list every route to it (MCP, CLI, raw HTTP) in the same place, and try each route once.
+
+**A window that takes the keyboard takes the sentence being typed.** The approval window appeared
+while he was typing in a browser; his Return pressed its default button (measured: the answer came
+back with a scope set, though he never looked at it). Harmless only because a yes also needs a
+finger. Fix: for 1.5 s after it appears the window ignores Return and arrows. And with a Dock icon
+(`.regular` activation) the window could not appear over another app's full-screen space; only an
+`.accessory` app can, so findability comes from every-desktop placement, re-raising every 2 s and a
+menu-bar shield instead. Both measured on screenshots of his screen, not assumed.
+
 **A generator that leaves its output dirty makes every session that ran it guilty.** A publish
 step rewrote a measured number inside two marked wiki pages and did not commit them. The shell
 sensor credited the rewrite to whichever session's command ran the step (correctly: its command

@@ -4,6 +4,12 @@ What changed for the people who install this plugin. Docs describe the current s
 history lives here. One entry per version, newest first; `scripts/check-version`
 refuses a `plugin.json` version with no entry.
 
+## 1.107.0 — 2026-12-05
+
+- New `tools/approve` (`make approve-install` → `~/.solo/bin/approve`): a macOS window that asks the person at the Mac before an agent's action reaches other people or deletes something. The message on white first, facts by weight (`--meta "!K=V"` headline, `#` badge, `~` minor), who asked measured by the tool, an attention level (`--level green|yellow|red`) that tints the window, a comment back to the agent, "yes, now" / "yes, always" / "no". A finger on Touch ID is the yes; keys ←/→, Return, Esc. Stays on every desktop and over full-screen apps, a menu-bar shield while waiting, a quiet sound (`~/.solo/approve.json`). JSON answer and exit code; every answer logged to `~/.solo/approve.jsonl`. See `tools/approve/README.md`.
+- New hook `approve_tool.py` (PreToolUse on MCP tools and Bash): a tool call whose name matches a line in `~/.claude/approve-tools.txt` (or the project's `.claude/approve-tools.txt`), or a shell command matching a `bash:` line, opens the window and runs only on a yes. No list, no effect.
+- Rule `Outbound to people` in `rules/harness-sensors.md`.
+
 ## 1.106.0 — 2026-12-05
 
 - `mail-auth-check` 1.2.0 (and the `mail-auth` plugin): 71 selectors (resend, zoho, zmail, kl, kl2, intercom, pic, api, litesrv, mailru), SPF over 10 DNS lookups counted through includes, SPF on `send.<domain>` named, DMARC `p=none` flagged, several keys under one selector flagged, `--headers FILE` reads the real selector from a sent mail. Its SKILL.md offers solomail (`brew install fortunto2/tap/solomail`) for checking every domain a user sends from.

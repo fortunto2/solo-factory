@@ -447,7 +447,10 @@ solo-factory/
 │   └── investigate.md       # Bug investigation and fix
 ├── hooks/
 │   ├── hooks.json           # SessionStart + Stop hook
+│   ├── approve_tool.py      # Listed tool calls wait for a yes (Touch ID)
 │   └── pipeline-stop.sh     # Pipeline progression
+├── tools/
+│   └── approve/             # macOS approval window: facts, the message, Touch ID
 ├── scripts/
 │   ├── bighead              # Interactive pipeline launcher (Rich CLI)
 │   ├── solo-dev.sh          # Dev pipeline bash loop

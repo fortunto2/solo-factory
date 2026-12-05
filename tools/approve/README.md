@@ -1,0 +1,70 @@
+# approve — the human says yes, not the agent
+
+A macOS window an agent opens before an action that reaches other people or cannot be taken
+back: a message, a broadcast, an unsubscribe, a deletion. The agent may prepare and request the
+action; only the person at the Mac lets it go, with Touch ID (or the Mac password when Touch ID
+cannot be used). An agent that can click the screen still cannot approve.
+
+Rule it serves: `rules/harness-sensors.md`, "Outbound to people".
+
+```bash
+make approve-install          # swiftc -O → ~/.solo/bin/approve (macOS 13+, Xcode command line tools)
+```
+
+## Calling it
+
+```bash
+printf 'Hi! See you at 10?' | ~/.solo/bin/approve \
+  --title "Send to Jane via Telegram?" --action "Yes, now" --always "Yes, always for Jane" --cancel "No" \
+  --level yellow --kind send \
+  --meta "!To=Jane Doe" --meta "!Known from=met at a meetup, 2026-09-30" \
+  --meta "#telegram=@jane" --meta "#their time=Sat 10:40 Chicago" \
+  --meta "Warmth=two-way chat" --meta "~Limits=0/3 today"
+```
+
+stdin is the message itself (or `--json` with `{"title", "body", "meta": [[k, v], …], "level"}`).
+
+| Option | Effect |
+|---|---|
+| `--meta "K=V"` | a row of facts. `!K` large (the first is the headline), `#K` a badge, `~K` small grey, plain a detail row |
+| `--level green\|yellow\|red` | how much attention it needs: tints the window, the stripe, the message frame, a badge. Default: red for `--kind delete`, yellow otherwise |
+| `--kind send\|delete\|unsubscribe` | what the action is |
+| `--always "<label>"` | a second yes button; the answer says `scope: always`, and what that covers is the caller's to decide |
+| `--timeout N` | seconds until it closes itself as a refusal (default 180) |
+| `--no-auth`, `--no-notify`, `--no-sound` | button only (tests); no banner; silent |
+
+Settings in `~/.solo/approve.json` (optional): `{"sound": "Tink" | "off", "volume": 0.25, "notify": true}`.
+
+Stdout is one JSON line, the exit code says the same:
+
+```json
+{"approved": true, "how": "touch-id", "scope": "once", "comment": "shorter next time"}
+```
+
+`0` approved · `1` refused or timed out · `2` authentication failed or cancelled. Treat anything
+else (no output, other text) as a no. Every answer is also appended to `~/.solo/approve.jsonl`.
+
+## What the window does, and why
+
+- **The message comes first**, black on white in a frame of the level's colour, under the
+  recipient's name; facts below it, who asked (process chain and folder, measured by the tool,
+  not told by the caller) in the smallest type.
+- **A finger is a yes.** Touch ID listens from the moment the window opens; the selected yes
+  button sets the scope. Keys: ←/→ choose, Return presses, Esc is no, Tab to the comment.
+- **It cannot be lost.** It stays on every desktop and over full-screen apps, comes back on top
+  every 2 s, shows a shield in the menu bar while it waits, plays a quiet sound.
+- **It does not take a sentence you were typing.** For 1.5 s after it appears it ignores Return
+  and arrows.
+
+## Around it
+
+- `hooks/approve_tool.py` opens it before any tool call or shell command on a list the user keeps
+  (`~/.claude/approve-tools.txt`, one regex per line, `bash:` for commands, then a level).
+- A CLI that sends can call it itself (6-crm `peoplegraph send`, solomail `trash`/`unsubscribe`).
+
+## Known limits
+
+- An approval a caller stores as a file ("always", pre-approved templates) can be written by an
+  agent with file access. Sign stored approvals with a key that needs user presence if that
+  matters to you.
+- macOS only. Without the tool, callers must fail closed (refuse), not open.
