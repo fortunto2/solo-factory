@@ -27,6 +27,7 @@
 // The rule this serves: rules/harness-sensors.md, "Outbound to people".
 
 import AppKit
+import CryptoKit
 import Foundation
 import LocalAuthentication
 import LocalAuthenticationEmbeddedUI
@@ -123,7 +124,12 @@ func requester() -> (String, String) {
     return (names.reversed().joined(separator: " › "), cwd)
 }
 
+if CommandLine.arguments.dropFirst().first == "--log" {
+    printLog(Int(CommandLine.arguments.dropFirst(2).first ?? "") ?? 30)
+    exit(0)
+}
 let req = parse()
+let shownAt0 = Date()
 var scope: String? = nil
 var comment = ""
 
@@ -134,22 +140,131 @@ func jsonString(_ s: String) -> String {
 }
 
 /// Every answer goes to ~/.solo/approve.jsonl too: the caller's own log can be skipped or
-/// edited, this one shows how often windows were raised and refused (approval fatigue).
-func audit(_ approved: Bool, _ how: String) {
-    let dir = home.appendingPathComponent(".solo")
-    let url = dir.appendingPathComponent("approve.jsonl")
-    let row: [String: Any] = ["ts": Date().timeIntervalSince1970, "title": req.title,
-                              "approved": approved, "how": how, "parent": getppid(),
-                              "scope": scope ?? NSNull(), "comment": comment]
-    guard let data = try? JSONSerialization.data(withJSONObject: row),
+/// edited, this one shows how often windows were raised and refused (approval fatigue), and
+/// what each one was about: the facts shown (to, subject, channel…), who asked, from where,
+/// and the text as a hash and a length, never the text itself.
+func auditRow(_ approved: Bool, _ how: String) -> [String: Any] {
+    var facts: [String: String] = [:]
+    for (k, v) in req.meta {
+        let key = k.hasPrefix("!") || k.hasPrefix("#") || k.hasPrefix("~") ? String(k.dropFirst()) : k
+        facts[key] = v
+    }
+    let sha = SHA256.hash(data: Data(req.body.utf8)).map { String(format: "%02x", $0) }.joined()
+    let (who, dir) = requester()
+    return ["ts": Date().timeIntervalSince1970, "title": req.title, "approved": approved, "how": how,
+            "scope": scope ?? NSNull(), "comment": comment, "kind": req.kind, "level": req.level ?? NSNull(),
+            "facts": facts, "requester": who, "cwd": dir, "parent": getppid(),
+            "body_sha256": String(sha.prefix(16)), "body_chars": req.body.count,
+            "waited_s": Int(Date().timeIntervalSince(shownAt0))]
+}
+
+func appendLine(_ url: URL, _ obj: Any) {
+    guard let data = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]),
           var line = String(data: data, encoding: .utf8) else { return }
     line += "\n"
-    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     if let h = try? FileHandle(forWritingTo: url) {
         h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close()
     } else {
         try? line.write(to: url, atomically: true, encoding: .utf8)
     }
+}
+
+/// The same answer as an OpenTelemetry span (OTLP/JSON), the shape our Rust agents already
+/// send (sgr-agent `telemetry`: tracing + OTLP/HTTP, Phoenix locally): start = window shown,
+/// end = answer. Always appended to ~/.solo/otel/approve.jsonl, which the Collector's
+/// otlpjsonfile receiver reads; also POSTed to an OTLP/HTTP endpoint when one is set
+/// (OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, OTEL_EXPORTER_OTLP_ENDPOINT + /v1/traces, or
+/// "otlp_endpoint" in ~/.solo/approve.json, e.g. Phoenix on http://localhost:6006), with
+/// OTEL_EXPORTER_OTLP_HEADERS ("k=v,k2=v2"). At most 1.5 s; a failure is ignored.
+func otlp(_ row: [String: Any]) {
+    func attr(_ k: String, _ v: Any) -> [String: Any] {
+        switch v {
+        case let b as Bool: return ["key": k, "value": ["boolValue": b]]
+        case let i as Int: return ["key": k, "value": ["intValue": String(i)]]
+        default: return ["key": k, "value": ["stringValue": "\(v)"]]
+        }
+    }
+    func hex(_ n: Int) -> String { (0..<n).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined() }
+    var attrs: [[String: Any]] = []
+    for k in ["approved", "how", "scope", "kind", "level", "requester", "cwd", "comment", "body_sha256", "body_chars", "waited_s"] {
+        if let v = row[k], !(v is NSNull), "\(v)" != "" { attrs.append(attr("approve.\(k)", v)) }
+    }
+    for (k, v) in (row["facts"] as? [String: String] ?? [:]).sorted(by: { $0.key < $1.key }) {
+        attrs.append(attr("approve.fact.\(k)", v))
+    }
+    attrs.append(attr("openinference.span.kind", "TOOL"))
+    let approved = row["approved"] as? Bool ?? false
+    let end = String(Int64((row["ts"] as? Double ?? 0) * 1e9))
+    let start = String(Int64(shownAt0.timeIntervalSince1970 * 1e9))
+    let payload: [String: Any] = ["resourceSpans": [[
+        "resource": ["attributes": [attr("service.name", "solo-approve"), attr("host.name", Host.current().localizedName ?? "")]],
+        "scopeSpans": [["scope": ["name": "solo.approve"], "spans": [[
+            "traceId": hex(16), "spanId": hex(8), "name": "approve \(req.kind): \(req.title)", "kind": 1,
+            "startTimeUnixNano": start, "endTimeUnixNano": end, "attributes": attrs,
+            "status": approved ? ["code": 1] : ["code": 0, "message": "not approved: \(row["how"] ?? "")"]]]]]]]]
+    appendLine(home.appendingPathComponent(".solo/otel/approve.jsonl"), payload)
+
+    let env = ProcessInfo.processInfo.environment
+    var endpoint = env["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"]
+    if endpoint == nil, let base = env["OTEL_EXPORTER_OTLP_ENDPOINT"] ?? settings["otlp_endpoint"] as? String {
+        endpoint = base.hasSuffix("/v1/traces") ? base : base.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/v1/traces"
+    }
+    guard let e = endpoint, let url = URL(string: e),
+          let body = try? JSONSerialization.data(withJSONObject: payload) else { return }
+    var r = URLRequest(url: url, timeoutInterval: 1.5)
+    r.httpMethod = "POST"
+    r.httpBody = body
+    r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    for pair in (env["OTEL_EXPORTER_OTLP_HEADERS"] ?? "").split(separator: ",") {
+        let kv = pair.split(separator: "=", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
+        if kv.count == 2 { r.setValue(kv[1].removingPercentEncoding ?? kv[1], forHTTPHeaderField: kv[0]) }
+    }
+    let done = DispatchSemaphore(value: 0)
+    URLSession.shared.dataTask(with: r) { _, _, _ in done.signal() }.resume()
+    _ = done.wait(timeout: .now() + 1.6)
+}
+
+func audit(_ approved: Bool, _ how: String) {
+    let row = auditRow(approved, how)
+    appendLine(home.appendingPathComponent(".solo/approve.jsonl"), row)
+    otlp(row)
+}
+
+/// `approve --log [N]`: the last N answers, and the calls a standing policy let through
+/// without a window (~/.solo/approve-policy.jsonl), oldest first.
+func printLog(_ n: Int) {
+    var rows: [(Double, String)] = []
+    func lines(_ name: String) -> [[String: Any]] {
+        let text = (try? String(contentsOf: home.appendingPathComponent(name), encoding: .utf8)) ?? ""
+        return text.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+    }
+    let fmt = DateFormatter()
+    fmt.dateFormat = "dd.MM HH:mm"
+    for r in lines(".solo/approve.jsonl") {
+        let ts = r["ts"] as? Double ?? 0
+        let ok = r["approved"] as? Bool ?? false
+        let facts = r["facts"] as? [String: String] ?? [:]
+        let pick = ["Кому", "to", "recipients", "email", "segment", "Получатель"].compactMap { facts[$0] }.first ?? ""
+        let subj = ["subject", "Тема"].compactMap { facts[$0] }.first.map { " «\($0)»" } ?? ""
+        let rule = facts["Правило"].map { " [\($0.prefix(40))]" } ?? ""
+        var line = "\(fmt.string(from: Date(timeIntervalSince1970: ts)))  \(ok ? "да " : "нет")  \((r["how"] as? String ?? "").padding(toLength: 10, withPad: " ", startingAt: 0))"
+        line += " \(r["title"] as? String ?? "")"
+        if !pick.isEmpty { line += " → \(pick)" }
+        line += subj + rule
+        if let who = r["requester"] as? String, !who.isEmpty { line += "  · \(who)" }
+        if let dir = r["cwd"] as? String, !dir.isEmpty { line += " · \(dir)" }
+        if let c = r["comment"] as? String, !c.isEmpty { line += "  // \(c)" }
+        rows.append((ts, line))
+    }
+    let iso = ISO8601DateFormatter()
+    iso.formatOptions = [.withFullDate, .withTime, .withColonSeparatorInTime, .withDashSeparatorInDate]
+    for r in lines(".solo/approve-policy.jsonl") {
+        let at = (r["at"] as? String).flatMap { iso.date(from: $0) } ?? Date(timeIntervalSince1970: 0)
+        let to = (r["to"] as? [String] ?? []).joined(separator: ", ")
+        rows.append((at.timeIntervalSince1970, "\(fmt.string(from: at))  да   policy     \(r["tool"] as? String ?? "") → \(to.isEmpty ? "*" : to)  [\(r["policy"] as? String ?? "")]"))
+    }
+    for (_, l) in rows.sorted(by: { $0.0 < $1.0 }).suffix(n) { print(l) }
 }
 
 /// The answer is heard as well as seen: a bright chime for yes, a dull one for no, nothing on a

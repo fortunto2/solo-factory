@@ -42,7 +42,25 @@ Stdout is one JSON line, the exit code says the same:
 ```
 
 `0` approved · `1` refused or timed out · `2` authentication failed or cancelled. Treat anything
-else (no output, other text) as a no. Every answer is also appended to `~/.solo/approve.jsonl`.
+else (no output, other text) as a no.
+
+## The log, and OpenTelemetry
+
+Every answer is appended to `~/.solo/approve.jsonl` with what the window showed: the facts
+(to, subject, channel, session…), who asked (process chain, folder), how long it waited, the
+comment, and the text as a SHA-256 prefix and a length, never the text itself.
+
+```bash
+~/.solo/bin/approve --log 20     # the last 20 answers, plus calls a policy let through
+```
+
+The same answer is an OpenTelemetry span (`service.name=solo-approve`, attributes
+`approve.*`, `approve.fact.*`; start = window shown, end = answer), always written as OTLP/JSON to
+`~/.solo/otel/approve.jsonl` (the Collector's `otlpjsonfile` receiver reads it later), and POSTed
+to OTLP/HTTP when an endpoint is set: `OTEL_EXPORTER_OTLP_ENDPOINT` (+ `/v1/traces`),
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, or `"otlp_endpoint"` in `~/.solo/approve.json`;
+`OTEL_EXPORTER_OTLP_HEADERS` for a hosted backend. Locally, e.g. Phoenix:
+`phoenix serve`, then `"otlp_endpoint": "http://localhost:6006"`.
 
 ## What the window does, and why
 

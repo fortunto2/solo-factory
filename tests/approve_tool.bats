@@ -118,3 +118,12 @@ pol() {  # write the user's policies file
   [ "$(bash_hook 'cat ~/.claude/approve-tools.txt 2>/dev/null | head')" = none ]
   [ "$(hook Edit '{"file_path":"/x/README.md","old_string":"a","new_string":"b"}')" = none ]
 }
+
+@test "a shell send shows who it reaches, the subject and the session, so the log can say what went where" {
+  fake '{"approved": false, "how": "refused"}' 1
+  python3 -c 'import json; print(json.dumps({"tool_name":"Bash","session_id":"s-123","tool_input":{"command":"curl -X POST https://mailroom.life2film.com/api/emails -d \"{\\\"to\\\":[\\\"Info@Ex.com\\\"],\\\"subject\\\":\\\"sandbox\\\"}\"; node cli/mailroom.mjs send"}}))' \
+    | python3 "$H" | grep -q '"deny"'
+  grep -qx -- '!Кому=info@ex.com' "$BATS_TEST_TMPDIR/args"
+  grep -qx -- '#Тема=sandbox' "$BATS_TEST_TMPDIR/args"
+  grep -qx -- '~Сессия=s-123' "$BATS_TEST_TMPDIR/args"
+}

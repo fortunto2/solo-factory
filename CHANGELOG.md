@@ -4,6 +4,12 @@ What changed for the people who install this plugin. Docs describe the current s
 history lives here. One entry per version, newest first; `scripts/check-version`
 refuses a `plugin.json` version with no entry.
 
+## 1.109.0 — 2026-12-06
+
+- `tools/approve`: the log says what each window was about: the facts shown (to, subject, channel, session), who asked and from which folder, how long it waited, the text as a hash and a length. `approve --log [N]` prints the last answers, with the calls a policy let through.
+- `tools/approve`: every answer is also an OpenTelemetry span, written as OTLP/JSON to `~/.solo/otel/approve.jsonl` and sent to OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` (or `"otlp_endpoint"` in `~/.solo/approve.json`) is set, e.g. a local Phoenix.
+- `approve_tool.py`: a shell command's window shows the recipients and the subject it found in the command, and every window the session id.
+
 ## 1.108.0 — 2026-12-05
 
 - `approve_tool.py`: standing exceptions are policies in `~/.claude/approve-policies.json` (or the project's `.claude/`): the list's regex, the recipients the call must stay within (`"*"` = any), an optional folder, `per_day` (default 20); red calls only with `"red": true`. A covered call runs without the window and is logged to `~/.solo/approve-policy.jsonl`.

@@ -346,10 +346,19 @@ def main() -> None:
                 "--hint", hint.format("выполнить команду, которая уходит людям"), *common,
                 "--meta", f"!Правило={hit[0]}", "--meta", f"~Описание={short(inp.get('description') or '')}"]  # fmt: skip
         args += ["--level", lvl] if lvl else []
+        if who:
+            args += ["--meta", "!Кому=" + short(", ".join(who), 120)]
+        if m := re.search(
+            r"""(?:subject|--subject)\W{1,6}([^"'\\,}]{1,120})""",
+            inp.get("command") or "",
+        ):
+            args += ["--meta", "#Тема=" + m.group(1).strip()]
         body = inp.get("command") or ""
     else:
         args, body = window_args(tool, inp, lvl)
         args += common
+    if ev.get("session_id"):
+        args += ["--meta", f"~Сессия={ev['session_id']}"]
     if hit and who and lvl != "red":
         args += ["--always", "Да, всегда для " + short(", ".join(who), 40)]
     got = ask(args, body)
