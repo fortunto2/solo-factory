@@ -144,6 +144,28 @@ If MCP tools are not available, fall back to Glob + Grep + Read.
 
 8. **Output summary** — script overview, assets needed, suggested next steps.
 
+## Review rules for a product demo film
+
+Calibrated on a founder's review of 45 tool-demo drafts; they hold for any product film:
+
+1. **Draw the problem.** Open on the pain as the viewer meets it in their own day (a feed that crops
+   the video, an upload that refuses the file). An icon is not a problem.
+2. **The example first.** Right after the problem, the real before → after from a real run. If a
+   viewer asks "so where is the result?", the film failed.
+3. **Show sound as sound.** Audio features get waveforms, before and after.
+4. **Big text.** Any caption or subtitle in the film reads at a glance on a phone.
+5. **No error on camera.** Script the recording to refuse a failed run; give the product the inputs
+   it needs (a video *with* sound, real speech, the second file it asks for).
+6. **Film only the product.** Mark the product's root element in the markup (e.g.
+   `data-film="subject"`) and record that block alone, scaled to the frame: no footer, nav,
+   install banner or article.
+7. **Many options, shown many.** If the value is choice, flip through the choices fast.
+8. **A weak result is a product bug.** Fix the product, then film it.
+
+Before showing a film, look at its frames yourself: problem recognisable from frame 1, real
+before/after right after it, text readable, no error or blank frame or stray person, makes sense
+with the sound off. Fix what is fixable and rebuild; leave only taste to the human.
+
 ## Notes
 
 - Script assumes screen recording as primary footage — no actor needed
