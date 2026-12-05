@@ -2,7 +2,7 @@
 //
 //   approve --title "Send to Jane Doe via Telegram?" --action "Send" < text.txt
 //   approve --title "..." --action "Да, сейчас" --always "Да, всегда для Jane" --cancel "Нет" \
-//           --meta "Кому=Jane Doe" --meta "Канал=telegram -> @jane" --kind send < text.txt
+//           --meta "!Кому=Jane Doe" --meta "#Канал=telegram" --meta "~Лимиты=0/3" --level yellow < text.txt
 //   echo '{"title": "...", "body": "...", "meta": [["Кому", "Jane"]]}' | approve --json
 //
 // One window: who asked (the agent's process chain and folder, filled in by the tool itself),
@@ -43,7 +43,8 @@ struct Request {
     var always: String? = nil  // a second yes button, "for good": the caller decides what that covers
     var commentHint = "Comment for the agent (optional)"
     var meta: [(String, String)] = []
-    var kind = "action"  // send | delete | unsubscribe | action: the colour of the stripe
+    var kind = "action"  // send | delete | unsubscribe | action
+    var level: String? = nil  // green | yellow | red: how much attention it needs (the window's colour)
 }
 
 func parse() -> Request {
@@ -64,6 +65,7 @@ func parse() -> Request {
         case "--always": r.always = next(r.always)
         case "--comment-hint": r.commentHint = next(r.commentHint)!
         case "--kind": r.kind = next(r.kind)!
+        case "--level": r.level = next(r.level)
         case "--meta":
             let kv = next("") ?? ""
             if let i = kv.firstIndex(of: "=") {
@@ -80,6 +82,7 @@ func parse() -> Request {
         r.body = o["body"] as? String ?? ""
         r.action = o["action"] as? String ?? r.action
         r.timeout = o["timeout"] as? Double ?? r.timeout
+        r.level = o["level"] as? String ?? r.level
         for pair in o["meta"] as? [[String]] ?? [] where pair.count == 2 { r.meta.append((pair[0], pair[1])) }
     } else {
         r.body = input
@@ -158,116 +161,218 @@ func finish(_ approved: Bool, _ how: String, _ code: Int32) -> Never {
 extension String { var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) } }
 
 // ---- the window ------------------------------------------------------------------------
+//
+// Reading order, most important first: who it goes to and where we know them from (large),
+// the badges (channel, their time, policy), the text itself (framed in the accent colour),
+// then details in small grey, then who asked in the smallest type. A --meta key starting
+// with "!" is primary (large), "#" a badge, "~" minor (small grey), else a normal row.
+// --level green|yellow|red tints the whole window by how much attention it needs.
+//
+// Keys: ←/→ choose a button, Return presses it, Esc is "no", Tab goes to the comment.
+// Touch ID listens from the moment the window opens: a finger is a yes, with the scope of
+// the selected yes button ("now" unless "always" is selected). Nothing else approves.
 
 let app = NSApplication.shared
 // .accessory, not .regular: only an agent-style app may put a window over another app's
 // full-screen space (measured: with a Dock icon the window stayed behind full-screen Orca).
 app.setActivationPolicy(.accessory)
 
-let W: CGFloat = 560
-let accent: NSColor = ["send": .systemOrange, "delete": .systemRed, "unsubscribe": .systemPurple][req.kind] ?? .systemBlue
+let W: CGFloat = 580
+let inner = W - 40
+// Attention level: green (routine), yellow (look), red (read it twice). Without --level it
+// follows the kind: a deletion is red, anything else yellow.
+let level = req.level ?? (req.kind == "delete" ? "red" : "yellow")
+let accent: NSColor = ["green": .systemGreen, "yellow": .systemYellow, "red": .systemRed][level] ?? .systemYellow
+let levelName = ["green": "внимание: низкое", "yellow": "внимание: среднее", "red": "внимание: высокое"][level] ?? level
 
 func text(_ s: String, _ font: NSFont, _ color: NSColor = .labelColor, wrap: Bool = true) -> NSTextField {
     let l = wrap ? NSTextField(wrappingLabelWithString: s) : NSTextField(labelWithString: s)
     l.font = font
     l.textColor = color
     l.isSelectable = true
+    if wrap { l.preferredMaxLayoutWidth = inner }
     return l
 }
-func fixed(_ v: NSView, w: CGFloat? = nil, h: CGFloat? = nil) -> NSView {
+func fixed<V: NSView>(_ v: V, w: CGFloat? = nil, h: CGFloat? = nil) -> V {
     v.translatesAutoresizingMaskIntoConstraints = false
     if let w { v.widthAnchor.constraint(equalToConstant: w).isActive = true }
     if let h { v.heightAnchor.constraint(equalToConstant: h).isActive = true }
     return v
 }
+func vstack(_ views: [NSView], _ spacing: CGFloat) -> NSStackView {
+    let s = NSStackView(views: views)
+    s.orientation = .vertical
+    s.alignment = .leading
+    s.spacing = spacing
+    return s
+}
+/// A rounded label: the facts a glance should catch (channel, their time, policy).
+func badge(_ s: String, _ color: NSColor) -> NSView {
+    let l = text(s, .systemFont(ofSize: 12, weight: .medium), color, wrap: false)
+    let box = NSView()
+    box.wantsLayer = true
+    box.layer?.cornerRadius = 6
+    box.layer?.backgroundColor = color.withAlphaComponent(0.16).cgColor
+    l.translatesAutoresizingMaskIntoConstraints = false
+    box.addSubview(l)
+    NSLayoutConstraint.activate([
+        l.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 8),
+        l.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -8),
+        l.topAnchor.constraint(equalTo: box.topAnchor, constant: 3),
+        l.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -3),
+    ])
+    return box
+}
+func grid(_ rows: [(String, String)], _ size: CGFloat, _ color: NSColor) -> NSGridView {
+    let g = NSGridView(views: rows.map { k, v in
+        [text(k, .systemFont(ofSize: size, weight: .medium), .tertiaryLabelColor, wrap: false),
+         text(v, .systemFont(ofSize: size), color)]
+    })
+    g.rowSpacing = 2
+    g.columnSpacing = 10
+    g.column(at: 0).xPlacement = .trailing
+    g.column(at: 1).width = inner - 110
+    return g
+}
 
-// Header: a coloured shield, the title, the hint.
+// Sort the caller's facts by weight.
+var primary: [(String, String)] = [], normal: [(String, String)] = [], minor: [(String, String)] = []
+var badges: [(String, String)] = []
+for (k, v) in req.meta {
+    if k.hasPrefix("!") { primary.append((String(k.dropFirst()), v)) }
+    else if k.hasPrefix("~") { minor.append((String(k.dropFirst()), v)) }
+    else if k.hasPrefix("#") { badges.append((String(k.dropFirst()), v)) }
+    else { normal.append((k, v)) }
+}
+
+// 1. Title.
 let icon = NSImageView(image: NSImage(systemSymbolName: "lock.shield.fill", accessibilityDescription: "approval")!)
-icon.symbolConfiguration = .init(pointSize: 30, weight: .regular)
+icon.symbolConfiguration = .init(pointSize: 26, weight: .regular)
 icon.contentTintColor = accent
-let heading = NSStackView(views: [
-    text(req.title, .boldSystemFont(ofSize: 15)),
-    text(req.hint ?? (req.auth ? "\(req.action): then Touch ID in this window." : ""), .systemFont(ofSize: 12), .secondaryLabelColor),
-])
-heading.orientation = .vertical
-heading.alignment = .leading
-heading.spacing = 2
-let header = NSStackView(views: [fixed(icon, w: 40, h: 40), heading])
-header.alignment = .centerY
-header.spacing = 12
+let titleSpacer = NSView()
+titleSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+let titleRow = fixed(NSStackView(views: [fixed(icon, w: 34, h: 34), text(req.title, .systemFont(ofSize: 13, weight: .semibold), .secondaryLabelColor),
+                                         titleSpacer, badge(levelName, accent)]), w: inner)
+titleRow.alignment = .centerY
+titleRow.spacing = 10
 
-// Facts: who asked (measured here, not told by the caller), then the caller's table.
-let (chain, cwd) = requester()
-var rows: [(String, String)] = [("Запросил", chain.isEmpty ? "?" : chain), ("Папка", cwd)]
-rows += req.meta
-let grid = NSGridView(views: rows.map { k, v in
-    [text(k, .systemFont(ofSize: 12, weight: .semibold), .secondaryLabelColor, wrap: false),
-     text(v, .monospacedSystemFont(ofSize: 12, weight: .regular))]
-})
-grid.rowSpacing = 3
-grid.columnSpacing = 12
-grid.column(at: 0).xPlacement = .trailing
-grid.column(at: 1).width = W - 2 * 20 - 110
-grid.row(at: 1).bottomPadding = 6  // a gap between "who asked" and "what for"
+var blocks: [NSView] = [titleRow]
 
-// The text itself, in a box of its own.
+// 2. The main facts, large: the first primary row is the headline, the rest under it.
+if let (_, v) = primary.first {
+    var lines: [NSView] = [text(v, .systemFont(ofSize: 20, weight: .bold))]
+    for (k, v) in primary.dropFirst() {
+        lines.append(text("\(k): \(v)", .systemFont(ofSize: 13), .secondaryLabelColor))
+    }
+    blocks.append(vstack(lines, 3))
+}
+
+// 3. Badges: one line of what a glance must catch.
+if !badges.isEmpty {
+    let colors: [NSColor] = [accent, .systemTeal, .systemGreen, .systemPink]
+    let row = NSStackView(views: badges.enumerated().map { i, kv in badge("\(kv.0) \(kv.1)", colors[i % colors.count]) })
+    row.spacing = 6
+    blocks.append(row)
+}
+
+// 4. The text itself, framed in the accent colour.
 let scroll = NSScrollView()
 scroll.hasVerticalScroller = true
-scroll.borderType = .bezelBorder
+scroll.drawsBackground = false
+scroll.borderType = .noBorder
 let body = NSTextView()
 body.isEditable = false
-body.font = .systemFont(ofSize: 14)
+body.drawsBackground = false
+body.font = .systemFont(ofSize: 15)
 body.string = req.body
-body.textContainerInset = NSSize(width: 8, height: 8)
+body.textContainerInset = NSSize(width: 10, height: 10)
 body.autoresizingMask = [.width]
 body.isVerticallyResizable = true
 scroll.documentView = body
-let lines = max(2, min(12, req.body.split(separator: "\n", omittingEmptySubsequences: false).count + req.body.count / 70))
-_ = fixed(scroll, w: W - 40, h: CGFloat(lines) * 19 + 20)
+let lines = max(2, min(12, req.body.split(separator: "\n", omittingEmptySubsequences: false).count + req.body.count / 64))
+let frame = NSBox()
+frame.boxType = .custom
+frame.cornerRadius = 8
+frame.borderWidth = 1.5
+frame.borderColor = accent.withAlphaComponent(0.75)
+frame.fillColor = NSColor.textBackgroundColor.withAlphaComponent(0.35)
+frame.contentViewMargins = NSSize(width: 2, height: 2)
+frame.contentView = scroll
+blocks.append(fixed(frame, w: inner, h: CGFloat(lines) * 20 + 28))
 
-let note = NSTextField()
+// 5. Details, smaller; 6. minor facts and who asked, smallest and grey.
+if !normal.isEmpty { blocks.append(grid(normal, 12, .secondaryLabelColor)) }
+let (chain, cwd) = requester()
+let footer = minor + [("Запросил", chain.isEmpty ? "?" : chain), ("Папка", cwd)]
+blocks.append(grid(footer, 10.5, .tertiaryLabelColor))
+
+let note = fixed(NSTextField(), w: inner, h: 26)
 note.placeholderString = req.commentHint
-_ = fixed(note, w: W - 40, h: 26)
+blocks.append(note)
 
-// Bottom row: Touch ID (hidden until a yes) on the left, the buttons on the right.
+// 7. Bottom row: Touch ID (listening from the start) on the left, buttons on the right.
 let ctx = LAContext()
 let sensor = LAAuthenticationView(context: ctx, controlSize: .small)
-sensor.isHidden = true
-let touchNote = text("", .systemFont(ofSize: 13, weight: .medium), wrap: false)
+let touchNote = text("", .systemFont(ofSize: 12, weight: .medium), .secondaryLabelColor, wrap: false)
 let spacer = NSView()
 spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
 final class Target: NSObject {
-    var yesButtons: [NSButton] = []
-    @objc func no(_ b: NSButton) { comment = note.stringValue.trimmed; finish(false, "refused", 1) }
-    @objc func once(_ b: NSButton) { yes("once") }
-    @objc func always(_ b: NSButton) { yes("always") }
+    var order: [NSButton] = []  // left to right: no, always?, now
+    var selected = 0
+    var listening = false
 
-    func yes(_ s: String) {
-        scope = s
-        comment = note.stringValue.trimmed
-        if !req.auth { finish(true, "button", 0) }
-        yesButtons.forEach { $0.isHidden = true }  // "no" stays possible
-        note.isEditable = false
+    @objc func no(_ b: NSButton?) { ctx.invalidate(); comment = note.stringValue.trimmed; finish(false, "refused", 1) }
+    @objc func once(_ b: NSButton?) { pressYes("once") }
+    @objc func always(_ b: NSButton?) { pressYes("always") }
+
+    /// The scope a finger gives: that of the selected yes button, "once" otherwise.
+    var fingerScope: String { order[selected].action == #selector(always(_:)) ? "always" : "once" }
+
+    func select(_ i: Int) {
+        selected = max(0, min(order.count - 1, i))
+        for (n, b) in order.enumerated() { b.keyEquivalent = n == selected ? "\r" : "" }  // the blue one
+        if listening { touchNote.stringValue = fingerScope == "always" ? "Палец = да, всегда" : "Палец = да, сейчас" }
+    }
+
+    func pressSelected() { order[selected].performClick(nil) }
+
+    /// Touch ID from the start: a finger is a yes.
+    func listen() {
         var err: NSError?
-        if ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &err) {
-            sensor.isHidden = false
-            touchNote.stringValue = s == "always" ? "Touch ID: да, всегда" : "Touch ID: да, сейчас"
-            ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: req.title) { ok, e in
-                DispatchQueue.main.async {
-                    if ok { finish(true, "touch-id", 0) }
-                    self.password(after: (e as? LAError)?.code)
+        guard req.auth, ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &err) else {
+            sensor.isHidden = true
+            touchNote.stringValue = req.auth ? "Touch ID недоступен: после «Да» пароль Mac" : ""
+            return
+        }
+        listening = true
+        select(selected)
+        ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: req.title) { ok, e in
+            DispatchQueue.main.async {
+                if ok {
+                    scope = self.fingerScope
+                    comment = note.stringValue.trimmed
+                    finish(true, "touch-id", 0)
                 }
+                self.listening = false
+                sensor.isHidden = true
+                let code = (e as? LAError)?.code
+                if code == .appCancel || code == .systemCancel { return }
+                touchNote.stringValue = "Палец не распознан: «Да» спросит пароль Mac"
             }
-        } else {
-            password(after: nil)
         }
     }
 
-    /// Touch ID could not be used or failed: the system password sheet, never a silent yes.
-    func password(after code: LAError.Code?) {
-        if code == .userCancel || code == .appCancel || code == .systemCancel { finish(false, "auth-cancelled", 2) }
-        sensor.isHidden = true
+    func pressYes(_ s: String) {
+        scope = s
+        comment = note.stringValue.trimmed
+        if !req.auth { finish(true, "button", 0) }
+        if listening {  // the sensor is already waiting: the button only sets the scope
+            select(order.firstIndex { $0.action == (s == "always" ? #selector(always(_:)) : #selector(once(_:))) } ?? selected)
+            touchNote.stringValue = s == "always" ? "Приложите палец: да, всегда" : "Приложите палец: да, сейчас"
+            return
+        }
+        // Touch ID unavailable or failed: the system password sheet, never a silent yes.
         touchNote.stringValue = "Введите пароль Mac в системном окне"
         LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: req.title) { ok, _ in
             DispatchQueue.main.async { ok ? finish(true, "owner-auth", 0) : finish(false, "auth-failed", 2) }
@@ -282,42 +387,34 @@ func button(_ title: String, _ sel: Selector) -> NSButton {
     b.controlSize = .large
     return b
 }
-let noButton = button(req.cancel, #selector(Target.no(_:)))
-noButton.keyEquivalent = "\u{1b}"  // Esc refuses; Return approves nothing
-var bottom: [NSView] = [fixed(sensor, w: 26, h: 26), touchNote, spacer, noButton]
-if let a = req.always {
-    let b = button(a, #selector(Target.always(_:)))
-    target.yesButtons.append(b)
-    bottom.append(b)
-}
-let yesNow = button(req.action, #selector(Target.once(_:)))
-yesNow.contentTintColor = accent
-target.yesButtons.append(yesNow)
-bottom.append(yesNow)
-let buttons = NSStackView(views: bottom)
+target.order.append(button(req.cancel, #selector(Target.no(_:))))
+if let a = req.always { target.order.append(button(a, #selector(Target.always(_:)))) }
+target.order.append(button(req.action, #selector(Target.once(_:))))
+let buttons = fixed(NSStackView(views: [fixed(sensor, w: 24, h: 24), touchNote, spacer] + target.order), w: inner)
 buttons.spacing = 8
 buttons.alignment = .centerY
-_ = fixed(buttons, w: W - 40)
+blocks.append(buttons)
+let hints = text("←/→ выбрать · Enter нажать · Esc нет · палец = да", .systemFont(ofSize: 10.5), .tertiaryLabelColor, wrap: false)
+blocks.append(hints)
 
-let stack = NSStackView(views: [header, grid, scroll, note, buttons])
-stack.orientation = .vertical
-stack.alignment = .leading
-stack.spacing = 14
-stack.edgeInsets = NSEdgeInsets(top: 18, left: 20, bottom: 18, right: 20)
-stack.setCustomSpacing(18, after: grid)
+let stack = vstack(blocks, 14)
+stack.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 14, right: 20)
+stack.setCustomSpacing(8, after: titleRow)
+stack.setCustomSpacing(6, after: buttons)
 
-// A thin coloured stripe on the left edge: the kind of action at a glance.
+// A coloured stripe on the left edge: the kind of action at a glance.
 let stripe = NSView()
 stripe.wantsLayer = true
 stripe.layer?.backgroundColor = accent.cgColor
-
 let content = NSView()
+content.wantsLayer = true
+content.layer?.backgroundColor = accent.withAlphaComponent(level == "red" ? 0.12 : 0.07).cgColor  // the window's tint
 for v in [stack, stripe] { v.translatesAutoresizingMaskIntoConstraints = false; content.addSubview(v) }
 NSLayoutConstraint.activate([
     stack.leadingAnchor.constraint(equalTo: content.leadingAnchor), stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
     stack.topAnchor.constraint(equalTo: content.topAnchor), stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
     stripe.leadingAnchor.constraint(equalTo: content.leadingAnchor), stripe.topAnchor.constraint(equalTo: content.topAnchor),
-    stripe.bottomAnchor.constraint(equalTo: content.bottomAnchor), stripe.widthAnchor.constraint(equalToConstant: 4),
+    stripe.bottomAnchor.constraint(equalTo: content.bottomAnchor), stripe.widthAnchor.constraint(equalToConstant: level == "red" ? 6 : 4),
     content.widthAnchor.constraint(equalToConstant: W),
 ])
 
@@ -330,6 +427,24 @@ panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]  // on ever
 content.layoutSubtreeIfNeeded()
 panel.setContentSize(content.fittingSize)
 
+// Keys. While he types in the comment, arrows and Return belong to the text; Return there
+// leaves the field, it never presses a button.
+// The window takes the keyboard when it appears; for 1.5 s it ignores Return and arrows, so
+// a sentence he was typing elsewhere does not press a button (measured: it did).
+let shownAt = Date()
+NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+    if Date().timeIntervalSince(shownAt) < 1.5 && e.keyCode != 53 { return nil }
+    let editing = (panel.firstResponder as? NSTextView)?.isFieldEditor == true
+    switch e.keyCode {
+    case 53: target.no(nil); return nil                                   // Esc
+    case 36, 76:                                                          // Return, Enter
+        if editing { panel.makeFirstResponder(nil) } else { target.pressSelected() }
+        return nil
+    case 123 where !editing: target.select(target.selected - 1); return nil  // ←
+    case 124 where !editing: target.select(target.selected + 1); return nil  // →
+    default: return e
+    }
+}
 // While it waits: a shield in the menu bar, the window back on top every 2 s, a quiet sound
 // and a silent banner, so swiping desktops or clicking elsewhere never loses it.
 let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -363,5 +478,7 @@ if req.notify && (settings["notify"] as? Bool ?? true) {
 panel.center()
 app.activate(ignoringOtherApps: true)
 panel.makeKeyAndOrderFront(nil)
-panel.makeFirstResponder(nil)  // focus on nothing: a stray Return types nowhere and approves nothing
+panel.makeFirstResponder(nil)  // focus on the buttons, not the comment field
+target.select(target.order.count - 1)  // "yes, now" is selected; Return presses it, a finger confirms
+target.listen()
 app.run()
