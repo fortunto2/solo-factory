@@ -217,6 +217,7 @@ Before reporting "project scaffolded":
 3. **Run** the dev/build command if applicable — must not error.
 4. **Verify** git init + first commit succeeded (`git log --oneline -1`).
 5. **Verify** GitHub repo creation (`gh repo view` or check URL).
+6. **Web projects:** the build output has `llms.txt` and `/.well-known/security.txt` (RFC 9116: Contact, Expires generated at build time, Policy pointing to a `/security` page that says plainly whether there is a bounty). The stack YAML's `agent_readiness` / `security_txt` says how for that stack.
 
 Never say "scaffold complete" without running the install and verifying it works.
 

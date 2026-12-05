@@ -62,6 +62,10 @@ A worked implementation of the Offer rules above: `src/lib/software-ld.ts` in
 
 - **`llms.txt`:** what the product is, who it is for, the price, links to the pages that matter
   (format: llmstxt.org).
+- **`/.well-known/security.txt`** (RFC 9116) and a `/security` page it points to: Contact (a
+  mailbox someone reads), Expires generated at build time (under a year out, renewed by each
+  deploy), Policy, Acknowledgments. Say plainly whether there is a bounty; "no budget, public
+  thanks" is a fine answer. Without it, whoever finds a hole has nowhere to send it.
 - **Markdown twin** of the page, negotiated on `Accept: text/markdown`. The three traps that
   break it are in `/seo-cli`, "Fixing agent-readiness".
 - **A real 404.** Astro: `src/pages/404.astro`. Without a built `404.html` a static host answers

@@ -49,6 +49,7 @@ agent_content:
   markdown_for_agents: "Enable in Cloudflare dashboard → Quick Actions → Markdown for Agents (auto for all zones)"
   content_negotiation: "For custom Workers: check req.headers.get('Accept')?.includes('text/markdown'), return markdown variant"
   llms_txt: "Serve /llms.txt route with site map for AI agents"
+  security_txt: "/.well-known/security.txt (RFC 9116) on every site from day one, next to llms.txt: Contact (a mailbox a person reads), Expires under a year out (generate it at build time so each deploy renews it; a hand-written date silently expires), Policy (a /security page: scope, what a researcher may test, good-faith safe harbour, and plainly whether there is a bounty; 'no budget, public thanks' is a fine answer), Acknowledgments, Preferred-Languages, Canonical. Without it a researcher who finds a hole guesses security@, gets a bounce, and gives up or publishes"
   checklist: "The full, framework-independent list is agent_readiness in astro-static.yaml: twins with noindex, Link headers, /.well-known files, a stateless MCP server, real dates in JSON-LD and sitemap, trailing-slash links. In a Worker each of those is a route."
 ecosystem:
   workerd: "github.com/cloudflare/workerd — open-source Workers runtime (C++/V8). Self-host Workers locally or on own infra. Escape vendor lock-in."

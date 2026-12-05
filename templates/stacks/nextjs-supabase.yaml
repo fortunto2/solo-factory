@@ -145,6 +145,7 @@ notes: |
   - State management: React state by default. Zustand for global UI, Jotai for data-heavy dashboards.
   - Storybook + Chromatic: for 15+ components or shared UI library. Free 5000 snapshots/month.
   - Next.js 16.3: dev memory −90%, faster build/typecheck/render, custom error boundaries, Instant Navigations, better AI-agent tooling (see framework_release)
+  - "security.txt: app/.well-known/security.txt/route.ts (RFC 9116) plus a /security page. /.well-known/security.txt (RFC 9116) on every site from day one, next to llms.txt: Contact (a mailbox a person reads), Expires under a year out (generate it at build time so each deploy renews it; a hand-written date silently expires), Policy (a /security page: scope, what a researcher may test, good-faith safe harbour, and plainly whether there is a bounty; 'no budget, public thanks' is a fine answer), Acknowledgments, Preferred-Languages, Canonical. Without it a researcher who finds a hole guesses security@, gets a bounce, and gives up or publishes"
   - Agent-readable (content/blog sites): add app/llms.txt/route.ts + MDX content as raw markdown API + Content-Signal header
   - If behind Cloudflare: enable Markdown for Agents in dashboard (auto content negotiation)
   - Full agent-readiness checklist (twins with noindex, Link headers, /.well-known files, stateless MCP route, real dates): agent_readiness in astro-static.yaml applies as-is

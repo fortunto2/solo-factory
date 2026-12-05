@@ -28,7 +28,7 @@ Load only the reference for the stage you are in. Each opens with When / Inputs 
 | 1 | Intake | Brief: action, offer, ICP, traffic source, objections, proof on hand, layout type A-E | `references/intake.md` |
 | 2 | Copy | Outline, hero, 5 A/B headlines, benefits, how it works, proof, FAQ, final CTA | `references/copy-sections.md` |
 | 3 | Visual system | One tokens block (font, type scale, spacing, radius, surfaces, motion), then sections one by one | `references/layout-type-spacing.md` |
-| 4 | Ship | Head and OG, JSON-LD with sourced Offer, robots/llms.txt/404, counter and CTA events, legal, form | `references/ship.md` |
+| 4 | Ship | Head and OG, JSON-LD with sourced Offer, robots/llms.txt/security.txt/404, counter and CTA events, legal, form | `references/ship.md` |
 | 5 | Check | Grep gate prints nothing, checklist ticked, `/humanize`, `seo audit`, `seo agent-audit` | `references/anti-patterns.md` |
 
 ## MCP tools (use if available)
