@@ -12,6 +12,15 @@ project, permanently, to record something a reader needs perhaps twice a month.
 
 Nothing was cut. `make rules-budget` prints what the loaded half costs.
 
+**A gate's log that records only that it was asked cannot answer "what went where".** After an
+evening of approval windows he asked what had actually been sent and to whom; `~/.solo/approve.jsonl`
+held the window title and the answer, nothing else, and three "Shell command?" approvals had to be
+traced through another session's transcript (sandbox test mails to his own addresses, 2026-12-05).
+Fix: the gate logs what it showed (recipients, subject, channel, session id, requester, folder, a
+hash and length of the text, never the text), `approve --log` prints it, and each answer is an
+OpenTelemetry span so it can join the rest of the traces. Lesson: an audit log is for the question
+asked afterwards, so record the facts the person decided on, not the fact that a decision happened.
+
 **An approval that guards one path is bypassed by the next path to the same action.** Sending
 from the people CRM was gated by a Touch ID window; Mailroom's MCP tools were gated by a hook on
 `mcp__mailroom__send_*`. Then a probe email went out through the Mailroom CLI (`node
