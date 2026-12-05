@@ -62,3 +62,59 @@ hook() {  # tool, input JSON -> decision word or "none"
   [ "$(bash_hook 'node cli/mailroom.mjs received --limit 5')" = none ]
   [ "$(bash_hook 'ls -la')" = none ]
 }
+
+pol() {  # write the user's policies file
+  printf '%s\n' "$1" > "$HOME/.claude/approve-policies.json"
+}
+
+@test "a policy lets a call through without the window, only for its recipients, up to per_day" {
+  fake '{"approved": false, "how": "refused"}' 1
+  pol '{"policies": [{"id": "weekly", "match": "mcp__mail__send_email", "to": ["a@b.c"], "per_day": 2, "red": true}]}'
+  [ "$(hook mcp__mail__send_email '{"to":"A@b.c","text":"hi"}')" = allow ]
+  [ ! -f "$BATS_TEST_TMPDIR/args" ]
+  [ "$(hook mcp__mail__send_email '{"to":["a@b.c","x@y.z"],"text":"hi"}')" = deny ]  # x@y.z is not covered
+  [ "$(hook mcp__mail__send_email '{"to":"a@b.c","text":"hi"}')" = allow ]
+  [ "$(hook mcp__mail__send_email '{"to":"a@b.c","text":"hi"}')" = deny ]  # per_day used up
+  [ "$(grep -c '"policy": "weekly"' "$HOME/.solo/approve-policy.jsonl")" = 2 ]
+}
+
+@test "a policy without red: true never covers a red call, and unknown recipients never match" {
+  fake '{"approved": false, "how": "refused"}' 1
+  pol '{"policies": [{"id": "p", "match": "mcp__mail__send_email", "to": ["a@b.c"]}, {"id": "q", "match": "mcp__mail__delete_contact", "to": ["a@b.c"]}]}'
+  [ "$(hook mcp__mail__send_email '{"to":"a@b.c"}')" = deny ]  # listed red
+  [ "$(hook mcp__mail__delete_contact '{"id":"x"}')" = deny ]  # no recipients named
+}
+
+@test "yes, always saves a policy for these recipients; the next call needs no window" {
+  fake '{"approved": true, "how": "touch-id", "scope": "always", "comment": "ok for her"}' 0
+  [ "$(bash_hook 'node cli/mailroom.mjs send --to a@b.c --subject hi')" = allow ]
+  grep -q -- '--always' "$BATS_TEST_TMPDIR/args"
+  python3 -c 'import json,sys; p=json.load(open(sys.argv[1]))["policies"][0]; assert p["to"]==["a@b.c"] and p["match"].startswith("bash:"), p' "$HOME/.claude/approve-policies.json"
+  fake '{"approved": false, "how": "refused"}' 1
+  rm -f "$BATS_TEST_TMPDIR/args"
+  [ "$(bash_hook 'node cli/mailroom.mjs send --to a@b.c --subject again')" = allow ]
+  [ ! -f "$BATS_TEST_TMPDIR/args" ]
+  [ "$(bash_hook 'node cli/mailroom.mjs send --to z@b.c --subject hi')" = deny ]
+}
+
+@test "no always button for a red call or a call without named recipients" {
+  fake '{"approved": true, "how": "touch-id", "scope": "always"}' 0
+  [ "$(hook mcp__mail__send_email '{"to":"a@b.c"}')" = allow ]
+  grep -qx -- '!to=a@b.c' "$BATS_TEST_TMPDIR/args"  # the window was shown with this call
+  [ "$(grep -c -- '--always' "$BATS_TEST_TMPDIR/args")" = 0 ]
+  [ "$(hook mcp__mail__delete_contact '{"id":"x"}')" = allow ]
+  grep -qx -- '!id=x' "$BATS_TEST_TMPDIR/args" || grep -q -- 'id=x' "$BATS_TEST_TMPDIR/args"
+  [ "$(grep -c -- '--always' "$BATS_TEST_TMPDIR/args")" = 0 ]
+  [ ! -f "$HOME/.claude/approve-policies.json" ]
+}
+
+@test "changing the list or the policies needs the window; reading them does not" {
+  fake '{"approved": false, "how": "refused"}' 1
+  [ "$(hook Edit '{"file_path":"/x/.claude/approve-policies.json","old_string":"a","new_string":"b"}')" = deny ]
+  grep -qx red "$BATS_TEST_TMPDIR/args"
+  [ "$(hook Write '{"file_path":"/x/approve-tools.txt","content":""}')" = deny ]
+  [ "$(bash_hook "echo 'x' >> ~/.claude/approve-tools.txt")" = deny ]
+  [ "$(bash_hook "sed -i '' 1d people/send-approvals.yaml")" = deny ]
+  [ "$(bash_hook 'cat ~/.claude/approve-tools.txt 2>/dev/null | head')" = none ]
+  [ "$(hook Edit '{"file_path":"/x/README.md","old_string":"a","new_string":"b"}')" = none ]
+}

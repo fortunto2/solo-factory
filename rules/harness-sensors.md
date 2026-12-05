@@ -69,7 +69,10 @@ template's hash, so any edit voids it. Logs keep a hash of the text, never the t
 For tools the agent calls directly (an MCP server that sends mail, a CLI, curl to an API),
 `hooks/approve_tool.py` opens the same window before the call when the tool name (or, with
 `bash:`, the command) matches a line in `~/.claude/approve-tools.txt` or the project's
-`.claude/approve-tools.txt`; no list, no effect.
+`.claude/approve-tools.txt`; no list, no effect. Anything listed asks unless a policy in
+`approve-policies.json` (same places) covers it: a scheduled job or "yes, always" is written
+there with its recipients and a daily cap, never assumed. Changing the list or the policies
+needs the window too.
 
 ## Rules the receipt obeys
 

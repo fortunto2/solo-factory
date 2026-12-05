@@ -4,6 +4,14 @@ What changed for the people who install this plugin. Docs describe the current s
 history lives here. One entry per version, newest first; `scripts/check-version`
 refuses a `plugin.json` version with no entry.
 
+## 1.108.0 — 2026-12-05
+
+- `approve_tool.py`: standing exceptions are policies in `~/.claude/approve-policies.json` (or the project's `.claude/`): the list's regex, the recipients the call must stay within (`"*"` = any), an optional folder, `per_day` (default 20); red calls only with `"red": true`. A covered call runs without the window and is logged to `~/.solo/approve-policy.jsonl`.
+- "Yes, always" in the window writes such a policy for that call's recipients. Offered only when the call names its recipients and is not red.
+- Editing `approve-tools.txt`, `approve-policies.json` or `send-approvals.yaml` (Edit/Write, or a shell command that writes them) opens the window in red. The hook now also runs on Edit, Write, MultiEdit and NotebookEdit.
+- `tools/approve`: the "always" button sits alone on the left, apart from "no" and "yes, now".
+- `tools/approve`: the answer is heard: `Glass` for yes, `Bottle` for no, silence on a timeout (`sound_yes`, `sound_no` in `~/.solo/approve.json`).
+
 ## 1.107.0 — 2026-12-05
 
 - New `tools/approve` (`make approve-install` → `~/.solo/bin/approve`): a macOS window that asks the person at the Mac before an agent's action reaches other people or deletes something. The message on white first, facts by weight (`--meta "!K=V"` headline, `#` badge, `~` minor), who asked measured by the tool, an attention level (`--level green|yellow|red`) that tints the window, a comment back to the agent, "yes, now" / "yes, always" / "no". A finger on Touch ID is the yes; keys ←/→, Return, Esc. Stays on every desktop and over full-screen apps, a menu-bar shield while waiting, a quiet sound (`~/.solo/approve.json`). JSON answer and exit code; every answer logged to `~/.solo/approve.jsonl`. See `tools/approve/README.md`.
