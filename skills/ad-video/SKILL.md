@@ -73,6 +73,9 @@ on screen as a caption. Length 6-15 s.
 6. **Show the human** a page with the picture and the ad text together. New ads go live PAUSED, as A/B arms
    against what already runs, never as replacements.
 
+Recipe for a free web tool's demo (hook with the result, the live tool recorded, end card with the URL; 9:16 +
+16:9, og, thumbnail, youtube.md from one command): [references/tool-demo.md](references/tool-demo.md).
+
 ## 3. Directing (the cut has to read in one pass)
 
 - **One screen direction.** Pick left-to-right or into depth and keep it: every shot continues the motion of the
