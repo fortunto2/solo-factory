@@ -61,6 +61,11 @@ origin, so the browser never calls Google.
 ```
 
 Components use `bg-surface`, `text-fg-muted`, `border-line`: never a hex inside a component.
+Never a `dark:` colour either: dark mode swaps the variables, so the class stays the same. A
+`text-[var(--x)] dark:text-[var(--x-dark)]` pair is the drift this prevents; a site that already has
+it migrates with a codemod kept in the repo (mapping table, rerun is a no-op), then runs the gate in
+`anti-patterns.md` as a test so it cannot come back. Shared base across several sites: one theme file
+in a shared package, each site sets only its accent.
 Dark surfaces step up in lightness, one step per level; pure `#000` only as the base, if at all.
 
 ## Type scale: Tailwind steps only
