@@ -66,6 +66,10 @@ asks for Touch ID or the password, so an agent that can click still cannot appro
 be written to at all, how often, and when is a policy file the tool reads, not prose here.
 Pre-approved templates send without the window inside their own limits; the approval is the
 template's hash, so any edit voids it. Logs keep a hash of the text, never the text.
+For tools the agent calls directly (an MCP server that sends mail, a CLI, curl to an API),
+`hooks/approve_tool.py` opens the same window before the call when the tool name (or, with
+`bash:`, the command) matches a line in `~/.claude/approve-tools.txt` or the project's
+`.claude/approve-tools.txt`; no list, no effect.
 
 ## Rules the receipt obeys
 
