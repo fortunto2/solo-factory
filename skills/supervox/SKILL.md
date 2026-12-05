@@ -27,10 +27,13 @@ records and saves; the agent does every bit of analysis.
 
 | Path | What |
 |---|---|
-| `~/.supervox/live/sessions/<start>/` | the recording's home from its first second: `stream.jsonl`, `summary.md`, `summaries/<HHMMSS>.md` (every panel version), `recording.wav` (symlink into `calls/`, after stop). Camera frames and notes go here too |
+| `~/.supervox/live/sessions/<start>/` | the recording's home from its first second: `stream.jsonl`, `summary.md`, `summaries/<HHMMSS>.md` (every panel version), `recording.opus` (symlink into `calls/`, after stop; `recording.wav` for recordings made by older versions). Camera frames and notes go here too |
 | `~/.supervox/live/current.jsonl` | symlink → `sessions/<start>/stream.jsonl` of the recording in progress |
 | `~/.supervox/live/summary.md` | symlink → `sessions/<start>/summary.md`: the panel; replaced, not appended. Dangling until the first write, so a new recording never opens on the last talk |
-| `~/.supervox/calls/<call_id>.json` (+ `.wav`, `.live.jsonl`, `.summary.md`) | the saved call, with its stream and the last panel |
+| `~/.supervox/calls/<call_id>.json` (+ `.opus`, `.live.jsonl`, `.summary.md`) | the saved call, with its stream and the last panel. Audio is Ogg Opus, mono, 24 kbps (~11 MB an hour; the old raw WAV was ~350 MB an hour). Older calls keep their `.wav` |
+
+Audio is compressed on the way in. Tools that need raw samples decode on demand:
+`ffmpeg -i recording.opus -ac 1 -ar 16000 out.wav` (`supervox replay`, `rediarize` and import do it themselves).
 
 Write through the fixed names; `readlink ~/.supervox/live/current.jsonl` gives the folder. An
 editor that saves by rename turns `summary.md` into a plain file: that is fine, supervox copies
@@ -75,8 +78,17 @@ its final report. Each batch of new lines:
    · **Критика / вопросы** (max 3, strongest first). Keep it under ~60 lines.
 2. Post the delta to the chat in 2–6 lines.
 3. While recording, supervox writes `{"type":"heartbeat"}` every 30 s. No heartbeat for 2 minutes, or a
-   `stop` event, means the recording stopped: say so at once and give the command to start again
+   `stop` event, or a `warning` line, means the recording stopped or will: say so at once and give the command to start again
    (`supervox live`). Heartbeats with no transcript mean a quiet room, not a dead stream.
+
+**Limits, so a forgotten recording cannot run all day.** supervox stops itself (the normal stop:
+stream, summary and call are saved) after **3 hours** (`supervox live --max-hours N`, or `max_hours`
+in `config.toml`; `0` = unlimited, set it on purpose before a long event), after **30 minutes with no
+speech** (`--idle-stop-minutes N`, `idle_stop_minutes`), and when the disk volume holding
+`~/.supervox` falls below **10 GB free** (audio stops, transcript continues) or **5 GB** (everything
+stops). Each warns first with `{"type":"warning","text":"…"}` in the stream (10 min before the time
+limit, 5 min before the idle stop): relay it to the user at once. A call that will run longer than
+3 hours needs the flag *before* it starts; when the recording stops on a limit, say which one.
 
 Names: ASR mangles proper nouns and diarization is far-field, so `S1` may be three people. Search the
 phonetic neighbourhood of a name before calling it nothing; write «спикер», not «S2», when unsure.

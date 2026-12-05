@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# supervox-call <tr|ru|en> [--pick] [--fg] [--model NAME] [--dry-run]
+# supervox-call <tr|ru|en> [--pick] [--fg] [--model NAME] [--max-hours N] [--dry-run]
 #
 # Start supervox live for a call in one language, in seconds, without touching
 # ~/.supervox/config.toml. supervox has no --config flag, so the run gets its own
@@ -12,13 +12,16 @@
 #   en  parakeet (v2, English)
 #   tr  whisper large-v3-turbo q5_0 (parakeet v3 has no Turkish)
 #
+# The recording stops itself after 3 hours (--max-hours N; 0 = unlimited), after 30 minutes
+# without speech, and when the disk is nearly full. A call longer than 3 hours needs the flag.
+#
 # No TTY (called by an agent): runs in a detached tmux session `supervox-call`;
 # watch it with `tmux attach -t supervox-call`. With a TTY: runs in the foreground.
 set -euo pipefail
 
 SV="$HOME/.supervox"
 LANG_ARG="${1:-}"; shift || true
-PICK=0; FG=auto; DRY=0; MODEL=""
+PICK=0; FG=auto; DRY=0; MODEL=""; MAXH=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --pick) PICK=1 ;;
@@ -26,6 +29,7 @@ while [[ $# -gt 0 ]]; do
     --detach) FG=0 ;;
     --dry-run) DRY=1 ;;
     --model) MODEL="${2:?--model needs a name}"; shift ;;
+    --max-hours) MAXH="${2:?--max-hours needs a number (0 = unlimited)}"; shift ;;
     *) echo "unknown flag: $1" >&2; exit 2 ;;
   esac
   shift
@@ -35,7 +39,7 @@ case "$LANG_ARG" in
   tr) BACKEND=whisper;  WMODEL="${MODEL:-large-v3-turbo-q5_0}" ;;
   ru) BACKEND=parakeet; WMODEL="${MODEL:-base}" ;;
   en) BACKEND=parakeet; WMODEL="${MODEL:-base}" ;;
-  *) echo "usage: supervox-call <tr|ru|en> [--pick] [--fg|--detach] [--model NAME] [--dry-run]" >&2; exit 2 ;;
+  *) echo "usage: supervox-call <tr|ru|en> [--pick] [--fg|--detach] [--model NAME] [--max-hours N] [--dry-run]" >&2; exit 2 ;;
 esac
 
 BIN="${SUPERVOX_BIN:-$(command -v supervox || true)}"
@@ -54,7 +58,7 @@ for d in models calls live voices bin; do
   ln -sfn "$SV/$d" "$H/.supervox/$d"
 done
 [[ -f "$SV/actions.json" ]] && ln -sfn "$SV/actions.json" "$H/.supervox/actions.json"
-LANG_ARG="$LANG_ARG" WMODEL="$WMODEL" BACKEND="$BACKEND" SRC="$SV/config.toml" DST="$H/.supervox/config.toml" \
+LANG_ARG="$LANG_ARG" WMODEL="$WMODEL" BACKEND="$BACKEND" MAXH="$MAXH" SRC="$SV/config.toml" DST="$H/.supervox/config.toml" \
 python3 -I - <<'PY'
 import os, tomllib
 src = os.environ["SRC"]
@@ -62,6 +66,8 @@ cfg = tomllib.load(open(src, "rb")) if os.path.exists(src) else {}
 lang = os.environ["LANG_ARG"]
 cfg.update(my_language=lang, stt_backend=os.environ["BACKEND"], whisper_model=os.environ["WMODEL"],
            languages=[lang] + (["en"] if lang != "en" else []), summary="external", auto_record=True)
+if os.environ["MAXH"]:
+    cfg["max_hours"] = float(os.environ["MAXH"])
 def val(v):
     if isinstance(v, bool): return "true" if v else "false"
     if isinstance(v, list): return "[" + ", ".join(val(x) for x in v) + "]"
