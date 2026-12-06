@@ -14,11 +14,6 @@
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/design-check.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/sensor-baseline.sh",
             "timeout": 5
           }
@@ -62,6 +57,11 @@
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/sensor-edit.sh",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/design_edit.py",
+            "timeout": 5
           }
         ]
       },

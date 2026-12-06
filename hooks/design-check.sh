@@ -1,5 +1,6 @@
 #!/bin/bash
-# design-check.sh — a project with a UI must have a design system (SessionStart hook).
+# design-check.sh — a project with a UI must have a design system. Run by design_edit.py on the first
+# UI edit of a session (not at SessionStart: a session that never touches UI pays nothing).
 # rules/design.md makes it mandatory; this is the sensor that says so where an agent will read it.
 # Warns when the repository has a UI (web framework, SwiftUI, Compose, Flutter) and either no
 # DESIGN.md anywhere in it, or a DESIGN.md and no design gate that a build, a test or the Stop gate runs.
@@ -67,9 +68,9 @@ fi
 
 WARN=""
 if [[ -z "$DESIGN" ]]; then
-  WARN="\"NO DESIGN SYSTEM: this repository has a UI (${UI}) and no DESIGN.md. rules/design.md makes one mandatory: before the next UI change, create DESIGN.md (tokens + rationale; for a site on a shared kit, point at the kit and its brand file), the tokens in code, and a design gate run by the build or tests and by .solo-verify. Tell the user you are doing it. If this repository has no UI of its own (a library, a backend with an admin page, a fork), add to CLAUDE.md: design-check: skip — <the reason>.\""
+  WARN="\"NO DESIGN SYSTEM (${UI}): before this UI change create DESIGN.md, the tokens in code and a design gate declared in .solo-verify; tell the user. No UI of its own: design-check: skip — <reason> in CLAUDE.md. rules/design.md\""
 elif [[ -z "$GATE" ]]; then
-  WARN="\"NO DESIGN GATE: ${DESIGN} exists but nothing runs a design gate (no .solo-verify naming one, no design-gate script or test). Add one that fails on literal colours, off-scale sizes and arbitrary values, and declare it in .solo-verify so the Stop gate runs it every turn.\""
+  WARN="\"NO DESIGN GATE: ${DESIGN} exists, nothing runs a gate. Add one (literal colours, off-scale sizes, arbitrary values) and declare it in .solo-verify. rules/design.md\""
 fi
 [[ -z "$WARN" ]] && exit 0
 
