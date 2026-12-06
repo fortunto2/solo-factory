@@ -34,6 +34,8 @@ traps listed are the ones that cost time.
 | Software Heritage | `curl -X POST https://archive.softwareheritage.org/api/1/origin/save/git/url/<repo-url>/` | Gives a permanent SWHID for the code, independent of GitHub |
 | OpenAlex / Semantic Scholar | Automatic from the DOI within days | Claim the Semantic Scholar author page when it appears |
 | Paper header | ORCID URL, code DOI | Rebuild and check the PDF text contains them |
+| Counted links | Every link you place outside (a PR, a post, an email, a README badge) goes through your own domain with a channel tag: a page that runs your counter, or a redirect `/go/<slug>?src=<channel>` that logs the click and 302s to a URL from an allow-list. One tag per channel | Zenodo shows only totals and GitHub traffic shows referrers for 14 days; untagged, "who read it and from where" is unanswerable later. Never tag a DOI inside a reference list: citation indexes read the bare DOI |
+| Citation watch | DataCite `api.datacite.org/dois/<doi>` (citationCount), OpenAlex `api.openalex.org/works/doi:<doi>` (cited_by_count); Scholar and Semantic Scholar once on arXiv | Your own records that reference each other count as citations: open the citing list before reporting a number. Cite the concept DOI so counts do not split across versions |
 
 ## Venues and endorsement
 
@@ -58,6 +60,15 @@ traps listed are the ones that cost time.
 
 - Before writing "smallest known", "first", "record": search again on the day of
   publishing. Others move: a 30-point example replaced our "65" within a week.
+- **Search every branch, not the default one.** Rivals' results sit for weeks on unmerged
+  branches, in ledgers and journals inside their repos, and in open PRs. List branches
+  (`gh api repos/<o>/<r>/branches`), grep their commit messages and ledgers, and keep a
+  watcher on the known groups that reports new commits on any branch.
+- **A correction reaches every copy.** When a claim changes (credit, scope, "proved" to
+  "checked"), fix it everywhere it was published in one pass: paper, README, CITATION.cff,
+  release titles and notes, the archive record's title and description (a new version if
+  the files are frozen), PRs and pages of others that quote you. A cold reviewer finds the
+  stale copy you forgot; list them in the brief.
 - Keep a dated list of every fact asserted about the author (bio, roles, past papers) and
   check each against a source before it goes into a profile.
 

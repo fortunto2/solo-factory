@@ -96,6 +96,11 @@ Then write the claim as one sentence. If you cannot, there is no paper yet.
 - **Corrections from neighbours go in before arXiv**, not after. Send the draft to
   the people whose work you measure or build on, and wait a few days.
 - **One email per person**, and corrections go into the paper, not a second email.
+- **Priority is checked on all branches of rival repos** and their ledgers on the day of
+  publishing, and a changed claim is fixed in every published copy at once (see *Claims
+  hygiene* in `references/after-publication.md`).
+- **Links you publish are counted links** with a channel tag; DOIs in reference lists stay
+  bare (see *Counted links* in the same file).
 
 ## arXiv submission
 
