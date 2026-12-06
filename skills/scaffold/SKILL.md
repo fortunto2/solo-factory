@@ -163,6 +163,20 @@ Scaffold a complete project from PRD + stack template. Creates directory structu
    - **MCP Integration section** (optional, if MCP tools available):
      Lists available MCP tools: `kb_search`, `session_search`, `symbol_search`, `project_info`
 
+10a. **Design system: mandatory for any stack with a UI** (web, SwiftUI, Compose, Flutter; `rules/design.md`).
+   Three pieces, created now, before the first screen:
+   - `DESIGN.md` at the root in the DESIGN.md format (YAML tokens + rationale: colours by role
+     (surface, fg, fg-muted, line, accent, ok/warn/bad), type scale, spacing, radii, components, do's and
+     don'ts). If the org has a shared design kit (`design_kit` in `defaults.yaml`), depend on it instead
+     and add this product's brand file to the kit; DESIGN.md then names the kit and the brand.
+   - The tokens in code under the same role names: Tailwind 4 `@theme` semantic colours in the theme CSS
+     (web), `Theme.swift` + a component gallery via `/solo:swiftui-design-system` (iOS/macOS).
+   - A design gate that fails on literal colours, off-scale sizes and arbitrary values (web: the grep
+     gate of `/solo:landing-gen` `references/anti-patterns.md` as a script; iOS: the guards of
+     `/solo:swiftui-design-system`), run by `build` or `test` and declared in `.solo-verify` so the Stop
+     gate runs it every turn. Prove it once: plant `p-[13px]` (or a literal `Color(red:)`), see it red.
+   - CLAUDE.md gets one line: UI work reads `DESIGN.md` first, tokens only, a mockup before a visible change.
+
 11. **Generate README.md** — project name, description, prerequisites, setup, run/test/deploy.
 
 12. **Generate .gitignore** — stack-specific patterns.
@@ -218,6 +232,9 @@ Before reporting "project scaffolded":
 4. **Verify** git init + first commit succeeded (`git log --oneline -1`).
 5. **Verify** GitHub repo creation (`gh repo view` or check URL).
 6. **Web projects:** the build output has `llms.txt` and `/.well-known/security.txt` (RFC 9116: Contact, Expires generated at build time, Policy pointing to a `/security` page that says plainly whether there is a bounty). The stack YAML's `agent_readiness` / `security_txt` says how for that stack.
+
+7. **UI stacks:** `DESIGN.md`, the tokens in code and `.solo-verify` exist, and the gate went red on a
+   planted literal and green without it. The SessionStart hook `design-check.sh` is silent in the new repo.
 
 Never say "scaffold complete" without running the install and verifying it works.
 

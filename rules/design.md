@@ -17,5 +17,8 @@ A project has one when it has a `DESIGN.md`, a design-tokens file, or a shared k
   `.solo-verify`, so the Stop gate runs it every turn. Red means fix the markup; an exception is a
   `design-gate: allow` with its reason on the line, never a loosened rule.
 
-No design system yet and the work is a product UI: propose one (`DESIGN.md` + tokens + a gate)
-before the second screen, not after the tenth.
+**Mandatory for every project with a UI**, new or old: a `DESIGN.md` (tokens + rationale; a site on a
+shared kit points at the kit and its brand file), the tokens in code (theme CSS, a `Theme.swift`), and
+a design gate that the build or tests run and `.solo-verify` declares. `/scaffold` creates all three;
+in an old project the SessionStart hook `design-check.sh` warns `NO DESIGN SYSTEM` or `NO DESIGN GATE`,
+and the agent creates what is missing before its next UI change, saying so to the user.
