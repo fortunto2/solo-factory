@@ -1,0 +1,21 @@
+# Design: UI work in a project that has a design system
+
+A project has one when it has a `DESIGN.md`, a design-tokens file, or a shared kit it imports
+(its CLAUDE.md names it). Then, for any change people will see:
+
+- **Read before drawing**: the project's `DESIGN.md` and the kit's (and its agents file, if it has
+  one). Reuse a component or utility the kit has before writing one.
+- **Tokens only**: semantic colour names and the scale's steps. No hex, no framework palette colour
+  (`text-zinc-500`), no size between steps, no arbitrary value. A value the system lacks goes into
+  the system (theme, brand file, component), never into one page.
+- **The brand lives in one file** the surfaces import; a brand value retyped in a site is a second
+  truth that drifts.
+- **A visible change is a mockup first** (in the design tool the project names), drawn from the
+  system's own classes, approved by the human; code follows it. A refactor that renders the same is
+  measured instead (computed styles or screenshots before and after), not eyeballed.
+- **The gate is the sensor**: the project's design gate runs in its build or tests and in
+  `.solo-verify`, so the Stop gate runs it every turn. Red means fix the markup; an exception is a
+  `design-gate: allow` with its reason on the line, never a loosened rule.
+
+No design system yet and the work is a product UI: propose one (`DESIGN.md` + tokens + a gate)
+before the second screen, not after the tenth.
