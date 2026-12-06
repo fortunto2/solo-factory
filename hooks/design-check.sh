@@ -17,15 +17,39 @@ TOP=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 # Measured on the context-drift hook: grep -r there took 27-49 s, past the 5 s timeout.
 FILES=$(git -C "$TOP" ls-files --cached --others --exclude-standard 2>/dev/null) || exit 0
 
-UI=""
-for pj in $(printf '%s\n' "$FILES" | grep -E '(^|/)package\.json$' | head -20); do
-  if grep -qE '"(astro|next|react|react-dom|vue|svelte|@sveltejs/kit|nuxt|solid-js|preact|expo|react-native|@remix-run/react)"[[:space:]]*:' "$TOP/$pj" 2>/dev/null; then
-    UI="web ($pj)"; break
-  fi
-done
-if [[ -z "$UI" ]] && git -C "$TOP" grep -qI --untracked -e '^import SwiftUI' -- '*.swift' 2>/dev/null; then UI="SwiftUI"; fi
-if [[ -z "$UI" ]] && git -C "$TOP" grep -qI --untracked -e 'androidx.compose' -- '*.kt' '*.kts' 2>/dev/null; then UI="Jetpack Compose"; fi
-if [[ -z "$UI" ]] && printf '%s\n' "$FILES" | grep -qE '(^|/)pubspec\.yaml$'; then UI="Flutter"; fi
+# A project that says it has no UI of its own is believed, when it gives the reason on the line:
+# `design-check: skip — <reason>` in its CLAUDE.md (a library, a backend with an admin page, a fork,
+# a finished hackathon). No reason, no skip: the same contract as `design-gate: allow`.
+grep -qE 'design-check: skip[[:space:]]*(—|-|:)[[:space:]]*[^[:space:]]' "$TOP/CLAUDE.md" 2>/dev/null && exit 0
+
+# Someone else's code is not ours to give a design system: a fork (an `upstream` remote), or an
+# origin owned by another account than `github_org` in ~/.solo-factory/defaults.yaml (when set).
+git -C "$TOP" remote 2>/dev/null | grep -qx upstream && exit 0
+ORG=$(sed -nE 's/^github_org:[[:space:]]*"?([^"#[:space:]]+)"?.*/\1/p' "${SOLO_DEFAULTS:-$HOME/.solo-factory/defaults.yaml}" 2>/dev/null | head -1)
+if [[ -n "$ORG" ]]; then
+  OWNER=$(git -C "$TOP" remote get-url origin 2>/dev/null | sed -nE 's#.*github\.com[:/]([^/]+)/.*#\1#p')
+  [[ -n "$OWNER" && "$OWNER" != "$ORG" ]] && exit 0
+fi
+
+# Examples, demos, docs sites, fixtures and tests are not the product's UI.
+NOT_PRODUCT='(^|/)(examples?|demos?|docs?|website|fixtures?|tests?|Tests|playground|samples?|storybook)/'
+PRODUCT_FILES=$(printf '%s\n' "$FILES" | grep -vE "$NOT_PRODUCT")
+
+# A package whose framework is a peerDependency is a library that ships components, not a UI.
+UI=$(printf '%s\n' "$PRODUCT_FILES" | grep -E '(^|/)package\.json$' | head -20 | python3 -c '
+import json, sys
+FW = {"astro","next","react","react-dom","vue","svelte","@sveltejs/kit","nuxt","solid-js","preact","expo","react-native","@remix-run/react","@tanstack/react-start","@tanstack/react-router"}
+top = sys.argv[1]
+for rel in sys.stdin.read().split():
+    try: d = json.load(open(top + "/" + rel))
+    except Exception: continue
+    if FW & set(d.get("peerDependencies") or {}): continue
+    if FW & (set(d.get("dependencies") or {}) | set(d.get("devDependencies") or {})):
+        print("web (" + rel + ")"); break
+' "$TOP" 2>/dev/null)
+if [[ -z "$UI" ]] && printf '%s\n' "$PRODUCT_FILES" | grep -E '\.swift$' | grep -vE '(^|/)Package\.swift$' | tr "\n" "\0" | (cd "$TOP" && xargs -0 grep -lI '^import SwiftUI' 2>/dev/null) | grep -q .; then UI="SwiftUI"; fi
+if [[ -z "$UI" ]] && printf '%s\n' "$PRODUCT_FILES" | grep -E '\.kts?$' | tr "\n" "\0" | (cd "$TOP" && xargs -0 grep -lI 'androidx.compose' 2>/dev/null) | grep -q .; then UI="Jetpack Compose"; fi
+if [[ -z "$UI" ]] && printf '%s\n' "$PRODUCT_FILES" | grep -qE '(^|/)pubspec\.yaml$'; then UI="Flutter"; fi
 [[ -z "$UI" ]] && exit 0
 
 DESIGN=$(printf '%s\n' "$FILES" | grep -E '(^|/)DESIGN\.md$' | head -1)
@@ -43,7 +67,7 @@ fi
 
 WARN=""
 if [[ -z "$DESIGN" ]]; then
-  WARN="\"NO DESIGN SYSTEM: this repository has a UI (${UI}) and no DESIGN.md. rules/design.md makes one mandatory: before the next UI change, create DESIGN.md (tokens + rationale; for a site on a shared kit, point at the kit and its brand file), the tokens in code, and a design gate run by the build or tests and by .solo-verify. Tell the user you are doing it.\""
+  WARN="\"NO DESIGN SYSTEM: this repository has a UI (${UI}) and no DESIGN.md. rules/design.md makes one mandatory: before the next UI change, create DESIGN.md (tokens + rationale; for a site on a shared kit, point at the kit and its brand file), the tokens in code, and a design gate run by the build or tests and by .solo-verify. Tell the user you are doing it. If this repository has no UI of its own (a library, a backend with an admin page, a fork), add to CLAUDE.md: design-check: skip — <the reason>.\""
 elif [[ -z "$GATE" ]]; then
   WARN="\"NO DESIGN GATE: ${DESIGN} exists but nothing runs a design gate (no .solo-verify naming one, no design-gate script or test). Add one that fails on literal colours, off-scale sizes and arbitrary values, and declare it in .solo-verify so the Stop gate runs it every turn.\""
 fi

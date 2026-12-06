@@ -22,3 +22,5 @@ shared kit points at the kit and its brand file), the tokens in code (theme CSS,
 a design gate that the build or tests run and `.solo-verify` declares. `/scaffold` creates all three;
 in an old project the SessionStart hook `design-check.sh` warns `NO DESIGN SYSTEM` or `NO DESIGN GATE`,
 and the agent creates what is missing before its next UI change, saying so to the user.
+No UI of its own (a library, a backend with an admin page, a finished demo): one line in CLAUDE.md,
+`design-check: skip — <reason>`. Forks and other people's repositories are skipped without it.
