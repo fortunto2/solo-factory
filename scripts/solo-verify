@@ -1673,6 +1673,31 @@ def suite_not_applicable(name: str, lang: str) -> Result:
     )
 
 
+def cargo_roots(root: Path, files: list[Path]) -> list[Path]:
+    """Where to run cargo: the repo root if it has Cargo.toml, else each workspace
+    the change touches. solograph keeps its crates in rust/, so cargo run from the
+    root failed with "could not find Cargo.toml" and the Stop gate stayed red on a
+    sensor defect, not on the code (reported by superduper-analytics, 06.12.2026).
+    """
+    if (root / "Cargo.toml").exists():
+        return [root]
+    found: list[Path] = []
+    for f in files:
+        if f.suffix != ".rs" and f.name not in ("Cargo.toml", "Cargo.lock", "build.rs"):
+            continue
+        d = (f if f.is_absolute() else root / f).parent
+        best = None
+        while root in d.parents or d == root:
+            if (d / "Cargo.toml").exists():
+                best = d  # keep climbing: the outermost manifest is the workspace
+            if d == root:
+                break
+            d = d.parent
+        if best and best not in found:
+            found.append(best)
+    return found
+
+
 def check_rust(root: Path, files: list[Path], full: bool, timeout: int) -> list[Result]:
     if not shutil.which("cargo"):
         return [Result("cargo", "skip", reason=missing("cargo"), skip_kind=UNAVAILABLE)]
@@ -1739,54 +1764,73 @@ def check_rust(root: Path, files: list[Path], full: bool, timeout: int) -> list[
             suite_not_applicable("clippy", "rust"),
             suite_not_applicable("cargo-test", "rust"),
         ]
-    elif full:
-        t = time.time()
-        code, out = run(
-            ["cargo", "clippy", "--all-targets", "--", "-D", "warnings"], root, timeout
-        )
-        findings = [
-            ln.strip() for ln in out.splitlines() if ln.startswith(("error", "warning"))
-        ][:15]
-        # A bare `clippy=fail` with no counter is "ok" alone wearing red. Same rule.
-        findings, counters = unparsed_guard(
-            code, out, findings, {"diagnostics": len(findings)}, "diagnostics"
-        )
+    elif full and not cargo_roots(root, files):
         out_results.append(
             Result(
                 "clippy",
-                status_for(code),
-                reason=incomplete_reason(code),
-                skip_kind=UNAVAILABLE if incomplete_reason(code) else "",
-                promise="clippy with warnings denied (whole workspace, not scoped)",
-                findings=findings,
-                counters=counters,
-                seconds=time.time() - t,
+                "skip",
+                reason="no Cargo.toml above the changed Rust files",
+                skip_kind=UNAVAILABLE,
             )
         )
-        t = time.time()
-        code, out = run(["cargo", "test", "--quiet"], root, timeout)
-        m = re.search(r"(\d+) passed.*?(\d+) failed", out)
-        counters = {"passed": int(m.group(1)), "failed": int(m.group(2))} if m else {}
-        findings = [
-            ln.strip() for ln in out.splitlines() if "FAILED" in ln or "panicked" in ln
-        ][:15]
-        # Measured: a crate that does not compile produces neither FAILED nor
-        # panicked, so this filter returned nothing and the receipt printed a bare
-        # `cargo-test=fail` with the two-word finding "cargo-test failed" — the exact
-        # shape ruff had. The suite did not fail a test; it never ran one.
-        findings, counters = unparsed_guard(code, out, findings, counters, "failed")
-        out_results.append(
-            Result(
-                "cargo-test",
-                status_for(code),
-                reason=incomplete_reason(code),
-                skip_kind=UNAVAILABLE if incomplete_reason(code) else "",
-                promise="cargo test suite passes (whole workspace, not scoped)",
-                findings=findings,
-                counters=counters,
-                seconds=time.time() - t,
+    elif full:
+        for ws in cargo_roots(root, files):
+            where = "" if ws == root else f" in {rel(root, ws)}/"
+            t = time.time()
+            code, out = run(
+                ["cargo", "clippy", "--all-targets", "--", "-D", "warnings"],
+                ws,
+                timeout,
             )
-        )
+            findings = [
+                ln.strip()
+                for ln in out.splitlines()
+                if ln.startswith(("error", "warning"))
+            ][:15]
+            # A bare `clippy=fail` with no counter is "ok" alone wearing red. Same rule.
+            findings, counters = unparsed_guard(
+                code, out, findings, {"diagnostics": len(findings)}, "diagnostics"
+            )
+            out_results.append(
+                Result(
+                    "clippy",
+                    status_for(code),
+                    reason=incomplete_reason(code),
+                    skip_kind=UNAVAILABLE if incomplete_reason(code) else "",
+                    promise=f"clippy with warnings denied (whole workspace{where}, not scoped)",
+                    findings=findings,
+                    counters=counters,
+                    seconds=time.time() - t,
+                )
+            )
+            t = time.time()
+            code, out = run(["cargo", "test", "--quiet"], ws, timeout)
+            m = re.search(r"(\d+) passed.*?(\d+) failed", out)
+            counters = (
+                {"passed": int(m.group(1)), "failed": int(m.group(2))} if m else {}
+            )
+            findings = [
+                ln.strip()
+                for ln in out.splitlines()
+                if "FAILED" in ln or "panicked" in ln
+            ][:15]
+            # Measured: a crate that does not compile produces neither FAILED nor
+            # panicked, so this filter returned nothing and the receipt printed a bare
+            # `cargo-test=fail` with the two-word finding "cargo-test failed" — the exact
+            # shape ruff had. The suite did not fail a test; it never ran one.
+            findings, counters = unparsed_guard(code, out, findings, counters, "failed")
+            out_results.append(
+                Result(
+                    "cargo-test",
+                    status_for(code),
+                    reason=incomplete_reason(code),
+                    skip_kind=UNAVAILABLE if incomplete_reason(code) else "",
+                    promise=f"cargo test suite passes (whole workspace{where}, not scoped)",
+                    findings=findings,
+                    counters=counters,
+                    seconds=time.time() - t,
+                )
+            )
     return out_results
 
 
