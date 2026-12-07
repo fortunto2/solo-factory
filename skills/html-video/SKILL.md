@@ -107,6 +107,12 @@ only after looking at the new frames.
   separately; do not crop one into the other. Keep text inside the platform safe zone (check warns).
 - **`/video-promo`**: it writes the storyboard; each text-and-motion shot becomes one composition.
 - Transparent overlay for a real editor: `--format mov` (alpha ProRes) or `webm`, not mp4.
+- **An architecture diagram that builds step by step**: D2, not a hand-animated composition.
+  `d2 --animate-interval=1200 flow.d2 flow.mp4` renders a 5-step diagram to MP4 in under 1 s, no
+  browser (d2 v0.10.1). Each step re-runs the layout, so boxes jump between steps; declare every
+  connection once in the base with `style.opacity: 0` and let `steps` only set
+  `(a -> b)[0].style.opacity: 1` (plus `style.animated: true` for a moving dash). The layout then
+  stays put. Use the MP4 as a cutaway, or a HyperFrames scene around it for titles and voice.
 
 ## What upstream bundles (point at it, don't copy it)
 
