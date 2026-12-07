@@ -12,7 +12,7 @@
       #glow { position:absolute; left:140px; top:560px; width:800px; height:800px; border-radius:50%;
               background:radial-gradient(circle, var(--accent) 0%, transparent 65%); opacity:0; }
       #kicker { position:absolute; left:140px; top:700px; font-size:38px; letter-spacing:0.28em; text-transform:uppercase; color:var(--accent); }
-      #title { position:absolute; left:140px; top:780px; width:800px; font-size:112px; line-height:1.18; font-weight:800; letter-spacing:-0.04em; }
+      #title { position:absolute; left:140px; top:780px; width:740px; font-size:104px; line-height:1.18; font-weight:800; letter-spacing:-0.04em; }
       #title .line { display:block; overflow:hidden; padding-bottom:6px; }
       #title .line span { display:inline-block; }
       #rule { position:absolute; left:140px; top:1130px; height:8px; width:420px; transform-origin:0 50%; background:var(--accent); }
@@ -34,8 +34,8 @@
       const tl = gsap.timeline({ paused: true });
       tl.to("#glow", { opacity: 0.55, scale: 1.25, duration: 5.5, ease: "sine.inOut" }, 0);
       // Frame 0 already shows kicker + title (it becomes the social thumbnail); motion starts at 0 from a visible state.
-      tl.fromTo("#title", { scale: 1.08, transformOrigin: "0 50%" }, { scale: 1, duration: 5.5, ease: "power2.out" }, 0);
-      tl.fromTo("#kicker", { x: -24 }, { x: 0, duration: 1.2, ease: "power3.out" }, 0);
+      tl.fromTo("#title", { scale: 1.04, transformOrigin: "0 50%" }, { scale: 1, duration: 5.5, ease: "power2.out" }, 0);
+      tl.fromTo("#kicker", { x: 24 }, { x: 0, duration: 1.2, ease: "power3.out" }, 0);
       tl.fromTo("#rule", { scaleX: 0 }, { scaleX: 1, duration: 0.7, ease: "power2.out" }, 1.6);
       tl.fromTo("#sub", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.6, ease: "power2.out" }, 2.1);
       window.__timelines["main"] = tl;

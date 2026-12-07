@@ -44,10 +44,19 @@ render ~1 min instead of ~25 s). Presets for `--resolution`: `portrait` 1080x192
    - no `Date.now()`, `Math.random()`, network fetches at render time; fonts and images local.
 2. **Check, then look.**
    ```bash
-   npx -y hyperframes@0.9.94 check                  # lint + runtime + layout + motion + contrast, ~18 s
+   npx -y hyperframes@0.9.94 check --at-transitions # lint + runtime + layout + motion + contrast
+   python3 ${CLAUDE_PLUGIN_ROOT}/skills/html-video/scripts/geometry-gate.py   # exit 1 on any layout finding
    npx -y hyperframes@0.9.94 snapshot --at 0,1,3    # PNGs + contact-sheet.jpg under .hyperframes/artifacts/
    ```
    Read the frames. A green check does not say it looks right (look before you render).
+   **Geometry is checked in code, not by looking.** `check` measures boxes, but a plain run
+   passes things it found: text flying off the canvas is filed as `info` (`canvas_overflow`), and
+   a 0.15 s overlap is missed by the default 9 midpoint samples or filed as `info` at its fading
+   edge. Measured with two planted defects (v0.9.94): `--at-transitions` samples every tween
+   boundary and caught the flash at 4.15 s as a warning; the gate then fails on any finding under
+   `layout`, whatever its severity. `--strict` is not the same: it also fails on style advice
+   (`timeline_track_too_dense`). A vision model reading the frames misses these; do not use one
+   as the overlap check.
 3. **Render.**
    ```bash
    npx -y hyperframes@0.9.94 render promo -q standard -o out.mp4        # 1080x1920, 6 s, 30 fps
@@ -113,6 +122,11 @@ only after looking at the new frames.
   connection once in the base with `style.opacity: 0` and let `steps` only set
   `(a -> b)[0].style.opacity: 1` (plus `style.animated: true` for a moving dash). The layout then
   stays put. Use the MP4 as a cutaway, or a HyperFrames scene around it for titles and voice.
+- **A formula that turns into another formula**: Manim Community, not HTML. No LaTeX needed:
+  `uv tool install manim --with typst`, then `MathTypst("C = 0.1 R + 1.25 W")` and
+  `TransformMatchingShapes(a, b)`; `manim -ql --disable_caching s.py Scene` renders a 3 s 480p
+  test in about 1.5 s (manim 0.22.1, typst 0.15.1). With a voice, time it with `manim-voiceover`
+  (`tracker.duration`), never a hard-coded wait.
 
 ## What upstream bundles (point at it, don't copy it)
 
