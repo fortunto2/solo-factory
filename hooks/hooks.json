@@ -111,6 +111,16 @@
             "timeout": 180
           }
         ]
+      },
+      {
+        "matcher": "Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/humanize_gate.py",
+            "timeout": 25
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [

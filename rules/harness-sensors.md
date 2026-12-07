@@ -58,6 +58,8 @@ the command, never from state the agent can change: `ask` where a prompt is guar
 `deny` with a reason in `bypassPermissions`/`dontAsk` (the human runs it with
 `! <command>`). Every match goes to `${CLAUDE_CONFIG_DIR:-~/.claude}/solo/irreversible-guard.log`.
 
+**Mail text** (`hooks/humanize_gate.py`, PreToolUse on Bash and MCP): before `gws … gmail users messages send|drafts create|update|send` or an MCP send/reply/draft tool, the message is linted for the patterns `/solo:humanize` removes (em dashes, stock phrases, sycophancy); hits deny the call with the lines, a draft it cannot fetch is reported UNCHECKED. Bypass: `SOLO_HUMANIZE=off`.
+
 **Outbound to people** (a message, an unsubscribe, a deletion in someone's mailbox): the
 agent may prepare and request it; only the human at the machine lets it go. The tool shows
 who, where, their local time, the rule that allowed it, limits left and the exact text in

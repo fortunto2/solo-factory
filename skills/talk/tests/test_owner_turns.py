@@ -10,8 +10,11 @@ import time
 import wave
 from pathlib import Path
 
-import numpy as np
 import pytest
+
+np = pytest.importorskip(
+    "numpy"
+)  # the docstring promises a skip where the deps are absent
 
 TALK = Path(__file__).resolve().parents[1] / "scripts"
 OWNER = Path.home() / ".supervox/voices/Рустам.wav"
