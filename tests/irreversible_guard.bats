@@ -45,6 +45,10 @@ rm -rf node_modules target dist|none
 rm file.txt|none
 rm -f a.log|none
 echo "git push --force is dangerous"|none
+rtk git push --force origin main|ask
+rtk bypass rm -rf /srv/data|ask
+rtk git push origin main|none
+rtk git status|none
 TABLE
 }
 

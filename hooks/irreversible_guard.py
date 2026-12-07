@@ -71,6 +71,12 @@ def segments(command: str) -> list[list[str]]:
             or words[0] in ("sudo", "command", "exec", "time", "nohup")
         ):
             words = words[1:]
+        # A token-filter wrapper (rtk) runs the real command as its arguments:
+        # `rtk git push -f`, `rtk bypass rm -rf x`. Judge the wrapped command.
+        if words and os.path.basename(words[0]) == "rtk":
+            words = words[1:]
+            if words and words[0] in ("bypass", "proxy"):
+                words = words[1:]
         if words:
             out.append(words)
     return out
