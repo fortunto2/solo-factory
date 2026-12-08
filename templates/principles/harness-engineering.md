@@ -10,6 +10,7 @@ course_order: 3
 publish: true
 feed: true
 source_path: "1-methodology/harness-engineering.md"
+cover: https://rustman.org/covers/harness-engineering.webp
 ---
 
 # Harness Engineering — Development in the Age of Agents
@@ -73,6 +74,12 @@ Hard boundaries + freedom inside:
 ### 3. Garbage Collection — fighting entropy
 
 Agents replicate existing patterns, including bad ones. Without GC, code degrades.
+
+**The law: entropy goes down, never up.** Every agent pass leaves the system simpler or equal. Concretely: one
+fact lives in one place and the rest refer to it by id, with a check that the copies agree; domain terms are
+defined once (types + glossary); structured files have a validated schema; a new rule, file or report names what
+it replaces, and unused ones are deleted; a moved path or renamed term is fixed everywhere in the same pass. The
+measure is how often a human has to ask for simplification: it must fall. If it does not, the rules are not read.
 
 - **Golden principles** — opinionated rules living in the repository
 - **Queues call the gated tool.** A batch or queue script runs the project's own tool
