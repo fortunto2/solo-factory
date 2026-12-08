@@ -23,6 +23,7 @@ measured traps live in `references/`.
 | CUDA, training, fine-tuning, batch inference, while developing | **Kaggle**, 2x T4 or P100 | free, ~30 GPU-h/week, 12 h sessions | `references/kaggle.md` |
 | Consumer GPU (RTX 3090/4090/5090), hours of work | **Vast.ai** | $0.15-0.6/h | `references/vast.md` |
 | Datacenter GPU (H100, H200, B200) for a measurement or a short batch | **Modal**, per-second functions | H100 $3.95/h, B200 $6.25/h, $30/month included | `references/modal.md` |
+| GUI render app (Blender, Resolve, Houdini) in a remote desktop, started from the chat | **Higgsfield GPU Harness** (MCP `/gpu`), per second, idle stop after 10 min, only `/project` or `/workspace` survive a stop | L40S 71 credits/h (~$3.49 at $59/1200 credits), H100 120, B300 197; RT cores only on L40S / RTX PRO 6000 | vendor blog `higgsfield.ai/blog/higgsfield-gpu-harness` |
 | CPU fan-out with lots of RAM, no box to manage | **Modal** CPU functions | $0.047/core-h + $0.008/GiB-h | `references/modal.md` |
 | Personal, client or secret data | **none** — keep it local | | |
 
