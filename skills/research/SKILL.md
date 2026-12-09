@@ -209,6 +209,8 @@ Use WebSearch/WebFetch as primary. If MCP `web_search` is available, use it as a
 13. **Output summary:**
     - Key findings (3-5 bullets)
     - Recommendation: GO / NO-GO / PIVOT with brief reasoning
+    - The number that would say it works (installs, a funnel step, a benchmark) and whether an
+      evaluator for it exists; /plan turns it into the track's Loop (templates/principles/autoresearch-loop.md)
     - Path to generated research.md
     - Suggested next step: `/validate <idea>`
 

@@ -186,6 +186,11 @@ For each `- [ ]` criterion in spec.md:
 3. **If criterion contains a runnable command** (`make task`, `cargo test`, `npm test`, benchmark commands, `passes N/N`, score targets) → **RUN the command and check output.** Do NOT mark as "unverifiable from code" — run it.
 4. Mark as verified (with evidence) or flag as FAILED (with output).
 
+**A track with a `## Loop` section:** run its evaluator now and compare with the baseline and the
+ledger (`docs/plan/<track>/ledger.jsonl`): kept vs reverted turns, the metric's path, the net
+lines of kept turns. A metric that did not move the stated way is not SHIP, however many tasks
+are checked; an evaluator edited in the same commit as a change it judged is FIX FIRST.
+
 **CRITICAL: Acceptance criteria with commands MUST be executed.** "Unverifiable from code" is NOT acceptable for criteria that include test/benchmark commands. Run them. If they fail → FIX FIRST verdict, not SHIP.
 
 **Update spec.md checkboxes.** After verifying each criterion, use Edit tool to change `- [ ]` to `- [x]` in spec.md. Leaving verified criteria unchecked causes staleness across pipeline runs — check them off as you go.

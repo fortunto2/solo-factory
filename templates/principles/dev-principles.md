@@ -68,6 +68,13 @@ Full reference — the four lying tests (implementation-coupled, side-channel, t
 
 ---
 
+## Loops: metric, evaluator, keep or revert
+
+Work that takes more than one attempt runs as a loop: one metric, a fixed evaluator committed
+before the first change, a baseline, guards, and a ledger where each attempt is kept or reverted
+by the number, with its entropy budget (net lines, files, deps) read from git. One-off fixes and
+chores skip it. Full rules and the product / track / harness levels: `autoresearch-loop.md`.
+
 ## CLI-First Testing
 
 Every project should have a **CLI utility** that mirrors the core business logic without UI.

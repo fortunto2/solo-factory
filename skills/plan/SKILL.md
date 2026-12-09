@@ -62,7 +62,7 @@ If MCP tools are not available, fall back to Glob + Grep + Read.
    - Contains "update", "upgrade", "bump" → `chore`
    - Default → `feature`
 
-4. **Research phase** — explore the codebase to understand what needs to change:
+4. **Research phase** (also answer: which number would say this works, and does an evaluator for it exist? If the product has a loss script, name the term this track moves) — explore the codebase to understand what needs to change:
 
    a. **Get architecture overview** (if MCP available — do this FIRST):
       ```
@@ -153,6 +153,16 @@ If MCP tools are not available, fall back to Glob + Grep + Read.
    - [ ] {concrete, testable criterion}
    - [ ] {concrete, testable criterion}
    {3-8 criteria based on research findings}
+
+   ## Loop
+   _Only when the track will take more than one attempt and a number can tell attempts apart
+   (templates/principles/autoresearch-loop.md). Otherwise delete this section._
+   - **Metric:** {one number, direction, target: "people who finish a period film, 31% -> 40%"}
+   - **Evaluator:** {command that prints it, committed by Task 1.1, never edited in the same commit as a change it judges}
+   - **Baseline:** {measured before any change, with n and date}
+   - **Guards:** {tests/specs/golden that must stay green; entropy budget: net lines, new files, deps}
+   - **Ledger:** docs/plan/{trackId}/ledger.jsonl
+   - **Stop:** {target reached / N turns without gain / budget}
 
    ## Dependencies
    - {external deps, packages, other tracks}
@@ -259,6 +269,9 @@ If MCP tools are not available, fall back to Glob + Grep + Read.
    - Phases are independently verifiable.
    - Total: 5-15 tasks (not 70).
    - **Last phase is always "Docs & Cleanup"**.
+   - **A track with a Loop** starts with `Task 1.1: commit the evaluator and record the baseline`
+     (nothing else in that commit), and its phases are turns, not features: each task is one
+     hypothesis that build keeps or reverts by the evaluator.
    - **Criteria-task coverage:** every acceptance criterion in spec.md MUST map to at least one task in plan.md. After generating both files, cross-check: list each criterion and verify a task addresses it. If a criterion has no corresponding task — add one. Uncovered criteria are the #1 cause of "plan complete but spec not met" failures.
    - **Harness-aware:** if the task introduces new patterns, include a task to update lint rules or CLAUDE.md constraints. If it touches module boundaries, include verification of dependency direction. Think: "what harness change prevents future agents from breaking this?"
 

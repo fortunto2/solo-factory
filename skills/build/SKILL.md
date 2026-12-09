@@ -228,6 +228,25 @@ If instructed to use Android Emulator in the pipeline prompt:
 
 **Graceful degradation:** If browser/simulator/emulator tools are not available or fail — skip visual checks entirely. Visual testing is a bonus, never a blocker. Log that it was skipped and continue with the task.
 
+### 5.7. Keep or revert (only when spec.md has a `## Loop` section)
+
+The task is a hypothesis, judged by the track's evaluator, not by "it compiles"
+(`templates/principles/autoresearch-loop.md`):
+1. Before the change, the ledger's last line is the current value (Task 1.1 recorded the baseline).
+2. After the change, run the evaluator and the guards (tests, specs, golden).
+3. Entropy budget from git: `git diff --shortstat` (net lines), new files, new deps.
+4. **Keep** when the metric moved the stated way and the guards are green: commit, then append to
+   `docs/plan/<track>/ledger.jsonl`:
+   `{"date","task","hypothesis","sha","before","after","net_lines","kept":true}`.
+   **Revert** otherwise (`git checkout -- <files>` before committing, or `git revert <sha>`), and
+   append the same line with `"kept":false` and the number: a reverted attempt is a result.
+   Slow metrics (store data, search impressions) get `"read_by"`; keep on the guards, and the
+   next session closes the line as hit, miss or unknown.
+5. Never edit the evaluator in the same commit as a change it judges. If it is wrong, fix it in
+   its own commit (`evaluator: <why>`) and re-measure the baseline.
+6. Three reverted or flat turns in a row: stop adding fixes; the cause is wrong. Go back to
+   research for the next hypothesis, and say so in the ledger.
+
 ### 6. Complete Task
 
 **Commit** (following commit strategy):
