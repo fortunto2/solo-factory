@@ -115,7 +115,7 @@ A loop is **tight** when it is:
 
 The catalogue of loop constructions — failing test, curl script, CLI+snapshot diff, headless browser, trace replay, throwaway harness, fuzz loop, bisect harness, differential run, HITL script — lives in `skills/diagnose/SKILL.md` Phase 1, ordered by preference. It's written for bugs but the constructions are general: any task where you need a verdict picks from the same list.
 
-**Loops elsewhere in the factory:** TDD's red→green is a loop with a seam agreed up front (`skills/build/references/tdd-seams.md`). `make integration` is the CLI-first loop over business logic. `/review` is the slow loop over a whole change. `/retro` → `~/.solo/evolution.md` is the loop over the factory itself. The sensors below are the loop that runs on every turn without anyone asking for it. When a stage feels unreliable, ask what its loop is and whether it can go red.
+**Loops elsewhere in the factory:** TDD's red→green is a loop with a seam agreed up front (`skills/build/references/tdd-seams.md`). `make integration` is the CLI-first loop over business logic. `/review` is the slow loop over a whole change. `/retro` → the project's `docs/evolution.md` and the harness improve queue (drained weekly) is the loop over the factory itself; a defect that stays prose in a log comes back, one that becomes a runner check does not. The sensors below are the loop that runs on every turn without anyone asking for it. When a stage feels unreliable, ask what its loop is and whether it can go red.
 
 ---
 
