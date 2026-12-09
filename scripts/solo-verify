@@ -517,6 +517,32 @@ def project_python_floor(root: Path) -> tuple[int, int] | None:
 NO_PARSER_HERE = {".ts", ".tsx", ".kt", ".kts", ".rs", ".go"}
 
 
+def _jsonl(text: str) -> None:
+    for line in text.splitlines():
+        if line.strip():
+            json.loads(line)
+
+
+def _data_parsers() -> dict:
+    parsers = {".json": json.loads, ".jsonl": _jsonl}
+    try:
+        import tomllib  # 3.11+; older interpreters leave .toml outside this sensor
+
+        parsers[".toml"] = tomllib.loads
+    except ImportError:
+        pass
+    try:
+        import yaml  # optional: absent means .yaml stays outside this sensor
+
+        parsers[".yaml"] = parsers[".yml"] = lambda t: list(yaml.safe_load_all(t))
+    except ImportError:
+        pass
+    return parsers
+
+
+DATA_PARSERS = _data_parsers()
+
+
 def check_syntax(root: Path, files: list[Path]) -> Result:
     """Parse-only, per file, no cross-file semantics.
 
@@ -557,6 +583,23 @@ def check_syntax(root: Path, files: list[Path]) -> Result:
                 )
             except OSError as exc:
                 unreadable.append(f"{rel(root, f)} — {exc.strerror or exc}")
+        elif f.suffix in DATA_PARSERS:
+            # Data files are what agents edit most between code changes: 68% of Stop
+            # receipts in a month (286 of 420) were UNKNOWN on .json/.md/.jsonl/.yaml
+            # alone. Parsing them is the same promise ast.parse makes for Python.
+            try:
+                DATA_PARSERS[f.suffix](f.read_text(encoding="utf-8"))
+                covered.append(rel(root, f))
+            except OSError as exc:
+                unreadable.append(f"{rel(root, f)} — {exc.strerror or exc}")
+            except Exception as exc:  # each parser raises its own error class
+                covered.append(rel(root, f))
+                first = (
+                    str(exc).strip().splitlines()[0]
+                    if str(exc).strip()
+                    else type(exc).__name__
+                )
+                findings.append(f"{rel(root, f)} syntax {first}")
         elif f.suffix in {".js", ".jsx"} and shutil.which("node"):
             code, out = run(["node", "--check", str(f)], root, 10)
             covered.append(rel(root, f))
@@ -641,7 +684,7 @@ def check_syntax(root: Path, files: list[Path]) -> Result:
     return Result(
         "syntax",
         "fail" if findings else "pass",
-        promise="every changed .py/.js/.swift file parses (syntax only, not types)",
+        promise="every changed .py/.js/.swift/.json/.jsonl (.toml, .yaml when the parser exists) file parses (syntax only, not types)",
         # These ride in findings so the file is named. A counter saying "1" without
         # saying which file is the same shape as a verdict without a receipt.
         findings=findings + unparseable_by_version,

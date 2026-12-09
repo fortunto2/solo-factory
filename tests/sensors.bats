@@ -41,11 +41,11 @@ setup() {
 @test "a changed file no sensor looked at is named in UNCHECKED" {
   # @zhopych-dristun: a silent rejection and an absent input are one state.
   printf 'some notes\n' > "$REPO/notes.md"
-  printf '{"k":1}\n' > "$REPO/data.json"
+  printf 'k,1\n' > "$REPO/data.csv"
   run "$VERIFY" --root "$REPO"
   [[ "$output" == *"UNCHECKED"* ]]
   [[ "$output" == *"notes.md"* ]]
-  [[ "$output" == *"data.json"* ]]
+  [[ "$output" == *"data.csv"* ]]
 }
 
 @test "every skip states a reason" {
@@ -178,6 +178,8 @@ print('ok')\""
 }
 
 @test "stop hook blocks when changes exist but nothing was verified" {
+  # pyproject.toml from setup now parses as data, so commit it: only the .txt is left unchecked
+  git -C "$REPO" add -A && git -C "$REPO" commit -q -m manifest
   printf 'plain text\n' > "$REPO/readme.txt"
   run bash -c "CLAUDE_PLUGIN_ROOT='${BATS_TEST_DIRNAME}/..' SOLO_SENSOR_STOP=fast \
     bash -c \"echo '{\\\"stop_hook_active\\\":false,\\\"cwd\\\":\\\"$REPO\\\"}' | '$STOP_HOOK'\""
@@ -1786,4 +1788,14 @@ print('VERDICT=' + rec['verdict'])
   run "$VERIFY" --root "$REPO" --full --files a.py
   [[ "$output" == *"pytest"* ]]
   [[ "$output" != *"no Python files in this change"* ]]
+}
+
+
+@test "a changed data file is parsed: broken json fails, valid json is covered" {
+  printf '{"k":1}\n' > "$REPO/ok.json"
+  printf '{"k":\n' > "$REPO/bad.json"
+  run "$VERIFY" --root "$REPO"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"bad.json syntax"* ]]
+  [[ "$output" != *"ok.json syntax"* ]]
 }

@@ -37,7 +37,7 @@ never let it happen quietly.
 
 | Sensor | Promise | Mechanics | Pinned by |
 |---|---|---|---|
-| `syntax` | Every changed `.py`/`.js`/`.swift` file parses — syntax only, never types | `ast.parse` / `node --check` / `swiftc -parse`, per file (~0.15s for Swift) | broken syntax fails |
+| `syntax` | Every changed `.py`/`.js`/`.swift`/`.json`/`.jsonl` file parses (`.toml`, `.yaml` when the parser is there) — syntax only, never types | `ast.parse` / `node --check` / `swiftc -parse` / `json` / `tomllib` / PyYAML, per file | a changed data file is parsed: broken json fails, valid json is covered |
 | `limits` | No function >150 lines, no module >1000 lines, **unless the file declares an exemption with a reason**. About THIS change: a file already over the limit is inherited debt — reported, never failed. A change over 1500 lines added+deleted (`SOLO_MAX_CHANGE_LINES`) prints **SPLIT ADVISED** and never fails: the Stop gate would block a turn whose only exit is discarding finished work | AST walk; `git diff --numstat HEAD`; thresholds from CLAUDE.md | an over-long function trips the 150-line threshold |
 | `ruff` | The repo's configured ruff rule set | `ruff check --output-format=concise` on changed files | a repo with no ruff config is labelled ruff-defaults, and says so |
 | `ty` | No type errors in changed Python | `uv run --with ty` where the project declares dependencies, `uvx ty check` otherwise (full mode) | none — nothing exercises this sensor. Found by writing check-promises: `ty` matched 29 test names as a substring of "safety" and "empty", and zero as a subject |
