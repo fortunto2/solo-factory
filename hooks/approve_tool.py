@@ -41,13 +41,17 @@ the window too, so a rule cannot be loosened without his finger.
 
 from __future__ import annotations
 
+import base64
 import datetime as dt
+import glob
 import html
 import json
 import os
 import re
 import subprocess
 import sys
+from email import message_from_bytes
+from email import policy as email_policy
 from pathlib import Path
 
 APPROVE = Path(os.environ.get("SOLO_APPROVE_BIN") or Path.home() / ".solo/bin/approve")
@@ -149,6 +153,63 @@ def window_args(tool: str, inp: dict, lvl: str | None) -> tuple[list[str], str]:
     else:
         body = json.dumps(inp, ensure_ascii=False, indent=2)
     return args, body
+
+
+TEXT_FILE = re.compile(
+    r"(?:^|[\s='\"])((?:~|\.{0,2}/)?[\w./*~-]+\.(?:txt|md|eml))(?=$|[\s'\";|&)])"
+)
+RAW = re.compile(r"\"raw\"\s*:\s*\"([A-Za-z0-9_\-+/=]{20,})\"")
+FLAG = re.compile(
+    r"--(?:body|text|message)[ =](?:'([^']*)'|\"((?:[^\"\\]|\\.)*)\")", re.S
+)
+
+
+def outgoing(cmd: str, cwd: str) -> list[tuple[str, str]]:
+    """What a shell command sends to people, as (source, text): the files it reads
+    (.txt/.md/.eml, globs too), a --body/--text/--message flag, a base64 RFC 822 "raw".
+    The command alone shows the script, not the words a person will read."""
+    found: list[tuple[str, str]] = []
+    bases = [cwd] + [
+        os.path.join(cwd, os.path.expanduser(d))
+        for d in re.findall(r"\bcd\s+([^\s;&|]+)", cmd)
+    ]
+    seen: set[str] = set()
+    for tok in TEXT_FILE.findall(cmd):
+        for base in bases:
+            hits = [
+                h
+                for h in sorted(glob.glob(os.path.join(base, os.path.expanduser(tok))))
+                if os.path.isfile(h)
+            ]
+            for h in hits[:5]:
+                real = os.path.realpath(h)
+                if real in seen:
+                    continue
+                seen.add(real)
+                try:
+                    found.append((h, Path(h).read_text(errors="replace")[:6000]))
+                except OSError:
+                    pass
+            if len(hits) > 5:
+                found.append(
+                    (tok, f"… и ещё {len(hits) - 5} файл(ов) по этому шаблону")
+                )
+            if hits:
+                break
+    for a, b in FLAG.findall(cmd):
+        found.append(("--body", a or b.replace('\\"', '"').replace("\\n", "\n")))
+    for raw in RAW.findall(cmd):
+        try:
+            m = message_from_bytes(
+                base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)),
+                policy=email_policy.default,
+            )
+            part = m.get_body(preferencelist=("plain", "html"))
+            head = "".join(f"{k}: {m[k]}\n" for k in ("To", "Subject") if m[k])
+            found.append(("raw", head + "\n" + (part.get_content() if part else "")))
+        except (ValueError, TypeError, AttributeError, LookupError):
+            continue
+    return found
 
 
 def recipients(tool: str, inp: dict) -> list[str]:
@@ -316,7 +377,7 @@ def main() -> None:
     if not change and not hit:
         return
     who = recipients(tool, inp)
-    lvl = "red" if change else hit[1]
+    lvl = "red" if change or hit is None else hit[1]
     if hit and (p := policy_for(tool, inp, lvl, ev.get("cwd") or os.getcwd())):
         log_use(p, tool, who)
         decide(
@@ -344,7 +405,7 @@ def main() -> None:
     elif tool == "Bash":
         args = ["--title", "Команда в терминале?", "--kind", "send",
                 "--hint", hint.format("выполнить команду, которая уходит людям"), *common,
-                "--meta", f"!Правило={hit[0]}", "--meta", f"~Описание={short(inp.get('description') or '')}"]  # fmt: skip
+                "--meta", f"!Правило={hit[0] if hit else ''}", "--meta", f"~Описание={short(inp.get('description') or '')}"]  # fmt: skip
         args += ["--level", lvl] if lvl else []
         if who:
             args += ["--meta", "!Кому=" + short(", ".join(who), 120)]
@@ -353,7 +414,24 @@ def main() -> None:
             inp.get("command") or "",
         ):
             args += ["--meta", "#Тема=" + m.group(1).strip()]
-        body = inp.get("command") or ""
+        cmd = inp.get("command") or ""
+        texts = outgoing(cmd, ev.get("cwd") or os.getcwd())
+        if texts and not who:
+            who = sorted({x.lower() for _, t in texts for x in EMAIL.findall(t[:400])})
+            if who:
+                args += ["--meta", "!Кому=" + short(", ".join(who), 120)]
+        if texts:
+            args += [
+                "--meta",
+                "~Текст из=" + short(", ".join(s for s, _ in texts), 120),
+            ]
+            body = "\n\n".join(
+                f"── {s} ──\n{t.strip()}" if len(texts) > 1 else t.strip()
+                for s, t in texts
+            )
+        else:
+            body = "(текста письма в команде не видно, ниже сама команда)"
+        body += "\n\n──── команда ────\n" + cmd
     else:
         args, body = window_args(tool, inp, lvl)
         args += common

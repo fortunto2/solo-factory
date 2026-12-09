@@ -127,3 +127,24 @@ pol() {  # write the user's policies file
   grep -qx -- '#Тема=sandbox' "$BATS_TEST_TMPDIR/args"
   grep -qx -- '~Сессия=s-123' "$BATS_TEST_TMPDIR/args"
 }
+
+@test "a shell send shows the words that go out, not only the script: file, --body, base64 raw" {
+  fake '{"approved": true, "how": "touch-id"}' 0
+  mkdir -p "$BATS_TEST_TMPDIR/w/drafts"
+  printf 'To: jane@example.com\nSubject: Hi\n\nDear Jane, the numbers are in.\n' > "$BATS_TEST_TMPDIR/w/drafts/jane.txt"
+  [ "$(bash_hook "cd $BATS_TEST_TMPDIR/w && f=drafts/jane.txt; node mailroom.mjs send --from-file \$f")" = allow ]
+  grep -q 'Dear Jane, the numbers are in.' "$BATS_TEST_TMPDIR/body"
+  grep -q '──── команда ────' "$BATS_TEST_TMPDIR/body"
+  grep -qx -- '!Кому=jane@example.com' "$BATS_TEST_TMPDIR/args"
+
+  [ "$(bash_hook "node mailroom.mjs send --to a@b.c --body 'Short note for Bob'")" = allow ]
+  grep -q 'Short note for Bob' "$BATS_TEST_TMPDIR/body"
+
+  raw=$(python3 -c 'import base64;from email.message import EmailMessage as M;m=M();m["To"]="x@y.z";m["Subject"]="S";m.set_content("Encoded hello");print(base64.urlsafe_b64encode(m.as_bytes()).decode())')
+  [ "$(bash_hook "node mailroom.mjs send --json '{\"raw\":\"$raw\"}'")" = allow ]
+  grep -q 'Encoded hello' "$BATS_TEST_TMPDIR/body"
+  grep -q 'To: x@y.z' "$BATS_TEST_TMPDIR/body"
+
+  [ "$(bash_hook "node mailroom.mjs send --id 42")" = allow ]
+  grep -q 'текста письма в команде не видно' "$BATS_TEST_TMPDIR/body"
+}
