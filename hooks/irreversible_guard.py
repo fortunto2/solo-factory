@@ -10,8 +10,11 @@ never at state the agent controls, and the only way past it belongs to the human
 Matched (per shell segment, after `;` `&&` `||` `|` and newlines):
   force-push       git push -f / --force / --force-with-lease / --force-if-includes / +refspec
   remote-delete    git push --delete / -d / :branch
-  rm-recursive     rm -r/-R/--recursive on a path outside tmp, the scratchpad, or a
-                   regenerable build dir (node_modules, target, dist, ...)
+  rm-recursive     rm -r/-R/--recursive on a path outside tmp, the scratchpad, a
+                   regenerable build dir (node_modules, target, dist, ...), or a work
+                   dir (`_work/` and anything under it, the convention for a project's
+                   intermediate files). Symlinks are resolved, relative paths are read
+                   against the session's cwd, `..` cannot climb out of a work dir.
   gh-delete        gh repo delete, gh release delete
   project-pattern  any regex line in .claude/irreversible-commands.txt (project) or
                    ~/.claude/irreversible-commands.txt (user), e.g. `yt_upload\\.py\\s+delete`
@@ -55,6 +58,8 @@ REGENERABLE = {
     "coverage",
     ".cache",
 }
+# A directory a project keeps its throwaway intermediates in (gitignored by convention).
+WORK_DIRS = {"_work"}
 TMP_PREFIXES = ("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/")
 SEPARATORS = re.compile(r"\|\||&&|[;|\n]")
 
@@ -82,15 +87,21 @@ def segments(command: str) -> list[list[str]]:
     return out
 
 
-def tmp_like(path: str) -> bool:
+def tmp_like(path: str, cwd: str = "") -> bool:
     p = os.path.expanduser(os.path.expandvars(path))
+    if cwd and not os.path.isabs(p):
+        p = os.path.join(cwd, p)
     tmpdir = os.environ.get("TMPDIR", "")
     if tmpdir and os.path.abspath(p).startswith(os.path.abspath(tmpdir)):
         return True
     absolute = os.path.abspath(p) + "/"
     if absolute.startswith(TMP_PREFIXES) or "/scratchpad/" in absolute:
         return True
-    return os.path.basename(os.path.normpath(p)) in REGENERABLE
+    if os.path.basename(os.path.normpath(p)) in REGENERABLE:
+        return True
+    # realpath: a symlink inside _work that points elsewhere is judged by its target.
+    parts = Path(os.path.realpath(p)).parts
+    return any(part in WORK_DIRS for part in parts)
 
 
 def git_rule(words: list[str]) -> str | None:
@@ -113,7 +124,7 @@ def git_rule(words: list[str]) -> str | None:
     return None
 
 
-def rm_rule(words: list[str]) -> str | None:
+def rm_rule(words: list[str], cwd: str = "") -> str | None:
     if os.path.basename(words[0]) != "rm":
         return None
     opts, paths, ended = [], [], False
@@ -129,7 +140,7 @@ def rm_rule(words: list[str]) -> str | None:
         or (re.fullmatch(r"-[a-zA-Z]+", o) and ("r" in o or "R" in o))
         for o in opts
     )
-    if recursive and paths and not all(tmp_like(p) for p in paths):
+    if recursive and paths and not all(tmp_like(p, cwd) for p in paths):
         return "rm-recursive"
     return None
 
@@ -166,12 +177,11 @@ def project_patterns() -> list[re.Pattern]:
     return out
 
 
-def match(command: str) -> str | None:
+def match(command: str, cwd: str = "") -> str | None:
     for words in segments(command):
-        for rule in (git_rule, rm_rule, gh_rule):
-            hit = rule(words)
-            if hit:
-                return hit
+        hit = git_rule(words) or rm_rule(words, cwd) or gh_rule(words)
+        if hit:
+            return hit
     for pat in project_patterns():
         if pat.search(command):
             return "project-pattern"
@@ -196,7 +206,7 @@ def decide(inp: dict) -> dict | None:
     if inp.get("tool_name") != "Bash":
         return None
     command = (inp.get("tool_input") or {}).get("command", "")
-    rule = match(command)
+    rule = match(command, inp.get("cwd", ""))
     if not rule:
         return None
     mode = inp.get("permission_mode", "")

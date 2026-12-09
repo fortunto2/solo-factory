@@ -9,6 +9,11 @@ setup() {
   export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME/.claude"
   export CLAUDE_PROJECT_DIR="$BATS_TEST_TMPDIR/proj"; mkdir -p "$CLAUDE_PROJECT_DIR/.claude"
   unset SOLO_ALLOW_DESTRUCTIVE
+  GUARD_WS=""
+}
+
+teardown() {
+  [ -z "$GUARD_WS" ] || python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$GUARD_WS"
 }
 
 run_guard() {  # command, [mode] -> decision word or "none"
@@ -80,4 +85,24 @@ TABLE
 @test "other tools and broken input produce no output" {
   out=$(printf '{"tool_name":"Edit","tool_input":{"command":"git push --force"}}' | python3 "$G"); [ -z "$out" ]
   out=$(printf 'not json' | python3 "$G"); [ -z "$out" ]
+}
+
+run_guard_cwd() {  # command, cwd -> decision word or "none" (bypassPermissions)
+  python3 -c 'import json,sys; print(json.dumps({"tool_name":"Bash","permission_mode":"bypassPermissions","cwd":sys.argv[2],"tool_input":{"command":sys.argv[1]}}))' "$1" "$2" \
+    | python3 "$G" | python3 -c 'import json,sys; d=sys.stdin.read().strip(); print(json.loads(d)["hookSpecificOutput"]["permissionDecision"] if d else "none")'
+}
+
+@test "a project's _work dir is throwaway: rm -r inside it passes, climbing out or a symlink out does not" {
+  # Outside tmp on purpose: anything under /var/folders or /tmp passes as tmp already.
+  W=$(mktemp -d "$BATS_TEST_DIRNAME/.guard-ws.XXXXXX"); GUARD_WS=$W; mkdir -p "$W/proj/_work/clone" "$W/docs"
+  ln -s "$W/docs" "$W/proj/_work/link"
+  [ "$(run_guard_cwd "rm -rf $W/proj/_work/clone" /)" = none ]
+  [ "$(run_guard_cwd "rm -rf _work/clone" "$W/proj")" = none ]
+  [ "$(run_guard_cwd "rm -rf clone" "$W/proj/_work")" = none ]
+  [ "$(run_guard_cwd "rm -rf $W/proj/_work" /)" = none ]
+  [ "$(run_guard_cwd "rm -rf $W/proj/_work/../src" /)" = deny ]
+  [ "$(run_guard_cwd "rm -rf $W/proj/_work/link/" /)" = deny ]
+  [ "$(run_guard_cwd "rm -rf $W/docs" /)" = deny ]
+  [ "$(run_guard_cwd "rm -rf $W/proj/_work/clone $W/docs" /)" = deny ]
+  [ "$(run_guard_cwd "rm -rf src" "$W/proj")" = deny ]
 }
