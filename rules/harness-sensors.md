@@ -1,3 +1,22 @@
+---
+# Loads when a sensor, hook, verify declaration or pre-commit config is read, not in every
+# session: 11 KB that only matters while changing the harness. Each sensor explains itself
+# in its own block or deny message when it fires (Rustam, 2026-12-10: trim the preamble).
+paths:
+  - "**/hooks/**"
+  - "**/.solo-verify"
+  - "**/solo-verify*"
+  - "**/sensor-*.sh"
+  - "**/.pre-commit-config.yaml"
+  - "**/.claude/settings*.json"
+  - "**/irreversible-commands.txt"
+  - "**/approve-tools.txt"
+  - "**/approve-policies.json"
+  - "**/harness-sensors.md"
+  - "**/check-promises"
+  - "**/check-sensor-contract"
+---
+
 # Sensors — what the harness measures, and what it promises
 
 Feedforward (skills, rules, CLAUDE.md) steers the agent before it acts; the sensors
