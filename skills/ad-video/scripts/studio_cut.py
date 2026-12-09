@@ -46,7 +46,7 @@ def cli() -> str:
 
 
 def run(*args: str) -> str:
-    r = subprocess.run([cli(), *args], capture_output=True, text=True)
+    r = subprocess.run([cli(), *args], capture_output=True, text=True, check=False)
     if r.returncode != 0 or r.stdout.startswith("refused"):
         sys.exit(f"studio-cli {' '.join(args[:3])}: {(r.stdout + r.stderr).strip()}")
     return r.stdout
@@ -55,7 +55,7 @@ def run(*args: str) -> str:
 def revision(film: Path) -> str:
     # inspect exits 1 while any piece would not play (a silent file's sound piece does not): the revision is still there.
     out = subprocess.run(
-        [cli(), "inspect", str(film)], capture_output=True, text=True
+        [cli(), "inspect", str(film)], capture_output=True, text=True, check=False
     ).stdout
     m = re.search(r"revision ([0-9a-f]+)", out)
     if not m:
@@ -123,6 +123,7 @@ def cuts_inside(source: Path, start: float, length: float) -> list[float]:
         ],
         capture_output=True,
         text=True,
+        check=False,
     )
     times = (float(t) - pre for t in re.findall(r"pts_time:([\d.]+)", r.stderr))
     return [round(start + t, 3) for t in times if 0.04 < t < length - 0.04]
@@ -184,7 +185,7 @@ def build(
     edit(film, "lane", "Captions")
     lane = next(
         int(m.group(1))
-        for m in re.finditer(r"^subtitle (\d+)", run("tracks", str(film)), re.M)
+        for m in re.finditer(r"^subtitle (\d+)", run("tracks", str(film)), re.MULTILINE)
     )
     i = 0
     while i < len(laid):
