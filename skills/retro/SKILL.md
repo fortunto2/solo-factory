@@ -441,7 +441,7 @@ After scoring the factory, step back further and think about the **harness** —
 
 ### Write to evolution log:
 
-Append findings to `{project_root}/docs/evolution.md` (create if not exists). If `~/.solo/evolution.md` exists, append there as well for cross-project tracking.
+Append findings to `{project_root}/docs/evolution.md` (create if not exists). If the harness has an improvement queue (`<harness> improve add "<fix>" --why "<defect>" --evidence "<log line>"`), raise each defect there too: a log nobody drains does not close the loop (Feb-Apr 2026 the same defect was logged 4-7 times before a runner check fixed it).
 
 ```markdown
 ## {YYYY-MM-DD} | {project} | Factory Score: {N}/10

@@ -184,7 +184,8 @@ fi
 if [[ "$DO_FACTORY" == "true" ]]; then
   log_entry "FACTORY" "Starting factory critique..."
   OUTFILE=$(mktemp /tmp/solo-codex-factory-XXXXXX)
-  EVOLUTION_FILE="$HOME/.solo/evolution.md"
+  EVOLUTION_FILE="$PROJECT_DIR/docs/evolution.md"  # per project; the cross-project ~/.solo copy was retired 2026-12-09
+  mkdir -p "$PROJECT_DIR/docs"
 
   # Find solo-factory root (relative to this script)
   FACTORY_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -197,7 +198,7 @@ if [[ "$DO_FACTORY" == "true" ]]; then
   FACTORY_CONTEXT="pipeline log: $PIPELINE_LOG"
   [[ -n "$RETRO_FILE" ]] && FACTORY_CONTEXT="$FACTORY_CONTEXT, retro: $RETRO_FILE"
 
-  (cd "$FACTORY_DIR" && codex exec --full-auto --add-dir "$HOME/.solo" \
+  (cd "$FACTORY_DIR" && codex exec --full-auto --add-dir "$PROJECT_DIR/docs" \
     "You are a factory critic. Evaluate the solo-factory pipeline tools that just built project '$PROJECT'.
 
 Read these artifacts:

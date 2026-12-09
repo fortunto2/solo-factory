@@ -13,7 +13,7 @@ hooks/                      # SessionStart (info + drift + baseline) · PreToolU
 rules/                      # User-level rules (symlinked to ~/.claude/rules/ via make plugin-link)
 scripts/                    # Pipeline launchers (bighead, solo-dev.sh, solo-research.sh, solo-codex.sh)
 templates/                  # Stack templates, dev principles, PRD templates
-Makefile                    # plugin-link, plugin-publish, evolve, evolve-apply, factory-critique
+Makefile                    # plugin-link, plugin-publish, factory-critique
 solo → .claude-plugin/      # Symlink for plugin cache compatibility
 ```
 
@@ -53,8 +53,6 @@ make test                  # Run all tests (BATS + trigger validation)
 make test-bats             # BATS tests only
 make test-triggers         # Skill trigger validation
 make hooks                 # Install pre-commit hooks
-make evolve                # Show evolution log (factory defects)
-make evolve-apply          # Apply evolution fixes (interactive)
 make factory-critique P=x  # Run Codex factory critique on a project
 make help                  # Show all commands
 ```
@@ -169,7 +167,7 @@ The pipeline (`solo-dev.sh`) calls skills as `/solo:{name}`. Claude Code resolve
 - **Submodule:** this repo is included as git submodule in `solopreneur`
 - **MCP in pipeline:** `solo-dev.sh` passes `--mcp-config` only if `~/.mcp.json` or `<project>/.mcp.json` exists; otherwise user-scope MCP servers apply
 - **Codex optional:** `solo-codex.sh` runs OpenAI Codex CLI for review/test/fix — reads `AGENTS.md` in project root
-- **Factory Critic / Evolution Loop:** `/retro` Phase 10 runs factory critique (opus evaluates skills/scripts/pipeline), `solo-codex.sh --factory` adds independent Codex critique. Both append structured defects to `~/.solo/evolution.md`. Use `make evolve` to view, `make evolve-apply` to fix interactively, `make factory-critique P=project` to run Codex factory critique.
+- **Factory Critic / Evolution Loop:** `/retro` Phase 10 runs factory critique (opus evaluates skills/scripts/pipeline), `solo-codex.sh --factory` adds independent Codex critique. Both append structured defects to the project's `docs/evolution.md` and raise them in the harness improvement queue when there is one (`improve add`), which a weekly retro drains. `make factory-critique P=project` runs the Codex critique.
 - **Signal priority:** `<solo:redo/>` takes priority over `<solo:done/>` when both present in same iteration output. `<solo:redo/>` removes ALL markers (build+deploy+review) and re-execs from build.
 - **Circuit breaker:** fingerprint-based (md5 of last 5 lines), limit 3 identical failures
 
