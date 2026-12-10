@@ -462,8 +462,7 @@ solo-factory/
 │   └── stacks/              # 9 stack YAML templates
 └── rules/
     ├── routing.md           # Agent & skill routing table
-    ├── ai-comments.md       # AI-NOTE/TODO/ASK conventions
-    └── debugging.md         # Background debugging practices
+    └── ai-comments.md       # AI-NOTE/TODO/ASK conventions
 ```
 
 ## Works well with
