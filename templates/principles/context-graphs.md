@@ -9,6 +9,7 @@ course_order: 3
 publish: true
 feed: true
 source_path: "1-methodology/context-graphs.md"
+cover: https://rustman.org/covers/context-graphs.webp
 ---
 
 # Context Graphs — Agent Trajectories and Organizational Memory
