@@ -3,10 +3,11 @@
 A view from above over many agent tabs in [Orca](https://github.com/stablyai/orca): a right-sidebar
 panel with three tabs, one question each.
 
-- **Here**: what is this tab for? The topic behind the focused worktree (why, next step, whose move,
-  linked topics), pinned sessions, sessions by Workspace / Project / All grouped per worktree, runs
-  of one automation folded into one row. A click jumps to the session's open tab; a closed one is
-  resumed.
+- **Here**: pinned sessions; the task behind the focused worktree when the CLI knows one (next step,
+  whose move), nothing when it does not; sessions by Workspace / Project / All, one frame per
+  worktree, the focused one marked. A session belongs to the worktree of its open tab, a resumed chat
+  shows once, and colour is what its agent does (blue working, yellow waiting on you). Runs of one
+  automation fold into one row. A click jumps to the session's open tab; a closed one is resumed.
 - **Decide**: what broke, and what waits on me? Red automations with Run now, then the top of your
   asks queue, one line each; a press opens the row (detail, what happens if you do nothing, copy
   the command).
@@ -25,8 +26,7 @@ name on PATH); it must answer:
 | Call | Prints |
 |------|--------|
 | `director --json` | the board: `loops`, `decisions`, `asks_total`, `totals`, `windows`, `automations`, `runs`, `bets`, `brain`, `run_starts` |
-| `director here <worktree-path> [--sessions a,b]` | `{worktree, parent, topic, topics}` for that tab |
-| `director link <worktree-path> <topic-id>` | `{ok}`: remember which topic a worktree works on |
+| `director here <worktree-path> [--sessions a,b]` | `{worktree, parent, topic}` for that tab (`topic` may be null) |
 | `director collect <automation-id>` | `{ok, note, closed}`: write the runs' reports into one note, close done tabs |
 | `director show <topic>` | a topic in full, as text: the panel runs it in a new terminal tab |
 | `director --send` | the morning board sent wherever you read it (palette command) |

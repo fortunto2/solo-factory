@@ -9,9 +9,19 @@ declare module 'orca' {
     /** The focused workspace: the topic behind it and the sessions in the chosen scope. */
     'here.get': { input: { scope: Scope }; output: Here }
     /** Shows a session's tab, resuming it when its tab was closed. */
-    'session.open': { input: { sessionId: string; agent: string; workspaceId: string; terminalId?: string }; output: Done }
-    'topic.link': { input: { path: string; topic: string }; output: Done }
-    'runs.collect': { input: { automationId: string }; output: Done & { closed?: number; note?: string | null } }
+    'session.open': {
+      input: {
+        sessionId: string
+        agent: string
+        workspaceId: string
+        terminalId?: string
+      }
+      output: Done
+    }
+    'runs.collect': {
+      input: { automationId: string }
+      output: Done & { closed?: number; note?: string | null }
+    }
     'runs.show': { input: { handle: string }; output: Done }
     'automation.run': { input: { id: string }; output: Done }
     'clipboard.copy': { input: { text: string }; output: Done }
@@ -25,9 +35,18 @@ declare module 'orca' {
 
 export type Done = { ok: boolean; error?: string }
 export type Scope = 'Workspace' | 'Project' | 'All'
-export type Snapshot = { board: Board | null; at: number | null; error: string | null }
+export type Snapshot = {
+  board: Board | null
+  at: number | null
+  error: string | null
+}
 
-export type Metric = { key: string; baseline: number; last: number | null; good: 'up' | 'down' }
+export type Metric = {
+  key: string
+  baseline: number
+  last: number | null
+  good: 'up' | 'down'
+}
 export type Loop = {
   loop: string
   trust: string
@@ -85,20 +104,31 @@ export type Board = {
   automations?: Automation[]
   runs?: RunGroup[]
   /** A session created in `path` between `from` and `to` (ms) belongs to that automation's run. */
-  run_starts?: { automation: string; path: string | null; from: number; to: number }[]
+  run_starts?: {
+    automation: string
+    path: string | null
+    from: number
+    to: number
+  }[]
   totals: { kept: number; back: number; red?: number; run_tabs?: number }
   windows: { loops: string; bets: string; brain: string }
 }
 
 export type TopicRef = { id: string; title: string }
-export type Topic = TopicRef & { why: string; ball: string | null; next: string; links: TopicRef[] }
+export type Topic = TopicRef & {
+  why: string
+  ball: string | null
+  next: string
+  links: TopicRef[]
+}
 export type Session = {
   sessionId: string
   agent: string
   title: string
   workspaceId: string | null
-  /** The open tab that runs it, if any. */
+  /** The open tab that runs it, if any, and what the agent there is doing. */
   terminalId?: string
+  state?: 'working' | 'blocked' | 'waiting' | 'done'
   where: string
   updatedAt: number
   createdAt?: number
@@ -116,4 +146,6 @@ export type Here = {
   sessions: Session[]
   error?: string
 }
-export type Pin = Pick<Session, 'sessionId' | 'agent' | 'title' | 'where'> & { workspaceId: string }
+export type Pin = Pick<Session, 'sessionId' | 'agent' | 'title' | 'where'> & {
+  workspaceId: string
+}

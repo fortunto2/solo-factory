@@ -25,8 +25,14 @@ export function arrow(m: Metric): string {
 export function Section({ title, note }: { title: string; note?: string }) {
   return (
     <Row justify="between">
-      <Text size="sm" weight="semibold">{title}</Text>
-      {note ? <Text size="xs" muted>{note}</Text> : null}
+      <Text size="sm" weight="semibold">
+        {title}
+      </Text>
+      {note ? (
+        <Text size="xs" muted>
+          {note}
+        </Text>
+      ) : null}
     </Row>
   )
 }

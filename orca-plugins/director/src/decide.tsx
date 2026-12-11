@@ -17,7 +17,9 @@ function Broken({ b }: { b: Board }) {
               {a.last_run ? <RelativeTime at={a.last_run} format="short" muted /> : 'never'}
             </Text>
           </Stack>
-          <Button size="xs" variant="outline" onPress={() => runAutomation(a.id, a.name)}>Run now</Button>
+          <Button size="xs" variant="outline" onPress={() => runAutomation(a.id, a.name)}>
+            Run now
+          </Button>
         </Row>
       ))}
       <Text size="xs" tone="success">
@@ -32,8 +34,15 @@ function Row1({ d }: { d: Decision }) {
   return (
     <Box border radius="sm" paddingX="xs" direction="column" gap="none">
       <Row gap="xs">
-        <Text size="xs" tone={d.late ? 'danger' : 'warning'} weight="semibold">{d.late ? `${d.late}d` : d.due ? d.due.slice(5) : `${d.age}d`}</Text>
-        <Button variant="ghost" size="sm" tooltip={d.late ? `${d.late} days late: ${d.what}` : d.what} onPress={() => set(openRow, open ? null : d.ref)}>
+        <Text size="xs" tone={d.late ? 'danger' : 'warning'} weight="semibold">
+          {d.late ? `${d.late}d` : d.due ? d.due.slice(5) : `${d.age}d`}
+        </Text>
+        <Button
+          variant="ghost"
+          size="sm"
+          tooltip={d.late ? `${d.late} days late: ${d.what}` : d.what}
+          onPress={() => set(openRow, open ? null : d.ref)}
+        >
           {clip(d.what, 40)}
         </Button>
       </Row>
@@ -42,8 +51,14 @@ function Row1({ d }: { d: Decision }) {
           <Text size="xs">{d.what}</Text>
           <Text size="xs" muted>{`If you do nothing: ${d.fallback}`}</Text>
           <Row gap="xs">
-            {d.topic ? <Button size="xs" icon="terminal" onPress={() => openTopic(d.topic as string)}>Open topic</Button> : null}
-            <Button size="xs" variant="outline" icon="copy" tooltip={d.cmd} onPress={() => copy(d)}>Copy command</Button>
+            {d.topic ? (
+              <Button size="xs" icon="terminal" onPress={() => openTopic(d.topic as string)}>
+                Open topic
+              </Button>
+            ) : null}
+            <Button size="xs" variant="outline" icon="copy" tooltip={d.cmd} onPress={() => copy(d)}>
+              Copy command
+            </Button>
           </Row>
         </Stack>
       ) : null}
@@ -57,7 +72,9 @@ export function DecideTab({ b }: { b: Board }) {
       <Broken b={b} />
       <Stack gap="xs">
         <Section title="Decide" note={`${b.decisions.length} of ${b.asks_total} waiting`} />
-        {b.decisions.map((d) => <Row1 d={d} />)}
+        {b.decisions.map((d) => (
+          <Row1 d={d} />
+        ))}
       </Stack>
     </Stack>
   )

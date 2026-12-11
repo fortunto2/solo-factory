@@ -9,7 +9,22 @@ const base = { 'board.cached': () => snap, 'board.refresh': () => snap }
 export default defineCheck({
   here: { requests: { ...base, 'here.get': () => hereLinked } },
   unlinked: { requests: { ...base, 'here.get': () => hereBare } },
-  decide: { persisted: { plugin: { view: 'Decide' } }, requests: { ...base, 'here.get': () => hereLinked } },
-  machine: { persisted: { plugin: { view: 'Machine' } }, requests: { ...base, 'here.get': () => hereLinked } },
-  failing: { requests: { ...base, 'board.refresh': () => ({ ...snap, error: 'python3: director: No such file' }), 'here.get': () => hereBare } }
+  decide: {
+    persisted: { plugin: { view: 'Decide' } },
+    requests: { ...base, 'here.get': () => hereLinked }
+  },
+  machine: {
+    persisted: { plugin: { view: 'Machine' } },
+    requests: { ...base, 'here.get': () => hereLinked }
+  },
+  failing: {
+    requests: {
+      ...base,
+      'board.refresh': () => ({
+        ...snap,
+        error: 'python3: director: No such file'
+      }),
+      'here.get': () => hereBare
+    }
+  }
 })

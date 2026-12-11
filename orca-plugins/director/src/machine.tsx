@@ -13,15 +13,21 @@ function Runs({ g }: { g: RunGroup }) {
   return (
     <Box border radius="sm" padding="xs" direction="column" gap="xs">
       <Row justify="between" gap="xs">
-        <Text size="sm" weight="semibold" truncate tone={g.failed ? 'danger' : undefined}>{g.name}</Text>
-        <Text size="xs" muted>{plural(g.tabs.length, 'tab')}</Text>
+        <Text size="sm" weight="semibold" truncate tone={g.failed ? 'danger' : undefined}>
+          {g.name}
+        </Text>
+        <Text size="xs" muted>
+          {plural(g.tabs.length, 'tab')}
+        </Text>
       </Row>
       <Text size="xs" muted>{`${state}; newest is run ${newest.run}`}</Text>
       <Row gap="xs">
         {g.closable ? (
           <Button size="xs" onPress={() => collect(g.automation_id, g.name)}>{`Collect and close ${g.closable}`}</Button>
         ) : null}
-        <Button size="xs" variant="outline" onPress={() => showTab(newest.handle)}>Open newest</Button>
+        <Button size="xs" variant="outline" onPress={() => showTab(newest.handle)}>
+          Open newest
+        </Button>
       </Row>
     </Box>
   )
@@ -39,7 +45,13 @@ export function MachineTab({ b }: { b: Board }) {
           columns={[
             { key: 'loop', label: 'Loop', minWidth: 'xs' },
             { key: 'day', label: 'Kept / back', width: 'sm', align: 'end' },
-            { key: 'metric', label: 'Metric', width: 'md', align: 'end', hideBelow: 'sm' }
+            {
+              key: 'metric',
+              label: 'Metric',
+              width: 'md',
+              align: 'end',
+              hideBelow: 'sm'
+            }
           ]}
           rows={b.loops.map((l) => ({
             key: l.loop,
@@ -54,8 +66,12 @@ export function MachineTab({ b }: { b: Board }) {
 
       <Stack gap="xs">
         <Section title="Run tabs" note={open ? `${open} open from automations` : 'none open'} />
-        {runs.map((g) => <Runs g={g} />)}
-        <Text size="xs" muted>Collect writes the runs' final reports into one inbox note, then closes the done tabs; the newest stays.</Text>
+        {runs.map((g) => (
+          <Runs g={g} />
+        ))}
+        <Text size="xs" muted>
+          Collect writes the runs' final reports into one inbox note, then closes the done tabs; the newest stays.
+        </Text>
       </Stack>
 
       <Stack gap="xs">
@@ -73,7 +89,12 @@ export function MachineTab({ b }: { b: Board }) {
             cells: {
               due: `${x.overdue ? '! ' : ''}${x.deadline.slice(5)}`,
               bet: `${x.product}: ${x.claim}`,
-              value: arrow({ key: x.id, baseline: x.baseline, last: x.current, good: x.good })
+              value: arrow({
+                key: x.id,
+                baseline: x.baseline,
+                last: x.current,
+                good: x.good
+              })
             }
           }))}
         />
@@ -89,7 +110,10 @@ export function MachineTab({ b }: { b: Board }) {
             { key: 'kind', label: 'Kind', width: 'sm' },
             { key: 'title', label: 'Note', minWidth: 'sm' }
           ]}
-          rows={(b.brain ?? []).map((n) => ({ key: n.path, cells: { kind: n.kind, title: n.title } }))}
+          rows={(b.brain ?? []).map((n) => ({
+            key: n.path,
+            cells: { kind: n.kind, title: n.title }
+          }))}
         />
       </Stack>
     </Stack>

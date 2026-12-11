@@ -1,6 +1,22 @@
 // The director's panel: three tabs, one question each. Here: where am I? Decide: what broke and what
 // waits on me? Machine: how do the agents work? Every number comes from harness/bin/director.
-import { Callout, Heading, IconButton, on, plugin, read, RelativeTime, Row, set, Spinner, Stack, Tab, Tabs, Text, type PanelContext } from 'orca'
+import {
+  Callout,
+  Heading,
+  IconButton,
+  on,
+  plugin,
+  read,
+  RelativeTime,
+  Row,
+  set,
+  Spinner,
+  Stack,
+  Tab,
+  Tabs,
+  Text,
+  type PanelContext
+} from 'orca'
 import { DecideTab } from './decide'
 import { HereTab } from './here'
 import { MachineTab } from './machine'
@@ -41,19 +57,43 @@ export default function Panel() {
           <Heading level={3}>Director</Heading>
           {at ? <RelativeTime at={at} format="short" muted /> : null}
         </Row>
-        {busy ? <Spinner label="Refreshing" labelHidden /> : <IconButton icon="refresh" label="Refresh" size="xs" variant="ghost" onPress={reloadAll} />}
+        {busy ? (
+          <Spinner label="Refreshing" labelHidden />
+        ) : (
+          <IconButton icon="refresh" label="Refresh" size="xs" variant="ghost" onPress={reloadAll} />
+        )}
       </Row>
-      {error ? <Callout tone="danger" title="director failed">{error}</Callout> : null}
-      {note ? <Text size="xs" tone="accent">{note}</Text> : null}
+      {error ? (
+        <Callout tone="danger" title="director failed">
+          {error}
+        </Callout>
+      ) : null}
+      {note ? (
+        <Text size="xs" tone="accent">
+          {note}
+        </Text>
+      ) : null}
       <Tabs label="Director views" value={read(view)} onChange={(v) => set(view, v)}>
         <Tab value="Here" label="Here">
           <HereTab />
         </Tab>
         <Tab value="Decide" label={decide ? `Decide · ${decide}` : 'Decide'}>
-          {board ? <DecideTab b={board} /> : <Text size="sm" muted>Reading the board…</Text>}
+          {board ? (
+            <DecideTab b={board} />
+          ) : (
+            <Text size="sm" muted>
+              Reading the board…
+            </Text>
+          )}
         </Tab>
         <Tab value="Machine" label={red ? `Machine · ${red} red` : 'Machine'}>
-          {board ? <MachineTab b={board} /> : <Text size="sm" muted>Reading the board…</Text>}
+          {board ? (
+            <MachineTab b={board} />
+          ) : (
+            <Text size="sm" muted>
+              Reading the board…
+            </Text>
+          )}
         </Tab>
       </Tabs>
     </Stack>

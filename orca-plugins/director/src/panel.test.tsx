@@ -22,19 +22,12 @@ test('Here shows the topic of the focused tab and opens a session', async () => 
   await view.unmount()
 })
 
-test('an unlinked tab offers to link it', async () => {
-  const linked: string[] = []
-  const host = mockHost({
-    requests: {
-      'board.cached': () => snap,
-      'board.refresh': () => snap,
-      'here.get': () => hereBare,
-      'topic.link': ({ topic }: { topic: string }) => (linked.push(topic), { ok: true })
-    }
-  })
+test('a tab without a task shows only its sessions, framed by workspace', async () => {
+  const host = mockHost({ requests: { 'board.cached': () => snap, 'board.refresh': () => snap, 'here.get': () => hereBare } })
   const view = await mount(panel, { host })
-  await view.select({ label: 'Link to topic' }, 'docs-search')
-  assert.deepEqual(linked, ['docs-search'])
+  assert.equal(view.find({ text: 'THIS TAB WORKS ON' }), null)
+  assert.ok(view.find({ text: 'you are here' }))
+  assert.deepEqual(view.errors, [])
   await view.unmount()
 })
 
@@ -45,10 +38,16 @@ test('Machine collects a run group', async () => {
       'board.cached': () => snap,
       'board.refresh': () => snap,
       'here.get': () => hereLinked,
-      'runs.collect': ({ automationId }: { automationId: string }) => (got.push(automationId), { ok: true, closed: 2, note: '3-inbox/x.md' })
+      'runs.collect': ({ automationId }: { automationId: string }) => (
+        got.push(automationId),
+        { ok: true, closed: 2, note: '3-inbox/x.md' }
+      )
     }
   })
-  const view = await mount(panel, { host, persisted: { plugin: { view: 'Machine' } } })
+  const view = await mount(panel, {
+    host,
+    persisted: { plugin: { view: 'Machine' } }
+  })
   await view.press({ text: 'Collect and close 2' })
   assert.deepEqual(got, ['a2'])
   assert.deepEqual(view.errors, [])
