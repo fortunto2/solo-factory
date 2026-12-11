@@ -140,6 +140,8 @@ export type Here = {
   workspaceId: string | null
   path: string | null
   worktree: string | null
+  /** The focused workspace's folder name, as a group's `where`: "project · worktree" or "outer/inner". */
+  where: string | null
   parent: string | null
   /** Workspaces whose folders hold the focused one; their sessions are listed too. */
   above: string[]

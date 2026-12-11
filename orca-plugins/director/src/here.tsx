@@ -134,8 +134,10 @@ function RunsRow({ name, list }: { name: string; list: Session[] }) {
 }
 
 /** One workspace: a frame, its name, its sessions, then one folded row per automation. */
-function Group({ where, list, current, above }: { where: string; list: Session[]; current: boolean; above: boolean }) {
-  const [project, worktree] = where.split(' · ')
+function Group({ where, list, current, above, home }: { where: string; list: Session[]; current: boolean; above: boolean; home: string }) {
+  // The focused project is named once, at the top: its worktrees are named by themselves here.
+  const [p, wt] = where.split(' · ')
+  const [project, worktree] = p === home && wt ? [wt, ''] : [p, wt]
   return (
     <Box border={current ? 'accent' : true} radius="sm" padding="xs" direction="column" gap="none">
       <Row justify="between" gap="xs">
@@ -204,6 +206,7 @@ export function HereTab() {
             list={list}
             current={list.some((s) => s.workspaceId === h?.workspaceId)}
             above={list.some((s) => h?.above.includes(s.workspaceId ?? ''))}
+            home={h?.where?.split(' · ')[0] ?? ''}
           />
         ))}
       </Stack>

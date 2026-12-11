@@ -120,6 +120,7 @@ export const hereLinked: Here = {
   worktree: 'checkout-redesign',
   parent: 'main',
   above: [],
+  where: null,
   topics: [],
   topic: {
     id: 'checkout',
@@ -159,6 +160,7 @@ export const hereBare: Here = {
   worktree: 'docs-site',
   parent: null,
   above: [],
+  where: null,
   topics: [
     { id: 'docs-search', title: 'Search for the docs' },
     { id: 'checkout', title: 'Faster checkout on mobile' }

@@ -66,6 +66,7 @@ async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
     workspaceId: null,
     path: null,
     worktree: null,
+    where: null,
     parent: null,
     above: [],
     topic: null,
@@ -107,6 +108,7 @@ async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
     workspaceId: ctx.workspaceId,
     path: ws?.path ?? null,
     worktree: info.worktree ?? ctx.displayName,
+    where: ws?.name ?? null,
     above,
     sessions,
     ...(r && r.code !== 0 ? { error: lastLine(r.err) } : {})
