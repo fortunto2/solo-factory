@@ -3,7 +3,7 @@
 import { Box, Button, Row, Stack, Table, Text } from 'orca'
 import type { Board, RunGroup } from './protocol'
 import { collect, showTab } from './state'
-import { arrow, Section } from './ui'
+import { arrow, plural, Section } from './ui'
 
 function Runs({ g }: { g: RunGroup }) {
   const newest = g.tabs[0]
@@ -14,7 +14,7 @@ function Runs({ g }: { g: RunGroup }) {
     <Box border radius="sm" padding="xs" direction="column" gap="xs">
       <Row justify="between" gap="xs">
         <Text size="sm" weight="semibold" truncate tone={g.failed ? 'danger' : undefined}>{g.name}</Text>
-        <Text size="xs" muted>{`${g.tabs.length} tab${g.tabs.length > 1 ? 's' : ''}`}</Text>
+        <Text size="xs" muted>{plural(g.tabs.length, 'tab')}</Text>
       </Row>
       <Text size="xs" muted>{`${state}; newest is run ${newest.run}`}</Text>
       <Row gap="xs">
@@ -46,7 +46,7 @@ export function MachineTab({ b }: { b: Board }) {
             cells: {
               loop: `${l.loop} · ${l.trust}`,
               day: `${l.improved} / ${l.reverted} of ${l.attempts_24h}`,
-              metric: l.metric ? arrow(l.metric).text : '—'
+              metric: l.metric ? arrow(l.metric) : '—'
             }
           }))}
         />
@@ -73,7 +73,7 @@ export function MachineTab({ b }: { b: Board }) {
             cells: {
               due: `${x.overdue ? '! ' : ''}${x.deadline.slice(5)}`,
               bet: `${x.product}: ${x.claim}`,
-              value: arrow({ key: x.id, baseline: x.baseline, last: x.current, good: x.good }).text
+              value: arrow({ key: x.id, baseline: x.baseline, last: x.current, good: x.good })
             }
           }))}
         />

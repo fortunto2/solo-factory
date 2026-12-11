@@ -1,24 +1,20 @@
 // The director's panel: three tabs, one question each. Here: where am I? Decide: what broke and what
 // waits on me? Machine: how do the agents work? Every number comes from harness/bin/director.
-import { Callout, Heading, IconButton, on, plugin, read, Row, set, Spinner, Stack, Tab, Tabs, Text, type PanelContext } from 'orca'
+import { Callout, Heading, IconButton, on, plugin, read, RelativeTime, Row, set, Spinner, Stack, Tab, Tabs, Text, type PanelContext } from 'orca'
 import { DecideTab } from './decide'
 import { HereTab } from './here'
 import { MachineTab } from './machine'
-import { flash, loadHere, loading, refresh, snap, view } from './state'
+import { flash, here, loadHere, loading, refresh, reloadAll, snap, view } from './state'
 
 const EVERY_MS = 10 * 60 * 1000
 
 export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(plugin.on('board.changed', (s) => set(snap, s)))
   // Fires on every tab rename too (agents retitle their tabs all the time): reload only when the
-  // focused workspace itself changes.
-  let lastWs: string | undefined
+  // focused workspace differs from the one shown.
   ctx.subscriptions.push(
     on('workspace.changed', (e) => {
-      const ws = e.context?.workspaceId
-      if (ws === lastWs) return
-      lastWs = ws
-      void loadHere()
+      if (e.context?.workspaceId !== read(here)?.workspaceId) void loadHere()
     })
   )
   void loadHere() // fast (well under a second); never waits for the board
@@ -26,15 +22,12 @@ export function setup(ctx: PanelContext): void {
     if (s.board) set(snap, s)
     void refresh()
   })
-  const timer = setInterval(() => {
-    void refresh()
-    void loadHere()
-  }, EVERY_MS)
+  const timer = setInterval(reloadAll, EVERY_MS)
   ctx.signal.addEventListener('abort', () => clearInterval(timer))
 }
 
 export default function Panel() {
-  const { board, error } = read(snap)
+  const { board, at, error } = read(snap)
   const busy = read(loading)
   const note = read(flash)
   const red = (board?.automations ?? []).filter((a) => a.red).length + (board?.runs ?? []).reduce((n, g) => n + g.failed, 0)
@@ -44,9 +37,9 @@ export default function Panel() {
       <Row justify="between">
         <Row gap="xs">
           <Heading level={3}>Director</Heading>
-          {board ? <Text size="xs" muted>{board.at.slice(11, 16)}</Text> : null}
+          {at ? <RelativeTime at={at} format="short" muted /> : null}
         </Row>
-        {busy ? <Spinner label="Refreshing" labelHidden /> : <IconButton icon="refresh" label="Refresh" size="xs" variant="ghost" onPress={() => { void refresh(); void loadHere() }} />}
+        {busy ? <Spinner label="Refreshing" labelHidden /> : <IconButton icon="refresh" label="Refresh" size="xs" variant="ghost" onPress={reloadAll} />}
       </Row>
       {error ? <Callout tone="danger" title="director failed">{error}</Callout> : null}
       {note ? <Text size="xs" tone="accent">{note}</Text> : null}

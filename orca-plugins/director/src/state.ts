@@ -20,10 +20,11 @@ export function say(text: string): void {
 
 const err = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
+/** The new board arrives as the worker's board.changed event, the one way snap is set from it. */
 export async function refresh(): Promise<void> {
   set(loading, true)
   try {
-    set(snap, await plugin.request('board.refresh', undefined, { timeoutMs: 120_000 }))
+    await plugin.request('board.refresh', undefined, { timeoutMs: 120_000 })
   } catch (e) {
     set(snap, { ...read(snap), error: err(e) })
   } finally {
@@ -57,6 +58,11 @@ export async function loadHere(): Promise<void> {
   }
 }
 
+export function reloadAll(): void {
+  void refresh()
+  void loadHere()
+}
+
 export async function setScope(s: Scope): Promise<void> {
   set(scope, s)
   await loadHere()
@@ -74,7 +80,7 @@ async function act(p: Promise<{ ok: boolean; error?: string }>, done?: string): 
   }
 }
 
-export function openSession(s: { sessionId: string; agent: string; workspaceId: string | null }): void {
+export function openSession(s: Pick<Session, 'sessionId' | 'agent' | 'workspaceId'>): void {
   if (!s.workspaceId) return say('session has no workspace')
   void act(plugin.request('session.open', { sessionId: s.sessionId, agent: s.agent, workspaceId: s.workspaceId }))
 }
@@ -84,7 +90,7 @@ export function pin(s: Session): void {
   update(pins, (p) =>
     p.some((x) => x.sessionId === s.sessionId)
       ? p
-      : [...p, { sessionId: s.sessionId, agent: s.agent, title: s.title, workspaceId: s.workspaceId as string, where: s.where }]
+      : [...p, { sessionId: s.sessionId, agent: s.agent, title: s.title, workspaceId: s.workspaceId!, where: s.where }]
   )
 }
 
@@ -103,7 +109,7 @@ export function copy(d: Decision): void {
 }
 
 export function openTopic(topic: string): void {
-  void act(plugin.request('terminal.run', { command: `solo task show ${topic}`, title: topic }))
+  void act(plugin.request('topic.open', { topic }))
 }
 
 export async function collect(automationId: string, name: string): Promise<void> {

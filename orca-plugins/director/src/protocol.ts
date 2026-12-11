@@ -1,5 +1,5 @@
-// The panel <-> worker contract. The board's shape is harness/bin/director --json; this file only
-// types it, the numbers are computed there.
+// The panel <-> worker contract. The board's shape is `director --json`; this file types only the
+// fields the panel reads, the numbers are computed there.
 export {}
 
 declare module 'orca' {
@@ -15,7 +15,8 @@ declare module 'orca' {
     'runs.show': { input: { handle: string }; output: Done }
     'automation.run': { input: { id: string }; output: Done }
     'clipboard.copy': { input: { text: string }; output: Done }
-    'terminal.run': { input: { command: string; title: string }; output: Done }
+    /** Runs `director show <topic>` in a new tab of the focused workspace. */
+    'topic.open': { input: { topic: string }; output: Done }
   }
   interface PluginPanelEvents {
     'board.changed': Snapshot
@@ -33,29 +34,24 @@ export type Loop = {
   attempts_24h: number
   improved: number
   reverted: number
-  items: string[]
   metric: Metric | null
 }
 export type Decision = {
   late: number
   ref: string
-  source: string
   what: string
-  why: string | null
   due: string | null
-  since: string | null
   age: number
   default: string | null
   expires: string | null
   topic: string | null
   cmd: string
 }
-export type BrainNote = { kind: string; title: string; path: string; date: string }
+export type BrainNote = { kind: string; title: string; path: string }
 export type Bet = {
   id: string
   product: string
   claim: string
-  metric: string
   good: 'up' | 'down'
   deadline: string
   overdue: boolean
@@ -66,13 +62,10 @@ export type Automation = {
   id: string
   name: string
   last_run: number | null
-  status: string
-  precheck_exit: number | null
-  period_s: number
   red: boolean
   why: string
 }
-export type RunTab = { handle: string; run: number; status: string; started: number | null; title: string }
+export type RunTab = { handle: string; run: number }
 export type RunGroup = {
   automation_id: string
   name: string
@@ -87,9 +80,6 @@ export type Board = {
   loops: Loop[]
   decisions: Decision[]
   asks_total: number
-  asks_made: string | null
-  hidden: number
-  expired: number
   brain?: BrainNote[]
   bets?: Bet[]
   automations?: Automation[]
@@ -121,4 +111,4 @@ export type Here = {
   sessions: Session[]
   error?: string
 }
-export type Pin = { sessionId: string; agent: string; title: string; workspaceId: string; where: string }
+export type Pin = Pick<Session, 'sessionId' | 'agent' | 'title' | 'where'> & { workspaceId: string }

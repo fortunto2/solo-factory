@@ -16,14 +16,22 @@ function run(file: string, args: string[], input?: string): Promise<{ out: strin
   })
 }
 
-async function director(orca: OrcaWorkerApi, ...args: string[]): Promise<{ out: string; err: string; code: number }> {
+/** The director executable: a script with a shebang, or a name on PATH. */
+async function directorPath(orca: OrcaWorkerApi): Promise<string> {
   const set = await orca.settings.get('director')
   const p = typeof set === 'string' && set.trim() ? set.trim() : 'director'
-  return run(p.startsWith('~/') ? homedir() + p.slice(1) : p, args) // an executable: a script with a shebang, or a name on PATH
+  return p.startsWith('~/') ? homedir() + p.slice(1) : p
 }
 
-const fail = (e: unknown): Done => ({ ok: false, error: e instanceof Error ? e.message : String(e) })
+async function director(orca: OrcaWorkerApi, ...args: string[]): Promise<{ out: string; err: string; code: number }> {
+  return run(await directorPath(orca), args)
+}
+
+const message = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+const fail = (e: unknown): Done => ({ ok: false, error: message(e) })
 const lastLine = (s: string): string => s.trim().split('\n').pop() || ''
+const done = (r: { out: string; err: string; code: number }): Done =>
+  r.code === 0 ? { ok: true } : { ok: false, error: lastLine(r.err) || lastLine(r.out) || `exit ${r.code}` }
 
 async function cached(orca: OrcaWorkerApi): Promise<Snapshot> {
   const v = (await orca.storage.get(KEY)) as Snapshot | null
@@ -32,13 +40,12 @@ async function cached(orca: OrcaWorkerApi): Promise<Snapshot> {
 
 async function refresh(orca: OrcaWorkerApi): Promise<Snapshot> {
   const r = await director(orca, '--json')
-  const prev = await cached(orca)
   let snap: Snapshot
   try {
-    if (r.code !== 0) throw new Error(lastLine(r.err) || `exit ${r.code}`)
+    if (r.code !== 0) throw new Error(done(r).error)
     snap = { board: JSON.parse(r.out) as Board, at: Date.now(), error: null }
   } catch (e) {
-    snap = { ...prev, error: e instanceof Error ? e.message : String(e) } // keep the last good board
+    snap = { ...(await cached(orca)), error: message(e) } // keep the last good board
   }
   await orca.storage.set(KEY, snap)
   orca.panels.post('board.changed', snap)
@@ -49,14 +56,20 @@ async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
   const empty: Here = { workspaceId: null, path: null, worktree: null, parent: null, topic: null, topics: [], sessions: [] }
   const ctx = await orca.host.call('workspace.readContext')
   if (!ctx?.workspaceId) return empty
-  const { workspaces } = await orca.host.call('workspace.list')
+  const [{ workspaces }, agents] = await Promise.all([
+    orca.host.call('workspace.list'),
+    orca.host.call('agents.list', { workspaceId: ctx.workspaceId }).catch(() => ({ agents: [] }))
+  ])
   const byId = new Map(workspaces.map((w) => [w.id, w]))
   const ws = byId.get(ctx.workspaceId)
-  const agents = await orca.host.call('agents.list', { workspaceId: ctx.workspaceId }).catch(() => ({ agents: [] }))
   const ids = agents.agents.map((a) => a.sessionId).filter((x): x is string => !!x)
-  const r = ws ? await director(orca, 'here', ws.path, '--sessions', ids.join(',')) : null
+  const [r, list, snap] = await Promise.all([
+    ws ? director(orca, 'here', ws.path, '--sessions', ids.join(',')) : null,
+    listSessions(orca, scope, ctx.workspaceId, ws?.projectId ?? null, byId),
+    cached(orca)
+  ])
   const info = r && r.code === 0 ? JSON.parse(r.out) : {}
-  const sessions = markRuns(await listSessions(orca, scope, ctx.workspaceId, ws?.projectId ?? null, byId), (await cached(orca)).board, byId)
+  const sessions = markRuns(list, snap.board, byId)
   return {
     ...empty,
     ...info,
@@ -76,8 +89,16 @@ function cleanTitle(t: string): string {
   return /^claude [0-9a-f]{8}$/i.test(s) || !s ? '' : s
 }
 
-/** Sessions of one workspace, of every workspace of its project, or of all: newest first, at most
- *  4 per workspace (3 for All), so each workspace is one short group. */
+/** How many sessions each scope shows: per workspace, so each one is a short group, and how far back
+ *  (older sessions only in their own workspace). */
+const LIMITS: Record<Scope, { fetch: number; perWs: number; days: number }> = {
+  Workspace: { fetch: 12, perWs: 12, days: 0 },
+  Project: { fetch: 4, perWs: 4, days: 14 },
+  All: { fetch: 200, perWs: 3, days: 14 }
+}
+const MAX_SESSIONS = 24
+
+/** Sessions of one workspace, of every workspace of its project, or of all, newest first. */
 async function listSessions(
   orca: OrcaWorkerApi,
   scope: Scope,
@@ -87,24 +108,25 @@ async function listSessions(
 ): Promise<Session[]> {
   const call = (p: { workspaceId?: string; limit: number }) =>
     orca.host.call('agent.listSessions', p).then((r) => r.sessions).catch(() => [])
+  const lim = LIMITS[scope]
   let rows
-  if (scope === 'Workspace') rows = await call({ workspaceId, limit: 12 })
+  if (scope === 'Workspace') rows = await call({ workspaceId, limit: lim.fetch })
   else if (scope === 'Project') {
+    // One call per worktree: the project's newest sessions among everyone's would miss quiet worktrees.
     const ids = [...byId.values()].filter((w) => projectId && w.projectId === projectId).map((w) => w.id)
-    rows = (await Promise.all(ids.map((id) => call({ workspaceId: id, limit: 4 })))).flat()
-  } else rows = await call({ limit: 200 })
+    rows = (await Promise.all(ids.map((id) => call({ workspaceId: id, limit: lim.fetch })))).flat()
+  } else rows = await call({ limit: lim.fetch })
   const per = new Map<string, number>()
-  const cap = scope === 'Workspace' ? 12 : scope === 'Project' ? 4 : 3
-  const since = scope === 'Workspace' ? 0 : Date.now() - 14 * 86_400_000 // older sessions only in their own workspace
+  const since = lim.days ? Date.now() - lim.days * 86_400_000 : 0
   return rows
     .filter((s) => s.updatedAt >= since)
     .sort((x, y) => y.updatedAt - x.updatedAt)
     .filter((s) => {
       const k = s.workspaceId ?? ''
       per.set(k, (per.get(k) ?? 0) + 1)
-      return (per.get(k) ?? 0) <= cap
+      return (per.get(k) ?? 0) <= lim.perWs
     })
-    .slice(0, 24)
+    .slice(0, MAX_SESSIONS)
     .map((s) => ({
       sessionId: s.sessionId,
       agent: s.agent,
@@ -130,10 +152,7 @@ function markRuns(list: Session[], board: Board | null, byId: Map<string, Ws & {
   })
 }
 
-async function cli(...args: string[]): Promise<Done> {
-  const r = await run('orca', [...args, '--json'])
-  return r.code === 0 ? { ok: true } : { ok: false, error: lastLine(r.err) || lastLine(r.out) }
-}
+const cli = async (...args: string[]): Promise<Done> => done(await run('orca', [...args, '--json']))
 
 export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('board.cached', () => cached(orca))
@@ -157,14 +176,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   })
 
-  orca.panels.handle('topic.link', async ({ path, topic }) => {
-    const r = await director(orca, 'link', path, topic)
-    return r.code === 0 ? { ok: true } : { ok: false, error: lastLine(r.err) }
-  })
+  orca.panels.handle('topic.link', async ({ path, topic }) => done(await director(orca, 'link', path, topic)))
 
   orca.panels.handle('runs.collect', async ({ automationId }) => {
     const r = await director(orca, 'collect', automationId)
-    if (r.code !== 0) return { ok: false, error: lastLine(r.err) }
+    if (r.code !== 0) return done(r)
     const res = JSON.parse(r.out) as { closed: number; note: string | null }
     void refresh(orca)
     return { ok: true, ...res }
@@ -178,11 +194,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { ok: r.code === 0 }
   })
 
-  orca.panels.handle('terminal.run', async ({ command, title }) => {
+  // `director show <topic>` in a new tab of the focused workspace: the CLI knows how to print a topic.
+  orca.panels.handle('topic.open', async ({ topic }) => {
     try {
       const ctx = await orca.host.call('workspace.readContext')
       if (!ctx?.workspaceId) return { ok: false, error: 'no focused workspace' }
-      const { terminalId } = await orca.host.call('terminal.create', { workspaceId: ctx.workspaceId, title, command })
+      const q = (x: string): string => `'${x.replace(/'/g, `'\\''`)}'`
+      const command = `${q(await directorPath(orca))} show ${q(topic)}`
+      const { terminalId } = await orca.host.call('terminal.create', { workspaceId: ctx.workspaceId, title: topic, command })
       await orca.host.call('terminal.focus', { terminalId }).catch(() => undefined)
       return { ok: true }
     } catch (e) {
@@ -192,6 +211,6 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.commands.register('director.sendMorningBoard', async () => {
     const r = await director(orca, '--send')
-    return r.code === 0 ? 'Director: morning board sent' : `Director: send failed (${lastLine(r.err)})`
+    return r.code === 0 ? 'Director: morning board sent' : `Director: send failed (${done(r).error})`
   })
 }

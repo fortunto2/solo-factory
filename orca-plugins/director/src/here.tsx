@@ -1,8 +1,20 @@
 // Tab "Here": pinned sessions, the tab you are in (its topic), sessions in a scope.
-import { Box, Button, Heading, IconButton, KeyValue, read, RelativeTime, Row, Select, set, Stack, Text } from 'orca'
-import type { Here, Scope, Session } from './protocol'
+import { Box, Button, Heading, IconButton, KeyValue, read, RelativeTime, Row, Select, set, Stack, Text, type OrcaNode } from 'orca'
+import type { Here, Pin, Scope, Session } from './protocol'
 import { here, linkTopic, openRuns, openSession, openTopic, pin, pins, scope, setScope, unpin } from './state'
-import { clip, Section } from './ui'
+import { clip, groupBy, plural, Section } from './ui'
+
+/** One session: a press shows it; `end` is what sits on the right. */
+function SessionLine({ s, label, end }: { s: Pin | Session; label: string; end: OrcaNode }) {
+  return (
+    <Row justify="between" gap="xs">
+      <Button variant="ghost" size="sm" tooltip={s.title} onPress={() => openSession(s)}>
+        {clip(label || s.sessionId.slice(0, 8), 36)}
+      </Button>
+      <Row gap="none">{end}</Row>
+    </Row>
+  )
+}
 
 function Pinned() {
   const list = read(pins)
@@ -11,15 +23,16 @@ function Pinned() {
     <Stack gap="xs">
       <Section title="Pinned" />
       {list.map((p) => (
-        <Row justify="between" gap="xs">
-          <Button variant="ghost" size="sm" tooltip={p.title} onPress={() => openSession(p)}>
-            {clip(p.title || p.sessionId.slice(0, 8), 38)}
-          </Button>
-          <Row gap="none">
-            <Text size="xs" muted>{clip(p.where, 16)}</Text>
-            <IconButton icon="close" label="Unpin" size="xs" variant="ghost" onPress={() => unpin(p.sessionId)} />
-          </Row>
-        </Row>
+        <SessionLine
+          s={p}
+          label={p.title}
+          end={
+            <>
+              <Text size="xs" muted truncate>{p.where}</Text>
+              <IconButton icon="close" label="Unpin" size="xs" variant="ghost" onPress={() => unpin(p.sessionId)} />
+            </>
+          }
+        />
       ))}
     </Stack>
   )
@@ -39,7 +52,7 @@ function Card({ h }: { h: Here }) {
             items={[
               ...(t.why ? [{ label: 'Why', value: clip(t.why, 160) }] : []),
               { label: 'Next', value: clip(t.next || '—', 200) },
-              { label: 'Ball', value: t.ball === 'you' || t.ball === 'me' ? 'you' : t.ball || '—' }
+              { label: 'Ball', value: t.ball || '—' }
             ]}
           />
           {t.links.length ? (
@@ -73,15 +86,16 @@ function Card({ h }: { h: Here }) {
 
 function SessionRow({ s }: { s: Session }) {
   return (
-    <Row justify="between" gap="xs">
-      <Button variant="ghost" size="sm" tooltip={s.title} onPress={() => openSession(s)}>
-        {`${s.running ? '● ' : ''}${clip(s.title || s.sessionId.slice(0, 8), 34)}`}
-      </Button>
-      <Row gap="none">
-        <RelativeTime at={s.updatedAt} format="short" muted />
-        <IconButton icon="star" label="Pin" size="xs" variant="ghost" onPress={() => pin(s)} />
-      </Row>
-    </Row>
+    <SessionLine
+      s={s}
+      label={s.title && `${s.running ? '● ' : ''}${s.title}`}
+      end={
+        <>
+          <RelativeTime at={s.updatedAt} format="short" muted />
+          <IconButton icon="star" label="Pin" size="xs" variant="ghost" onPress={() => pin(s)} />
+        </>
+      }
+    />
   )
 }
 
@@ -94,33 +108,21 @@ function RunsRow({ name, list }: { name: string; list: Session[] }) {
         <Button variant="ghost" size="sm" icon={open ? 'collapse' : 'expand'} onPress={() => set(openRuns, open ? null : name)}>
           {clip(name, 30)}
         </Button>
-        <Text size="xs" muted>{`${list.length} run${list.length > 1 ? 's' : ''}`}</Text>
+        <Text size="xs" muted>{plural(list.length, 'run')}</Text>
       </Row>
       {open ? list.map((s) => <SessionRow s={s} />) : null}
     </Stack>
   )
 }
 
+/** A workspace's sessions: plain ones, then one folded row per automation. */
 function Group({ list }: { list: Session[] }) {
-  const runs = new Map<string, Session[]>()
-  const plain: Session[] = []
-  for (const s of list) {
-    if (s.automation) runs.set(s.automation, [...(runs.get(s.automation) ?? []), s])
-    else plain.push(s)
-  }
   return (
     <Stack gap="none">
-      {plain.map((s) => <SessionRow s={s} />)}
-      {[...runs.entries()].map(([name, l]) => <RunsRow name={name} list={l} />)}
+      {list.filter((s) => !s.automation).map((s) => <SessionRow s={s} />)}
+      {groupBy(list.filter((s) => s.automation), (s) => s.automation!).map(([name, l]) => <RunsRow name={name} list={l} />)}
     </Stack>
   )
-}
-
-/** Sessions grouped by workspace, groups in the order of their newest session. */
-function groups(list: Session[]): [string, Session[]][] {
-  const m = new Map<string, Session[]>()
-  for (const s of list) m.set(s.where, [...(m.get(s.where) ?? []), s])
-  return [...m.entries()]
 }
 
 export function HereTab() {
@@ -141,7 +143,7 @@ export function HereTab() {
             ))}
           </Row>
         </Row>
-        {groups(h?.sessions ?? []).map(([where, list]) => (
+        {groupBy(h?.sessions ?? [], (s) => s.where).map(([where, list]) => (
           <Stack gap="none">
             {sc === 'Workspace' ? null : <Text size="xs" muted weight="semibold">{where || 'no workspace'}</Text>}
             <Group list={list} />

@@ -28,6 +28,7 @@ name on PATH); it must answer:
 | `director here <worktree-path> [--sessions a,b]` | `{worktree, parent, topic, topics}` for that tab |
 | `director link <worktree-path> <topic-id>` | `{ok}`: remember which topic a worktree works on |
 | `director collect <automation-id>` | `{ok, note, closed}`: write the runs' reports into one note, close done tabs |
+| `director show <topic>` | a topic in full, as text: the panel runs it in a new terminal tab |
 | `director --send` | the morning board sent wherever you read it (palette command) |
 
 The exact shapes are the types in `src/protocol.ts`; `src/fixture.ts` is a made-up board to start
