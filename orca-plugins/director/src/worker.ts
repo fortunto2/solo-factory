@@ -67,21 +67,31 @@ async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
     path: null,
     worktree: null,
     parent: null,
+    above: [],
     topic: null,
     topics: [],
     sessions: []
   }
   const ctx = await orca.host.call('workspace.readContext')
   if (!ctx?.workspaceId) return empty
-  const { workspaces } = await orca.host.call('workspace.list')
+  const [{ workspaces: all }, { projects }] = await Promise.all([
+    orca.host.call('workspace.list'),
+    orca.host.call('project.list').catch(() => ({ projects: [] }))
+  ])
+  const workspaces = folderNames(all, projects)
   const byId = new Map(workspaces.map((w) => [w.id, w]))
   const ws = byId.get(ctx.workspaceId)
-  const inScope =
-    scope === 'Workspace'
-      ? [ctx.workspaceId]
-      : scope === 'Project'
-        ? workspaces.filter((w) => ws?.projectId && w.projectId === ws.projectId).map((w) => w.id)
-        : workspaces.map((w) => w.id)
+  const above = ws ? parents(ws, workspaces, projects) : []
+  const inScope = [
+    ...new Set([
+      ...(scope === 'Workspace'
+        ? [ctx.workspaceId]
+        : scope === 'Project'
+          ? workspaces.filter((w) => ws?.projectId && w.projectId === ws.projectId).map((w) => w.id)
+          : workspaces.map((w) => w.id)),
+      ...above
+    ])
+  ]
   const live = await liveTabs(orca, inScope)
   const ids = [...live].filter(([, t]) => t.workspaceId === ctx.workspaceId).map(([id]) => id)
   const [r, list, snap] = await Promise.all([
@@ -97,6 +107,7 @@ async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
     workspaceId: ctx.workspaceId,
     path: ws?.path ?? null,
     worktree: info.worktree ?? ctx.displayName,
+    above,
     sessions,
     ...(r && r.code !== 0 ? { error: lastLine(r.err) } : {})
   }
@@ -105,8 +116,36 @@ async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
 type Ws = {
   id: string
   name: string
+  path: string
   projectId?: string | null
   branch: string | null
+}
+type Project = { id: string; name: string; path: string }
+
+const under = (path: string, dir: string) => path.startsWith(dir.endsWith('/') ? dir : `${dir}/`)
+
+/** Names a workspace by its folder, not its branch ("main" says nothing): a checkout nested in another
+ *  workspace's folder is "outer/inner", a worktree is "<its project's checkout> · <worktree>". */
+function folderNames<W extends Ws>(all: W[], projects: Project[]): W[] {
+  const checkouts = all.filter((w) => !projects.some((p) => p.id === w.projectId && p.path !== w.path))
+  const folder = (path: string): string => {
+    const outer = checkouts.filter((c) => under(path, c.path)).sort((a, b) => b.path.length - a.path.length)[0]
+    const base = path.split('/').filter(Boolean).pop() ?? path
+    return outer ? `${folder(outer.path)}/${base}` : base
+  }
+  return all.map((w) => {
+    const root = projects.find((p) => p.id === w.projectId)
+    const worktree = root && root.path !== w.path
+    return { ...w, name: worktree ? `${folder(root.path)} · ${w.name}` : folder(w.path) }
+  })
+}
+
+/** The workspaces whose folders hold this one: a session started a level up works on it too. A
+ *  worktree's parents are its project's checkout and that checkout's own parents. */
+function parents(ws: Ws, all: Ws[], projects: Project[]): string[] {
+  const root = projects.find((p) => p.id === ws.projectId && p.path !== ws.path)
+  const path = root?.path ?? ws.path
+  return all.filter((w) => w.id !== ws.id && (w.path === root?.path || under(path, w.path))).map((w) => w.id)
 }
 
 /** A session title is often the start of its first message: drop tags and ids, keep words. */
@@ -165,9 +204,8 @@ async function listSessions(
       .catch(() => [])
   const lim = LIMITS[scope]
   let rows: Awaited<ReturnType<typeof call>>
-  if (scope === 'Workspace') rows = await call({ workspaceId, limit: lim.fetch })
   // One call per worktree: the project's newest sessions among everyone's would miss quiet worktrees.
-  else if (scope === 'Project') rows = (await Promise.all(inScope.map((id) => call({ workspaceId: id, limit: lim.fetch })))).flat()
+  if (scope !== 'All') rows = (await Promise.all(inScope.map((id) => call({ workspaceId: id, limit: lim.fetch })))).flat()
   else rows = await call({ limit: lim.fetch })
   // A chat open here but started elsewhere is not in its workspace's list: fetch it from everyone's.
   if ([...live.keys()].some((id) => !rows.some((s) => s.sessionId === id))) {

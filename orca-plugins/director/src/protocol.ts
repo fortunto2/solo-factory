@@ -141,6 +141,8 @@ export type Here = {
   path: string | null
   worktree: string | null
   parent: string | null
+  /** Workspaces whose folders hold the focused one; their sessions are listed too. */
+  above: string[]
   topic: Topic | null
   topics: TopicRef[]
   sessions: Session[]

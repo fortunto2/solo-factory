@@ -143,15 +143,15 @@ function RunsRow({ name, list }: { name: string; list: Session[] }) {
 }
 
 /** One workspace: a frame, its name, its sessions, then one folded row per automation. */
-function Group({ where, list, current }: { where: string; list: Session[]; current: boolean }) {
+function Group({ where, list, current, above }: { where: string; list: Session[]; current: boolean; above: boolean }) {
   return (
     <Box border={current ? 'accent' : true} radius="sm" padding="xs" direction="column" gap="none">
       <Row justify="between" gap="xs">
         <Row gap="xs">
-          <Text size="sm" weight="semibold">
+          <Text size="sm" weight="semibold" truncate>
             {where || 'no workspace'}
           </Text>
-          {current ? <Badge tone="accent">you are here</Badge> : null}
+          {current ? <Badge tone="accent">you are here</Badge> : above ? <Badge>folder above</Badge> : null}
         </Row>
         <Text size="xs" muted>
           {plural(list.length, 'session')}
@@ -215,7 +215,12 @@ export function HereTab() {
           </Text>
         </Row>
         {groupBy(h?.sessions ?? [], (s) => s.where).map(([where, list]) => (
-          <Group where={where} list={list} current={list.some((s) => s.workspaceId === h?.workspaceId)} />
+          <Group
+            where={where}
+            list={list}
+            current={list.some((s) => s.workspaceId === h?.workspaceId)}
+            above={list.some((s) => h?.above.includes(s.workspaceId ?? ''))}
+          />
         ))}
       </Stack>
     </Stack>

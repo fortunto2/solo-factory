@@ -5,7 +5,8 @@ panel with three tabs, one question each.
 
 - **Here**: pinned sessions; the task behind the focused worktree when the CLI knows one (next step,
   whose move), nothing when it does not; sessions by Workspace / Project / All, one frame per
-  worktree, the focused one marked. A session belongs to the worktree of its open tab, a resumed chat
+  worktree, named by its folder (a nested checkout as outer/inner, a worktree as checkout · name), the
+  focused one marked; workspaces whose folders hold the focused one are listed too, as folder above. A session belongs to the worktree of its open tab, a resumed chat
   shows once, and colour is what its agent does (blue working, yellow waiting on you). Runs of one
   automation fold into one row. Only chats with an open tab are listed (closing a tab in Orca drops it;
   a pin resumes one); Project and All keep the last day of them, plus tabs working or waiting now. A click jumps to the session's open tab; a closed one is resumed.

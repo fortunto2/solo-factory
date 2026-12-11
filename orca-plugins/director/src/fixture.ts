@@ -119,6 +119,7 @@ export const hereLinked: Here = {
   path: '/repo/checkout-redesign',
   worktree: 'checkout-redesign',
   parent: 'main',
+  above: [],
   topics: [],
   topic: {
     id: 'checkout',
@@ -157,6 +158,7 @@ export const hereBare: Here = {
   topic: null,
   worktree: 'docs-site',
   parent: null,
+  above: [],
   topics: [
     { id: 'docs-search', title: 'Search for the docs' },
     { id: 'checkout', title: 'Faster checkout on mobile' }
