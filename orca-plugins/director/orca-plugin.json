@@ -1,0 +1,64 @@
+{
+  "manifestVersion": 2,
+  "id": "director",
+  "name": "Director",
+  "version": "0.2.0",
+  "description": "A view from above over many agent tabs: what this tab is for, what waits on you, how the loops and automations run. Reads a director CLI that prints JSON.",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "director",
+        "title": "Director",
+        "icon": "gauge",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "commands": [
+      {
+        "id": "director.sendMorningBoard",
+        "title": "Director: send morning board"
+      }
+    ],
+    "settings": [
+      {
+        "key": "director",
+        "title": "Director command (path, or a name on PATH)",
+        "type": "string",
+        "default": "director"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "terminal:send"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "history:read"
+    }
+  ]
+}
