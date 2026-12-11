@@ -9,7 +9,7 @@ declare module 'orca' {
     /** The focused workspace: the topic behind it and the sessions in the chosen scope. */
     'here.get': { input: { scope: Scope }; output: Here }
     /** Shows a session's tab, resuming it when its tab was closed. */
-    'session.open': { input: { sessionId: string; agent: string; workspaceId: string }; output: Done }
+    'session.open': { input: { sessionId: string; agent: string; workspaceId: string; terminalId?: string }; output: Done }
     'topic.link': { input: { path: string; topic: string }; output: Done }
     'runs.collect': { input: { automationId: string }; output: Done & { closed?: number; note?: string | null } }
     'runs.show': { input: { handle: string }; output: Done }
@@ -97,6 +97,8 @@ export type Session = {
   agent: string
   title: string
   workspaceId: string | null
+  /** The open tab that runs it, if any. */
+  terminalId?: string
   where: string
   updatedAt: number
   createdAt?: number

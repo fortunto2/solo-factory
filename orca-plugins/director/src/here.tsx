@@ -11,7 +11,7 @@ function SessionLine({ s, label, end }: { s: Pin | Session; label: string; end: 
       <Button variant="ghost" size="sm" tooltip={s.title} disabled={read(going) !== null} onPress={() => openSession(s)}>
         {clip(label || s.sessionId.slice(0, 8), 36)}
       </Button>
-      <Row gap="none">{end}</Row>
+      <Box direction="row" align="center" shrink={false}>{end}</Box>
     </Row>
   )
 }
