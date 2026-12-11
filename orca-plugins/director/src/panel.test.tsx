@@ -16,7 +16,7 @@ test('Here shows the topic of the focused tab and opens a session', async () => 
   })
   const view = await mount(panel, { host })
   assert.ok(view.find({ text: 'Faster checkout on mobile' }))
-  await view.press({ text: 'One-page form, step 2 merged' })
+  await view.press({ text: /^One-page form/ })
   assert.deepEqual(opened, ['s1'])
   assert.deepEqual(view.errors, [])
   await view.unmount()

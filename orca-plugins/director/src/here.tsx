@@ -21,31 +21,23 @@ import type { Here, Pin, Scope, Session } from './protocol'
 import { going, here, openRuns, openSession, openTopic, pin, pins, scope, setScope, unpin } from './state'
 import { clip, groupBy, plural, Section } from './ui'
 
-/** An open tab's state as a colour: working is blue, waiting on you is yellow, idle is plain. */
-const TONE: Record<NonNullable<Session['state']>, Tone> = {
-  working: 'accent',
-  blocked: 'warning',
-  waiting: 'warning',
-  done: 'neutral'
+/** What an open tab's agent is doing, as a word: the colour alone took a second look. Finished: nothing. */
+const STATE: Record<NonNullable<Session['state']>, [Tone, string] | null> = {
+  working: ['accent', 'working'],
+  blocked: ['warning', 'your move'],
+  waiting: ['warning', 'your move'],
+  done: null
 }
 
-/** One session: a press shows its tab (or resumes it); `end` is what sits on the right. Working is
- *  outlined blue, waiting on you yellow, finished plain; past the last day only the focused workspace's
- *  sessions are listed at all. */
+/** One session: its state word, then a press shows its tab (or resumes it); `end` sits on the right. */
 function SessionLine({ s, label, end }: { s: Pin | Session; label: string; end: OrcaNode }) {
-  const state = 'state' in s ? s.state : undefined
+  const mark = 'state' in s && s.state ? STATE[s.state] : null
   return (
     <Row justify="between" gap="xs">
-      <Box grow minWidth={0} direction="row">
-        <Button
-          variant={state === 'working' ? 'outline' : 'ghost'}
-          size="sm"
-          tone={state ? TONE[state] : 'neutral'}
-          tooltip={s.title}
-          disabled={read(going) !== null}
-          onPress={() => openSession(s)}
-        >
-          {clip(label || s.sessionId.slice(0, 8), 32)}
+      <Box grow minWidth={0} direction="row" align="center" gap="xs">
+        {mark ? <Badge tone={mark[0]}>{mark[1]}</Badge> : null}
+        <Button variant="ghost" size="sm" tooltip={s.title} disabled={read(going) !== null} onPress={() => openSession(s)}>
+          {clip(label || s.sessionId.slice(0, 8), mark ? 24 : 32)}
         </Button>
       </Box>
       <Box direction="row" align="center" shrink={false}>
@@ -144,18 +136,21 @@ function RunsRow({ name, list }: { name: string; list: Session[] }) {
 
 /** One workspace: a frame, its name, its sessions, then one folded row per automation. */
 function Group({ where, list, current, above }: { where: string; list: Session[]; current: boolean; above: boolean }) {
+  const [project, worktree] = where.split(' · ')
   return (
     <Box border={current ? 'accent' : true} radius="sm" padding="xs" direction="column" gap="none">
       <Row justify="between" gap="xs">
         <Row gap="xs">
-          <Text size="sm" weight="semibold" truncate>
-            {where || 'no workspace'}
+          <Text size="sm" weight="semibold">
+            {project || 'no workspace'}
           </Text>
-          {current ? <Badge tone="accent">you are here</Badge> : above ? <Badge>folder above</Badge> : null}
+          {worktree ? (
+            <Text size="sm" muted truncate>
+              {worktree}
+            </Text>
+          ) : null}
         </Row>
-        <Text size="xs" muted>
-          {plural(list.length, 'session')}
-        </Text>
+        {current ? <Badge>you are here</Badge> : above ? <Badge>folder above</Badge> : null}
       </Row>
       {list
         .filter((s) => !s.automation)
@@ -203,16 +198,6 @@ export function HereTab() {
               </Button>
             ))}
           </Row>
-        </Row>
-        <Row gap="xs" wrap>
-          <Text size="xs" muted>
-            Open tabs:
-          </Text>
-          <Badge tone="accent">working</Badge>
-          <Badge tone="warning">waits for you</Badge>
-          <Text size="xs" muted>
-            plain: finished
-          </Text>
         </Row>
         {groupBy(h?.sessions ?? [], (s) => s.where).map(([where, list]) => (
           <Group
