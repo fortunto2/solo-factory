@@ -121,7 +121,7 @@ The catalogue of loop constructions — failing test, curl script, CLI+snapshot 
 
 ## Sensors: checking the work after the agent acts
 
-Everything in the three components is **feedforward**: it steers the agent before it acts. Most of solo-factory is feedforward too: 57 skills, 2 agents, rules, stack templates. Böckeler's follow-up ([Harness engineering for coding agent users](https://martinfowler.com/articles/harness-engineering.html), April 2026) names the gap. Feedback alone gives an agent that repeats mistakes; feedforward alone gives one that encodes rules and never learns whether they worked.
+Everything in the three components is **feedforward**: it steers the agent before it acts. Most of solo-factory is feedforward too: 70+ skills, 2 agents, rules, stack templates. Böckeler's follow-up ([Harness engineering for coding agent users](https://martinfowler.com/articles/harness-engineering.html), April 2026) names the gap. Feedback alone gives an agent that repeats mistakes; feedforward alone gives one that encodes rules and never learns whether they worked.
 
 Sensors are the feedback half: they observe after the agent acts, so a mistake gets corrected before it reaches you. The contract is `rules/harness-sensors.md`, the reasoning and measurements are in `docs/harness-sensors.md`.
 
