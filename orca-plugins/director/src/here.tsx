@@ -168,30 +168,14 @@ function Group({ where, list, current }: { where: string; list: Session[]; curre
   )
 }
 
-/** While a switch loads: what is shown belongs to the tab you left, so it says where it is going. */
-function Switching({ to, h }: { to: string; h: Here | null }) {
-  return (
-    <Box border radius="md" padding="sm" direction="column" gap="xs">
-      <Row gap="xs">
-        <Spinner label="Loading" labelHidden />
-        <Text size="sm" weight="semibold">{`Opening ${to}…`}</Text>
-      </Row>
-      {h ? <Text size="xs" muted>{`Was: ${h.worktree ?? ''}`}</Text> : null}
-    </Box>
-  )
-}
-
 export function HereTab() {
   const h = read(here)
   const sc = read(scope)
-  const to = read(going)
   const scopes: Scope[] = ['Workspace', 'Project', 'All']
   return (
     <Stack gap="md">
       <Pinned />
-      {to !== null ? (
-        <Switching to={to} h={h} />
-      ) : h ? (
+      {h ? (
         <Task h={h} />
       ) : (
         <Text size="sm" muted>

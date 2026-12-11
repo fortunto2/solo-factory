@@ -26,11 +26,14 @@ const EVERY_MS = 10 * 60 * 1000
 
 export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(plugin.on('board.changed', (s) => set(snap, s)))
-  // Fires on every tab rename too (agents retitle their tabs all the time): reload only when the
-  // focused workspace differs from the one shown.
+  // Fires on every tab rename too (agents retitle their tabs all the time), and with no workspace
+  // when focus leaves them all (a side chat): reload only when another workspace is focused.
+  let target: string | undefined
   ctx.subscriptions.push(
     on('workspace.changed', (e) => {
-      if (e.context?.workspaceId === read(here)?.workspaceId) return
+      const ws = e.context?.workspaceId
+      if (!ws || ws === (target ?? read(here)?.workspaceId)) return // target: the last one asked for
+      target = ws
       set(going, e.context?.displayName || 'the new tab')
       void loadHere()
     })
@@ -48,6 +51,7 @@ export default function Panel() {
   const { board, at, error } = read(snap)
   const busy = read(loading)
   const note = read(flash)
+  const to = read(going)
   const red = board?.totals.red ?? 0
   const decide = board?.decisions.length ?? 0
   return (
@@ -55,9 +59,18 @@ export default function Panel() {
       <Row justify="between">
         <Row gap="xs">
           <Heading level={3}>Director</Heading>
-          {at ? <RelativeTime at={at} format="short" muted /> : null}
+          {/* One fixed slot for what is happening now, so nothing below moves when it changes. */}
+          {to !== null ? (
+            <Text size="xs" tone="accent" truncate>{`Opening ${to}…`}</Text>
+          ) : note ? (
+            <Text size="xs" tone="accent" truncate>
+              {note}
+            </Text>
+          ) : at ? (
+            <RelativeTime at={at} format="short" muted />
+          ) : null}
         </Row>
-        {busy ? (
+        {busy || to !== null ? (
           <Spinner label="Refreshing" labelHidden />
         ) : (
           <IconButton icon="refresh" label="Refresh" size="xs" variant="ghost" onPress={reloadAll} />
@@ -67,11 +80,6 @@ export default function Panel() {
         <Callout tone="danger" title="director failed">
           {error}
         </Callout>
-      ) : null}
-      {note ? (
-        <Text size="xs" tone="accent">
-          {note}
-        </Text>
       ) : null}
       <Tabs label="Director views" value={read(view)} onChange={(v) => set(view, v)}>
         <Tab value="Here" label="Here">
