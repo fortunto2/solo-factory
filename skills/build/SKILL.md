@@ -230,6 +230,10 @@ If instructed to use Android Emulator in the pipeline prompt:
 
 ### 6. Complete Task
 
+**One reviewable step.** A task commit carries one change a person can check at once. Over ~200
+changed lines (lock and generated files aside), split the task in plan.md into sub-tasks and commit
+each on its own; a large diff is reviewed by nobody, so its mistakes ship.
+
 **Commit** (following commit strategy):
 ```bash
 git add {specific files changed}
