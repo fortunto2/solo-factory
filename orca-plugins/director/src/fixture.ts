@@ -12,16 +12,18 @@ export const board: Board = {
   decisions: [
     {
       late: 6, ref: 'payments-eu', what: 'Pick the payment provider for EU: two quotes are in',
-      due: '2026-11-05', age: 22, default: null, expires: '2026-11-26',
+      due: '2026-11-05', age: 22, fallback: 'nothing set, 2026-11-26',
       topic: 'payments-eu', cmd: 'director show payments-eu'
     },
     {
       late: 0, ref: '2026-12-10#12', what: 'analytics counter missing on 2 pages',
-      due: null, age: 1, default: 'add the counter in the next run', expires: '2026-12-17',
+      due: null, age: 1, fallback: 'add the counter in the next run, 2026-12-17',
       topic: null, cmd: 'asks | grep -F -- "2026-12-10#12"'
     }
   ],
   asks_total: 12,
+  totals: { kept: 14, back: 2, red: 1, run_tabs: 3 },
+  windows: { loops: 'last 24 h', bets: 'resolve within 3 days', brain: 'today, yesterday' },
   brain: [{ kind: 'handoff', title: 'Release 1.1 blocked on store privacy labels', path: '3-inbox/x.md' }],
   bets: [
     { id: 'h017', product: 'shop', claim: 'one-page checkout lifts completion', good: 'up', deadline: '2026-12-13', overdue: false, baseline: 58, current: 63 },

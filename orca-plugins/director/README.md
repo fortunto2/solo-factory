@@ -24,7 +24,7 @@ name on PATH); it must answer:
 
 | Call | Prints |
 |------|--------|
-| `director --json` | the board: `loops`, `decisions`, `asks_total`, `automations`, `runs`, `bets`, `brain`, `run_starts` |
+| `director --json` | the board: `loops`, `decisions`, `asks_total`, `totals`, `windows`, `automations`, `runs`, `bets`, `brain`, `run_starts` |
 | `director here <worktree-path> [--sessions a,b]` | `{worktree, parent, topic, topics}` for that tab |
 | `director link <worktree-path> <topic-id>` | `{ok}`: remember which topic a worktree works on |
 | `director collect <automation-id>` | `{ok, note, closed}`: write the runs' reports into one note, close done tabs |

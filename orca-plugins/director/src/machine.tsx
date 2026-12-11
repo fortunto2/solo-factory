@@ -29,11 +29,11 @@ function Runs({ g }: { g: RunGroup }) {
 
 export function MachineTab({ b }: { b: Board }) {
   const runs = b.runs ?? []
-  const open = runs.reduce((n, g) => n + g.tabs.length, 0)
+  const open = b.totals.run_tabs ?? 0
   return (
     <Stack gap="md">
       <Stack gap="xs">
-        <Section title="Loops" note="last 24 h" />
+        <Section title="Loops" note={b.windows.loops} />
         <Table
           label="Loops"
           columns={[
@@ -59,7 +59,7 @@ export function MachineTab({ b }: { b: Board }) {
       </Stack>
 
       <Stack gap="xs">
-        <Section title="Bets" note="resolve within 3 days" />
+        <Section title="Bets" note={b.windows.bets} />
         <Table
           label="Bets"
           emptyText="No bet resolves soon"
@@ -80,7 +80,7 @@ export function MachineTab({ b }: { b: Board }) {
       </Stack>
 
       <Stack gap="xs">
-        <Section title="Notes between agents" note="today, yesterday" />
+        <Section title="Notes between agents" note={b.windows.brain} />
         <Table
           label="Notes between agents"
           emptyText="No decision or handoff today"

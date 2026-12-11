@@ -42,8 +42,8 @@ export type Decision = {
   what: string
   due: string | null
   age: number
-  default: string | null
-  expires: string | null
+  /** What happens if you do nothing, as a sentence. */
+  fallback: string
   topic: string | null
   cmd: string
 }
@@ -84,7 +84,10 @@ export type Board = {
   bets?: Bet[]
   automations?: Automation[]
   runs?: RunGroup[]
-  run_starts?: { automation: string; workspace: string | null; at: number }[]
+  /** A session created in `path` between `from` and `to` (ms) belongs to that automation's run. */
+  run_starts?: { automation: string; path: string | null; from: number; to: number }[]
+  totals: { kept: number; back: number; red?: number; run_tabs?: number }
+  windows: { loops: string; bets: string; brain: string }
 }
 
 export type TopicRef = { id: string; title: string }

@@ -1,14 +1,14 @@
 // Tab "Here": pinned sessions, the tab you are in (its topic), sessions in a scope.
-import { Box, Button, Heading, IconButton, KeyValue, read, RelativeTime, Row, Select, set, Stack, Text, type OrcaNode } from 'orca'
+import { Box, Button, Heading, IconButton, KeyValue, read, RelativeTime, Row, Select, set, Spinner, Stack, Text, type OrcaNode } from 'orca'
 import type { Here, Pin, Scope, Session } from './protocol'
-import { here, linkTopic, openRuns, openSession, openTopic, pin, pins, scope, setScope, unpin } from './state'
+import { going, here, linkTopic, openRuns, openSession, openTopic, pin, pins, scope, setScope, unpin } from './state'
 import { clip, groupBy, plural, Section } from './ui'
 
 /** One session: a press shows it; `end` is what sits on the right. */
 function SessionLine({ s, label, end }: { s: Pin | Session; label: string; end: OrcaNode }) {
   return (
     <Row justify="between" gap="xs">
-      <Button variant="ghost" size="sm" tooltip={s.title} onPress={() => openSession(s)}>
+      <Button variant="ghost" size="sm" tooltip={s.title} disabled={read(going) !== null} onPress={() => openSession(s)}>
         {clip(label || s.sessionId.slice(0, 8), 36)}
       </Button>
       <Row gap="none">{end}</Row>
@@ -125,14 +125,28 @@ function Group({ list }: { list: Session[] }) {
   )
 }
 
+/** While a switch loads: what is shown belongs to the tab you left, so it goes grey and says so. */
+function Switching({ to, h }: { to: string; h: Here | null }) {
+  return (
+    <Box border radius="md" padding="sm" direction="column" gap="xs">
+      <Row gap="xs">
+        <Spinner label="Loading" labelHidden />
+        <Text size="sm" weight="semibold">{`Opening ${to}…`}</Text>
+      </Row>
+      {h ? <Text size="xs" muted>{`Was: ${h.topic?.title ?? h.worktree ?? ''}`}</Text> : null}
+    </Box>
+  )
+}
+
 export function HereTab() {
   const h = read(here)
   const sc = read(scope)
+  const to = read(going)
   const scopes: Scope[] = ['Workspace', 'Project', 'All']
   return (
     <Stack gap="md">
       <Pinned />
-      {h ? <Card h={h} /> : <Text size="sm" muted>Reading the focused tab…</Text>}
+      {to !== null ? <Switching to={to} h={h} /> : h ? <Card h={h} /> : <Text size="sm" muted>Reading the focused tab…</Text>}
       {h?.error ? <Text size="xs" tone="danger">{h.error}</Text> : null}
       <Stack gap="xs">
         <Row justify="between">

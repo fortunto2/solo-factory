@@ -4,7 +4,7 @@ import { Callout, Heading, IconButton, on, plugin, read, RelativeTime, Row, set,
 import { DecideTab } from './decide'
 import { HereTab } from './here'
 import { MachineTab } from './machine'
-import { flash, here, loadHere, loading, refresh, reloadAll, snap, view } from './state'
+import { flash, going, here, loadHere, loading, refresh, reloadAll, snap, view } from './state'
 
 const EVERY_MS = 10 * 60 * 1000
 
@@ -14,7 +14,9 @@ export function setup(ctx: PanelContext): void {
   // focused workspace differs from the one shown.
   ctx.subscriptions.push(
     on('workspace.changed', (e) => {
-      if (e.context?.workspaceId !== read(here)?.workspaceId) void loadHere()
+      if (e.context?.workspaceId === read(here)?.workspaceId) return
+      set(going, e.context?.displayName || 'the new tab')
+      void loadHere()
     })
   )
   void loadHere() // fast (well under a second); never waits for the board
@@ -30,7 +32,7 @@ export default function Panel() {
   const { board, at, error } = read(snap)
   const busy = read(loading)
   const note = read(flash)
-  const red = (board?.automations ?? []).filter((a) => a.red).length + (board?.runs ?? []).reduce((n, g) => n + g.failed, 0)
+  const red = board?.totals.red ?? 0
   const decide = board?.decisions.length ?? 0
   return (
     <Stack gap="sm">

@@ -139,14 +139,13 @@ async function listSessions(
     }))
 }
 
-/** Marks sessions an automation run started: same worktree path (runs name it `<repo>::<path>`,
- *  sessions by Orca identity), created within 3 minutes of the run's start. */
+/** Marks the sessions an automation run started, by the windows the board gives. */
 function markRuns(list: Session[], board: Board | null, byId: Map<string, Ws & { path?: string }>): Session[] {
   const starts = board?.run_starts ?? []
   return list.map((s) => {
     const path = s.workspaceId ? byId.get(s.workspaceId)?.path : undefined
     const hit = starts.find(
-      (r) => !!path && r.workspace?.split('::').pop() === path && Math.abs((s.createdAt ?? 0) - r.at) < 180_000
+      (r) => !!path && r.path === path && (s.createdAt ?? 0) >= r.from && (s.createdAt ?? 0) <= r.to
     )
     return hit ? { ...s, automation: hit.automation } : s
   })

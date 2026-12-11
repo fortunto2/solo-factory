@@ -6,6 +6,8 @@ import type { Decision, Here, Pin, Scope, Session, Snapshot } from './protocol'
 export const snap = atom<Snapshot>({ board: null, at: null, error: null })
 export const here = atom<Here | null>('here', null, { persist: 'plugin' })
 export const loading = atom(false)
+/** The workspace Here is switching to, while what it shows still belongs to the previous one. */
+export const going = atom<string | null>(null)
 export const flash = atom<string | null>(null)
 export const view = atom('view', 'Here', { persist: 'plugin' })
 export const scope = atom<Scope>('scope', 'Project', { persist: 'plugin' })
@@ -55,6 +57,7 @@ export async function loadHere(): Promise<void> {
     await inFlight
   } finally {
     inFlight = null
+    set(going, null)
   }
 }
 

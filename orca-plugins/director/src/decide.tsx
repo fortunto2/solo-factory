@@ -6,8 +6,6 @@ import { clip, Section } from './ui'
 
 function Broken({ b }: { b: Board }) {
   const red = (b.automations ?? []).filter((a) => a.red)
-  const loops = b.loops.reduce((n, l) => n + l.improved, 0)
-  const back = b.loops.reduce((n, l) => n + l.reverted, 0)
   return (
     <Stack gap="xs">
       {red.map((a) => (
@@ -23,7 +21,7 @@ function Broken({ b }: { b: Board }) {
         </Row>
       ))}
       <Text size="xs" tone="success">
-        {`${red.length ? 'Other loops fine' : 'Nothing broke'}: ${loops} changes kept, ${back} rolled back in 24 h`}
+        {`${red.length ? 'Other loops fine' : 'Nothing broke'}: ${b.totals.kept} changes kept, ${b.totals.back} rolled back, ${b.windows.loops}`}
       </Text>
     </Stack>
   )
@@ -31,7 +29,6 @@ function Broken({ b }: { b: Board }) {
 
 function Row1({ d }: { d: Decision }) {
   const open = read(openRow) === d.ref
-  const fallback = d.default ? `${d.default}${d.expires ? `, ${d.expires}` : ''}` : d.expires ? `the loop applies its default after ${d.expires}` : 'nothing set'
   return (
     <Box border radius="sm" paddingX="xs" direction="column" gap="none">
       <Row gap="xs">
@@ -43,7 +40,7 @@ function Row1({ d }: { d: Decision }) {
       {open ? (
         <Stack gap="xs">
           <Text size="xs">{d.what}</Text>
-          <Text size="xs" muted>{`If you do nothing: ${fallback}`}</Text>
+          <Text size="xs" muted>{`If you do nothing: ${d.fallback}`}</Text>
           <Row gap="xs">
             {d.topic ? <Button size="xs" icon="terminal" onPress={() => openTopic(d.topic as string)}>Open topic</Button> : null}
             <Button size="xs" variant="outline" icon="copy" tooltip={d.cmd} onPress={() => copy(d)}>Copy command</Button>
