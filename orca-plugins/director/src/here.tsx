@@ -113,7 +113,7 @@ function SessionRow({ s }: { s: Session }) {
   return (
     <SessionLine
       s={s}
-      label={s.title && `${s.terminalId ? '● ' : ''}${s.title}`}
+      label={s.title}
       end={
         <>
           <RelativeTime at={s.updatedAt} format="short" muted />
@@ -206,12 +206,12 @@ export function HereTab() {
         </Row>
         <Row gap="xs" wrap>
           <Text size="xs" muted>
-            ● open tab:
+            Open tabs:
           </Text>
           <Badge tone="accent">working</Badge>
           <Badge tone="warning">waits for you</Badge>
           <Text size="xs" muted>
-            plain: finished today
+            plain: finished
           </Text>
         </Row>
         {groupBy(h?.sessions ?? [], (s) => s.where).map(([where, list]) => (

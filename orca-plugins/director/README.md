@@ -7,8 +7,8 @@ panel with three tabs, one question each.
   whose move), nothing when it does not; sessions by Workspace / Project / All, one frame per
   worktree, the focused one marked. A session belongs to the worktree of its open tab, a resumed chat
   shows once, and colour is what its agent does (blue working, yellow waiting on you). Runs of one
-  automation fold into one row. Project and All list the last day only (plus tabs working or
-  waiting now); Workspace lists the focused worktree's whole history. A click jumps to the session's open tab; a closed one is resumed.
+  automation fold into one row. Only chats with an open tab are listed (closing a tab in Orca drops it;
+  a pin resumes one); Project and All keep the last day of them, plus tabs working or waiting now. A click jumps to the session's open tab; a closed one is resumed.
 - **Decide**: what broke, and what waits on me? Red automations with Run now, then the top of your
   asks queue, one line each; a press opens the row (detail, what happens if you do nothing, copy
   the command).

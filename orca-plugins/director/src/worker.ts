@@ -190,9 +190,9 @@ async function listSessions(
           title: cleanTitle(s.title) || `${s.agent} session`
         }
       })
-      // The last day only (Rustam, 2026-12-12: older chats filled the pane); kept past it: a tab working or
-      // waiting on him now, and everything in the focused workspace.
-      .filter((s) => s.updatedAt >= since || (s.state && s.state !== 'done') || s.workspaceId === workspaceId)
+      // Open tabs only (Rustam, 2026-12-12: a chat closed in Orca is done with; a pin resumes one), and of
+      // those the last day, unless it works or waits on him now or sits in the focused workspace.
+      .filter((s) => s.terminalId && (s.updatedAt >= since || s.state !== 'done' || s.workspaceId === workspaceId))
       .filter((s) => scope === 'All' || scoped.has(s.workspaceId ?? ''))
       .sort((x, y) => Number(!!y.terminalId) - Number(!!x.terminalId) || y.updatedAt - x.updatedAt)
       .filter((s) => {
