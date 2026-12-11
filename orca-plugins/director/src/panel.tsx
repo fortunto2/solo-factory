@@ -1,22 +1,6 @@
 // The director's panel: three tabs, one question each. Here: where am I? Decide: what broke and what
 // waits on me? Machine: how do the agents work? Every number comes from harness/bin/director.
-import {
-  Callout,
-  Heading,
-  IconButton,
-  on,
-  plugin,
-  read,
-  RelativeTime,
-  Row,
-  set,
-  Spinner,
-  Stack,
-  Tab,
-  Tabs,
-  Text,
-  type PanelContext
-} from 'orca'
+import { Callout, Heading, IconButton, on, plugin, read, RelativeTime, Row, set, Stack, Tab, Tabs, Text, type PanelContext } from 'orca'
 import { DecideTab } from './decide'
 import { HereTab } from './here'
 import { MachineTab } from './machine'
@@ -59,22 +43,17 @@ export default function Panel() {
       <Row justify="between">
         <Row gap="xs">
           <Heading level={3}>Director</Heading>
-          {/* One fixed slot for what is happening now, so nothing below moves when it changes. */}
-          {to !== null ? (
-            <Text size="xs" tone="accent" truncate>{`Opening ${to}…`}</Text>
-          ) : note ? (
+          {/* One fixed slot for what is happening now, all plain text of one height, and the refresh
+              button never swapped for a spinner: nothing in the header or below it changes size. */}
+          {to !== null || note || busy ? (
             <Text size="xs" tone="accent" truncate>
-              {note}
+              {to !== null ? `Opening ${to}…` : note || 'Refreshing…'}
             </Text>
           ) : at ? (
             <RelativeTime at={at} format="short" muted />
           ) : null}
         </Row>
-        {busy || to !== null ? (
-          <Spinner label="Refreshing" labelHidden />
-        ) : (
-          <IconButton icon="refresh" label="Refresh" size="xs" variant="ghost" onPress={reloadAll} />
-        )}
+        <IconButton icon="refresh" label="Refresh" size="xs" variant="ghost" disabled={busy || to !== null} onPress={reloadAll} />
       </Row>
       {error ? (
         <Callout tone="danger" title="director failed">
