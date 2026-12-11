@@ -29,21 +29,25 @@ const TONE: Record<NonNullable<Session['state']>, Tone> = {
   done: 'neutral'
 }
 
-/** One session: a press shows its tab (or resumes it); `end` is what sits on the right. */
+/** One session: a press shows its tab (or resumes it); `end` is what sits on the right. Working is
+ *  outlined blue, waiting on you yellow, finished plain; past the last day only the focused workspace's
+ *  sessions are listed at all. */
 function SessionLine({ s, label, end }: { s: Pin | Session; label: string; end: OrcaNode }) {
   const state = 'state' in s ? s.state : undefined
   return (
     <Row justify="between" gap="xs">
-      <Button
-        variant="ghost"
-        size="sm"
-        tone={state ? TONE[state] : 'neutral'}
-        tooltip={s.title}
-        disabled={read(going) !== null}
-        onPress={() => openSession(s)}
-      >
-        {clip(label || s.sessionId.slice(0, 8), 36)}
-      </Button>
+      <Box grow minWidth={0} direction="row">
+        <Button
+          variant={state === 'working' ? 'outline' : 'ghost'}
+          size="sm"
+          tone={state ? TONE[state] : 'neutral'}
+          tooltip={s.title}
+          disabled={read(going) !== null}
+          onPress={() => openSession(s)}
+        >
+          {clip(label || s.sessionId.slice(0, 8), 32)}
+        </Button>
+      </Box>
       <Box direction="row" align="center" shrink={false}>
         {end}
       </Box>
@@ -63,8 +67,8 @@ function Pinned() {
           label={p.title}
           end={
             <>
-              <Text size="xs" muted truncate>
-                {p.where}
+              <Text size="xs" muted>
+                {clip(p.where, 14)}
               </Text>
               <IconButton icon="close" label="Unpin" size="xs" variant="ghost" onPress={() => unpin(p.sessionId)} />
             </>
@@ -207,7 +211,7 @@ export function HereTab() {
           <Badge tone="accent">working</Badge>
           <Badge tone="warning">waits for you</Badge>
           <Text size="xs" muted>
-            plain: idle or closed
+            plain: finished today
           </Text>
         </Row>
         {groupBy(h?.sessions ?? [], (s) => s.where).map(([where, list]) => (

@@ -123,8 +123,8 @@ function cleanTitle(t: string): string {
  *  (older sessions only in their own workspace). */
 const LIMITS: Record<Scope, { fetch: number; perWs: number; days: number }> = {
   Workspace: { fetch: 12, perWs: 12, days: 0 },
-  Project: { fetch: 4, perWs: 4, days: 14 },
-  All: { fetch: 200, perWs: 3, days: 14 }
+  Project: { fetch: 4, perWs: 4, days: 1 },
+  All: { fetch: 200, perWs: 3, days: 1 }
 }
 const MAX_SESSIONS = 24
 
@@ -178,40 +178,45 @@ async function listSessions(
   const per = new Map<string, number>()
   const seen = new Set<string>()
   const since = lim.days ? Date.now() - lim.days * 86_400_000 : 0
-  return rows
-    .map((s) => {
-      const tab = live.get(s.sessionId)
-      return {
-        ...s,
-        workspaceId: tab?.workspaceId ?? s.workspaceId,
-        terminalId: tab?.terminalId,
-        state: tab?.state,
-        title: cleanTitle(s.title) || `${s.agent} session`
-      }
-    })
-    .filter((s) => (s.terminalId || s.updatedAt >= since) && (scope === 'All' || scoped.has(s.workspaceId ?? '')))
-    .sort((x, y) => Number(!!y.terminalId) - Number(!!x.terminalId) || y.updatedAt - x.updatedAt)
-    .filter((s) => {
-      // A resumed chat starts a new session with the same first message: show it once, the open or newest one.
-      const k = s.workspaceId ?? ''
-      if (seen.has(`${k}\n${s.title}`)) return false
-      seen.add(`${k}\n${s.title}`)
-      per.set(k, (per.get(k) ?? 0) + 1)
-      return (per.get(k) ?? 0) <= lim.perWs
-    })
-    .slice(0, MAX_SESSIONS)
-    .sort((x, y) => y.updatedAt - x.updatedAt)
-    .map((s) => ({
-      sessionId: s.sessionId,
-      agent: s.agent,
-      title: s.title,
-      workspaceId: s.workspaceId,
-      ...(s.terminalId ? { terminalId: s.terminalId, state: s.state } : {}), // undefined is not JSON
-      where: (s.workspaceId && byId.get(s.workspaceId)?.name) || s.branch || '',
-      updatedAt: s.updatedAt,
-      ...(s.createdAt ? { createdAt: s.createdAt } : {}),
-      running: s.running || !!s.terminalId
-    }))
+  return (
+    rows
+      .map((s) => {
+        const tab = live.get(s.sessionId)
+        return {
+          ...s,
+          workspaceId: tab?.workspaceId ?? s.workspaceId,
+          terminalId: tab?.terminalId,
+          state: tab?.state,
+          title: cleanTitle(s.title) || `${s.agent} session`
+        }
+      })
+      // The last day only (Rustam, 2026-12-12: older chats filled the pane); kept past it: a tab working or
+      // waiting on him now, and everything in the focused workspace.
+      .filter((s) => s.updatedAt >= since || (s.state && s.state !== 'done') || s.workspaceId === workspaceId)
+      .filter((s) => scope === 'All' || scoped.has(s.workspaceId ?? ''))
+      .sort((x, y) => Number(!!y.terminalId) - Number(!!x.terminalId) || y.updatedAt - x.updatedAt)
+      .filter((s) => {
+        // A resumed chat starts a new session with the same first message: show it once, the open or newest one.
+        const k = s.workspaceId ?? ''
+        if (seen.has(`${k}\n${s.title}`)) return false
+        seen.add(`${k}\n${s.title}`)
+        per.set(k, (per.get(k) ?? 0) + 1)
+        return (per.get(k) ?? 0) <= lim.perWs
+      })
+      .slice(0, MAX_SESSIONS)
+      .sort((x, y) => y.updatedAt - x.updatedAt)
+      .map((s) => ({
+        sessionId: s.sessionId,
+        agent: s.agent,
+        title: s.title,
+        workspaceId: s.workspaceId,
+        ...(s.terminalId ? { terminalId: s.terminalId, state: s.state } : {}), // undefined is not JSON
+        where: (s.workspaceId && byId.get(s.workspaceId)?.name) || s.branch || '',
+        updatedAt: s.updatedAt,
+        ...(s.createdAt ? { createdAt: s.createdAt } : {}),
+        running: s.running || !!s.terminalId
+      }))
+  )
 }
 
 /** Marks the sessions an automation run started, by the windows the board gives. */
