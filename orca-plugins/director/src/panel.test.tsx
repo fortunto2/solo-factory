@@ -16,8 +16,10 @@ test('Here shows the topic of the focused tab and opens a session', async () => 
   })
   const view = await mount(panel, { host })
   assert.ok(view.find({ text: 'Faster checkout on mobile' }))
-  await view.press({ label: /^One-page form/ })
-  assert.deepEqual(opened, ['s1'])
+  await view.selectItem({ type: 'Tree' }, 's:s1') // an arrow key landing on it
+  assert.deepEqual(opened, []) // not yet: quick arrow presses pass over rows
+  await new Promise((r) => setTimeout(r, 400))
+  assert.deepEqual(opened, ['s1']) // a pause opens it
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
@@ -26,7 +28,8 @@ test('a tab without a task shows only its sessions, framed by workspace', async 
   const host = mockHost({ requests: { 'board.cached': () => snap, 'board.refresh': () => snap, 'here.get': () => hereBare } })
   const view = await mount(panel, { host })
   assert.equal(view.find({ text: 'THIS TAB WORKS ON' }), null)
-  assert.ok(view.find({ text: 'you are here' }))
+  const items = view.find({ type: 'Tree' })?.props.items as { description?: string }[]
+  assert.ok(items.some((i) => i.description === 'you are here'))
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })

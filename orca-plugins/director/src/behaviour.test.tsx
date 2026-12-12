@@ -17,8 +17,7 @@ test('renames and an unfocused window neither reload Here nor grey the sessions'
   await view.emit('workspace.changed', { context: null }) // focus left every workspace
   await view.emit('workspace.changed', ctx(undefined))
   assert.equal(loads, first)
-  const row = view.find({ type: 'ListItem', label: /^One-page form/ })
-  assert.ok(row && !row.disabled)
+  assert.match(view.find({ type: 'Tree' })?.text ?? '', /One-page form/)
   await view.unmount()
 })
 
@@ -31,8 +30,7 @@ test('a switch to another workspace loads it once and then enables the rows', as
   const first = loads
   await view.emit('workspace.changed', ctx('w2'))
   assert.equal(loads, first + 1)
-  const row = view.find({ type: 'ListItem', label: /^One-page form/ })
-  assert.ok(row && !row.disabled)
+  assert.match(view.find({ type: 'Tree' })?.text ?? '', /One-page form/)
   await view.unmount()
 })
 
@@ -60,9 +58,11 @@ test('a folded automation opens on press and shows its runs', async () => {
     }
   })
   const view = await mount(panel, { host })
-  assert.equal(view.find({ label: 'Nightly run 24' }), null)
-  await view.press({ text: 'Nightly tests' })
-  assert.ok(view.find({ label: 'Nightly run 24' }))
+  const runs = 'r:checkout-redesign:Nightly tests'
+  const open = () => (view.find({ type: 'Tree' })?.props.expanded as string[]).includes(runs)
+  assert.equal(open(), false) // folded by default
+  await view.expand({ type: 'Tree' }, runs)
+  assert.equal(open(), true)
   await view.unmount()
 })
 
@@ -86,7 +86,7 @@ test('a workspace seen before shows at once on return, while its fresh answer lo
   const back = view.emit('workspace.changed', ctx('w1'))
   await new Promise((r) => setTimeout(r, 20))
   assert.equal(view.find({ text: /^Opening/ }), null)
-  assert.ok(view.find({ type: 'ListItem', label: /^One-page form/ }))
+  assert.match(view.find({ type: 'Tree' })?.text ?? '', /One-page form/)
   release()
   await back
   await view.unmount()

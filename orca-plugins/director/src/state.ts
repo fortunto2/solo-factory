@@ -12,7 +12,6 @@ export const flash = atom<string | null>(null)
 export const view = atom('view', 'Here', { persist: 'plugin' })
 export const scope = atom<Scope>('scope', 'Project', { persist: 'plugin' })
 export const openRow = atom<string | null>(null)
-export const openRuns = atom<string | null>(null)
 export const pins = atom<Pin[]>('pins', [], { persist: 'storage' })
 
 export function say(text: string): void {

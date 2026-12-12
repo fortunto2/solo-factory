@@ -63,11 +63,9 @@ export default function Panel() {
           button never swapped for a spinner, so nothing changes size. */}
       <Box border="accent" radius="md" paddingX="sm" paddingY="xs" direction="column" gap="none">
         <Heading level={1}>{project ? `${dot(project)} ${project}` : 'No workspace'}</Heading>
-        {worktree ? (
-          <Text size="sm" muted truncate>
-            {worktree}
-          </Text>
-        ) : null}
+        <Text size="sm" muted truncate>
+          {worktree || '\u00a0' /* the line stays, so the plate keeps its height */}
+        </Text>
       </Box>
       <Row justify="between">
         {to !== null || note || busy ? (

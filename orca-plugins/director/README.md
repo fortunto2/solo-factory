@@ -3,13 +3,14 @@
 A view from above over many agent tabs in [Orca](https://github.com/stablyai/orca): a right-sidebar
 panel with three tabs, one question each.
 
-- **Here**: pinned sessions; the task behind the focused worktree when the CLI knows one (next step,
-  whose move), nothing when it does not; sessions by Workspace / Project / All, one frame per
-  worktree, named by its folder (a nested checkout as outer/inner, a worktree as checkout · name), the
-  focused one marked; workspaces whose folders hold the focused one are listed too, as folder above. A session belongs to the worktree of its open tab, a resumed chat
-  shows once, and colour is what its agent does (blue working, yellow waiting on you). Runs of one
-  automation fold into one row. Only chats with an open tab are listed (closing a tab in Orca drops it;
-  a pin resumes one); Project and All keep the last day of them, plus tabs working or waiting now. A click jumps to the session's open tab; a closed one is resumed.
+- **Here**: the focused project on a plate above the tabs (a colour dot per project, worktree under
+  it); then one keyboard tree: Pinned, and one branch per workspace of the scope (Workspace / Project
+  / All) named by its folder (a nested checkout as outer/inner, a worktree as checkout · name), with
+  the folders above the focused one listed too. Arrow keys walk it and a pause on a chat opens its
+  tab (Enter or a click at once); Space is left alone. Only chats with an open tab are listed, in a
+  fixed order (by name, then start), each marked working or your move; Project and All keep the last
+  day. A workspace seen before shows at once on return. The task behind the focused worktree, when
+  the CLI knows one, sits below.
 - **Decide**: what broke, and what waits on me? Red automations with Run now, then the top of your
   asks queue, one line each; a press opens the row (detail, what happens if you do nothing, copy
   the command).
