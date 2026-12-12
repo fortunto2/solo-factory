@@ -70,6 +70,19 @@ breakdown had not.
 
 Reviewer must not be told what the answer should be, and must not edit the paper.
 
+**Findings ledger.** Keep `review/findings.md`, one row per finding: id, severity, file:line,
+what is wrong, status. Status moves `open` to `fixed` (say what changed), `answered` (the
+text now handles it, with where) or `rejected` (with the recomputation that shows the finding
+wrong). The writer sets the status; only the next fresh reviewer may close a row, by
+re-checking it against the new files. A row closed by the author alone does not count. An
+open BLOCKER stops the submission; an open SHOULD needs an `answered` or `rejected` row. A
+reviewer reports only what it traced to a file or a recomputation; a value it cannot find is
+a question for the writer, not a finding.
+
+**Literal against derived.** A number typed by hand in one place and generated from data in
+another is a SHOULD even when the two agree today: the next rescan splits them. Generate
+both, or reference one.
+
 ## 5. Claim audit lenses (what the reviewer looks for)
 
 | Failure | Example |

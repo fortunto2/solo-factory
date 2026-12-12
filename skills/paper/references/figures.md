@@ -29,6 +29,16 @@ records, which method), the uncertainty definition and n. A reader who skips the
 understands the figure from the caption alone. No title inside the image; the caption is
 the title.
 
+## Figure arc (the paper's story)
+
+Judge the set of figures against the one-sentence claim, not each alone. Figure 1 shows the
+claim itself as data (scope and result), not the architecture. Then mechanism, evidence,
+robustness, application. A panel that neither states, supports nor bounds the figure's message
+moves to another figure or to the supplement. Before drafting, have a fresh reviewer read the
+abstract and the figure deck and answer: would Figure 1 make an editor send this out for
+review; which panel sits in the wrong figure; which analysis is missing (run it); what to cut.
+Act on each answer, then ask again.
+
 ## Chart choice
 
 | Data | Chart |
@@ -77,6 +87,30 @@ mpl.rcParams.update({
 })
 ```
 
+## Correctness and legibility rules
+
+- **Titles and claims hold for every row.** A sentence-title is tested against each category
+  plotted; if one contradicts it, qualify ("on 3 of 4 pairs") or describe instead.
+- **Excluded or flagged rows** are omitted, or drawn open and named in the key; they never
+  enter a summary statistic beside the included ones.
+- **Non-comparable conditions** (different n, budget, protocol) are not drawn as peers: split
+  the panel or mark the label, and say it once in the caption.
+- **State n** and the unit of replication on every panel with a summary mark.
+- **Label floor and ceiling.** Every mark and series can be identified from the figure alone,
+  named for what it is ("no joint training"), not "baseline". Above roughly six strings beyond
+  axes and ticks, move the rest to the caption. Direct-label the headline number only.
+- **Three text sizes at most**, by role: labels, then legend and notes, then ticks.
+- **One colour per entity** across all panels; a focal series saturated, comparators muted.
+  Never red against green. Diverging scales centre on the meaningful zero, not the data midpoint.
+- **No filled bars on a log axis**; use points and a median tick. Log ticks read `1k`, `10k`.
+- **Missing is marked** (`n.d.`), never an empty slot or a zero. A zero-height bar gets a stub.
+- **Say which way is better** with a small cue when the axis label does not.
+- **Do not re-decorate a panel that already passes** between revision rounds.
+
+Render-then-verify: after saving, check text boxes for overlaps with each other and with
+spines (matplotlib `get_window_extent` on every visible text), then crop each panel from the
+PNG and look at contrast, leader lines, and whether two series could be confused.
+
 ## Schematics
 
 A diagram of the method (inputs, steps, outputs, where the measurement happens) belongs
@@ -121,3 +155,4 @@ sizes, aspect ratio), not with a separate hand-edited copy.
 - [ ] Every number printed in a figure matches the text and `numbers.csv` (the final
       reviewer checks this against the data, not against the picture).
 - [ ] The rendered PDF page was rasterised and looked at.
+- [ ] The figures read as one arc: Figure 1 carries the claim, every panel supports or bounds it.

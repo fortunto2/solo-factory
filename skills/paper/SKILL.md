@@ -4,7 +4,7 @@ description: Turn a research result (math, algorithms, video/audio, systems, mea
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.2.0"
+  version: "1.3.0"
   openclaw:
     emoji: "📄"
 ---
@@ -50,7 +50,8 @@ Then write the claim as one sentence. If you cannot, there is no paper yet.
 
 1. **Literature check first.** Search for newer work on the exact question: OpenAlex API
    (`api.openalex.org/works?search=…&sort=publication_date:desc`, no key), arXiv listing,
-   zbMATH Open, the community site of the problem, a web search. Feed each source a query
+   zbMATH Open, the community site of the problem, a web search, run as a script that logs
+   its queries and merges hits by DOI (`references/citations.md`). Feed each source a query
    with a known answer first: a silent zero is not "nothing new". Put what you found in
    the related-work paragraph, including results that make yours smaller.
 2. **Claim register and acceptance contract.** Before prose, write `docs/paper-<slug>/claims.md`:
@@ -62,7 +63,7 @@ Then write the claim as one sentence. If you cannot, there is no paper yet.
    method (keep the dead ends that justify the final method); *result* lines → results,
    numbers verbatim; controls → their own subsection; *artifacts* → reproducibility.
 4. **Figures and tables before prose.** Decide which result is a figure, which a table,
-   which a schematic; one message each. Rules, style and the blog/social variant:
+   which a schematic; one message each, the set one story. Rules, arc, style, blog/social variant:
    `references/figures.md`.
 5. **Write.** LaTeX in `docs/paper-<slug>/main.tex`; `amsart` for mathematics, `article`
    otherwise. Build with `tectonic main.tex`; fix every Overfull/undefined warning.
@@ -75,7 +76,7 @@ Then write the claim as one sentence. If you cannot, there is no paper yet.
 8. **Code and data with a DOI** (/open-dataset): public repo, CITATION.cff, release,
    Zenodo DOI; cite it in the paper. arXiv also accepts small ancillary files (`anc/`).
 9. **Final adversarial review by a separate agent that has the data.** Brief, output
-   format (BLOCKER / SHOULD / NIT with line and fix) and loop: `references/review-checklist.md`.
+   format (BLOCKER / SHOULD / NIT with line and fix), findings ledger and loop: `references/review-checklist.md`.
    Then a light /humanize pass on prose only, and diff every number before and after: identical.
 10. **Privacy and embargo lint** on every public file (paper, CSVs, blog, repo) before
     anything goes out. Script in `references/review-checklist.md`.

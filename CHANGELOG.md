@@ -4,6 +4,11 @@ What changed for the people who install this plugin. Docs describe the current s
 history lives here. One entry per version, newest first; `scripts/check-version`
 refuses a `plugin.json` version with no entry.
 
+## 1.110.0 — 2026-12-12
+
+- `deep-research` 2.1.0: the number of researchers follows how the question splits (1, 3, 4-5, 6+) instead of always three; researchers write notes per key question (takeaway, findings each with a URL, inferences, gaps) under a tool-call cap; at most one gap round; a separate report writer works from the notes alone, answer first, and drops any claim whose note has no URL; one notes folder and report per research title, follow-ups build on earlier notes.
+- `paper` 1.3.0: literature search as a script over arXiv, OpenAlex and Crossref merged by DOI with a query log, a citation-graph walk and a retraction check (`citations.md`); figure correctness rules and a fresh-eyes figure review (`figures.md`); a findings ledger that only a fresh reviewer closes, open blockers stop submission (`review-checklist.md`).
+
 ## 1.109.0 — 2026-12-06
 
 - `tools/approve`: the log says what each window was about: the facts shown (to, subject, channel, session), who asked and from which folder, how long it waited, the text as a hash and a length. `approve --log [N]` prints the last answers, with the calls a policy let through.
