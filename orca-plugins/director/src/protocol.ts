@@ -10,6 +10,7 @@ declare module 'orca' {
     'here.get': { input: { scope: Scope }; output: Here }
     'backlog.get': { input: void; output: Backlog }
     'backlog.start': { input: { id: string; root: string }; output: Done }
+    'dev.open': { input: void; output: Done }
     'stats.get': { input: void; output: Stats | null }
     'notes.get': { input: { kind: 'wiki' | 'brain'; query: string }; output: { notes: Note[]; error: string | null } }
     'note.read': { input: { path: string }; output: Done }

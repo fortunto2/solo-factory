@@ -532,6 +532,54 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { ok: true }
   })
 
+  // The chat where this plugin is built (Rustam, 2026-12-12): its worktree's live chat; else its last
+  // chat there, resumed; else a new worktree with a brief. The worktree's name is a setting.
+  orca.panels.handle('dev.open', async () => {
+    try {
+      const set = await orca.settings.get('devWorktree')
+      const name = typeof set === 'string' && set.trim() ? set.trim() : 'director-panel'
+      const { workspaces } = await orca.host.call('workspace.list', {})
+      const w = workspaces.find((x) => x.path.split('/').pop() === name)
+      if (w) {
+        await orca.host.call('workspace.open', { workspaceId: w.id }).catch(() => undefined)
+        const live = await liveTabs(orca, [w.id])
+        const tab = [...live.values()][0]
+        if (tab) {
+          await orca.host.call('terminal.focus', { terminalId: tab.terminalId })
+          return { ok: true }
+        }
+        const last = (await orca.host.call('agent.listSessions', { workspaceId: w.id, limit: 1 })).sessions[0]
+        if (last) {
+          const r = await orca.host.call('agent.resume', { workspaceId: w.id, agent: last.agent as never, sessionId: last.sessionId })
+          await orca.host.call('terminal.focus', { terminalId: r.terminalId })
+          return { ok: true }
+        }
+      }
+      const cli = await centrePath(orca)
+      const home = cli ? workspaces.filter((x) => under(cli, x.path)).sort((a, b) => b.path.length - a.path.length)[0] : undefined
+      if (!home) return { ok: false, error: 'no workspace holds the director CLI' }
+      const prompt =
+        'Continue building the Director Orca plugin (solo-factory/orca-plugins/director; its CLI is harness/bin/director). Read its README and wiki/orca-plugins.md, then wait for what I want changed.'
+      const r = await run('orca', [
+        'worktree',
+        'create',
+        '--name',
+        name,
+        '--repo',
+        `path:${home.path}`,
+        '--no-parent',
+        '--agent',
+        'claude',
+        '--prompt',
+        prompt,
+        '--activate',
+        '--json'
+      ])
+      return r.code === 0 ? { ok: true } : done(r)
+    } catch (e) {
+      return fail(e)
+    }
+  })
   orca.panels.handle('session.open', async ({ sessionId, agent, workspaceId, terminalId }) => {
     try {
       // A tab that runs the session already: go there. Only a closed one is resumed in a new tab.

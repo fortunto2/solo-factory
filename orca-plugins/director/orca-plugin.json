@@ -38,6 +38,12 @@
         "title": "Director command (path, or a name on PATH)",
         "type": "string",
         "default": "director"
+      },
+      {
+        "key": "devWorktree",
+        "title": "Worktree where this plugin is built (the 🛠 button)",
+        "type": "string",
+        "default": "director-panel"
       }
     ]
   },

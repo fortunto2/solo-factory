@@ -193,6 +193,20 @@
         border-radius: 2px;
         background: color-mix(in srgb, var(--work) calc(var(--l) * 22%), var(--line));
       }
+      #dev {
+        position: absolute;
+        top: 14px;
+        right: 14px;
+        z-index: 3;
+        font-size: 14px;
+        border: none;
+        background: none;
+        cursor: pointer;
+        opacity: 0.55;
+      }
+      #dev:hover {
+        opacity: 1;
+      }
       .newbar {
         display: flex;
         gap: 6px;
@@ -367,6 +381,7 @@
   </head>
   <body>
     <div class="plate" id="plate"><b>…</b><span></span></div>
+    <button id="dev" title="The chat where this panel is built: open it, or resume or start one">🛠</button>
     <input id="q" type="search" placeholder="Search · #tag in Wiki and Brain" autocomplete="off" spellcheck="false" />
     <div class="bar"><span class="scopes" id="views"></span><span class="strip" id="strip"></span></div>
     <div class="bar"><span id="status">Reading…</span><span class="scopes" id="scopes"></span></div>
@@ -1075,6 +1090,12 @@
           .join('')
       }
 
+      $('dev').addEventListener('click', () =>
+        orca.plugin
+          .request('dev.open', undefined, { timeoutMs: 120000 })
+          .then((r) => r && !r.ok && say(r.error || 'failed'))
+          .catch((e) => say(e.message))
+      )
       $('views').addEventListener('click', (e) => {
         const v = e.target.dataset?.v
         if (!v || v === view) return
