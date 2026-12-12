@@ -62,6 +62,7 @@ REGENERABLE = {
 WORK_DIRS = {"_work"}
 TMP_PREFIXES = ("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/")
 SEPARATORS = re.compile(r"\|\||&&|[;|\n]")
+PREFIX_WORDS = ("sudo", "command", "exec", "time", "nohup")
 
 
 def segments(command: str) -> list[list[str]]:
@@ -71,17 +72,20 @@ def segments(command: str) -> list[list[str]]:
             words = shlex.split(part, comments=True)
         except ValueError:
             words = part.split()
-        while words and (
-            re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0])
-            or words[0] in ("sudo", "command", "exec", "time", "nohup")
-        ):
-            words = words[1:]
-        # A token-filter wrapper (rtk) runs the real command as its arguments:
-        # `rtk git push -f`, `rtk bypass rm -rf x`. Judge the wrapped command.
-        if words and os.path.basename(words[0]) == "rtk":
-            words = words[1:]
-            if words and words[0] in ("bypass", "proxy"):
+        # Prefixes and wrappers in any order: `sudo rtk ...`, `rtk sudo ...`, `X=1 rtk bypass ...`.
+        # A token-filter wrapper (rtk) runs the real command as its arguments: judge that command.
+        while words:
+            if (
+                re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0])
+                or words[0] in PREFIX_WORDS
+            ):
                 words = words[1:]
+            elif os.path.basename(words[0]) == "rtk":
+                words = words[1:]
+                if words and words[0] in ("bypass", "proxy"):
+                    words = words[1:]
+            else:
+                break
         if words:
             out.append(words)
     return out

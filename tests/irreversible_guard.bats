@@ -52,6 +52,9 @@ rm -f a.log|none
 echo "git push --force is dangerous"|none
 rtk git push --force origin main|ask
 rtk bypass rm -rf /srv/data|ask
+rtk sudo rm -rf /srv/x|ask
+sudo rtk git push -f|ask
+/opt/homebrew/bin/rtk git push --force origin main|ask
 rtk git push origin main|none
 rtk git status|none
 TABLE
