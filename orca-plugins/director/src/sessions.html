@@ -338,9 +338,15 @@
         display: block;
         color: var(--muted);
         font-size: 10px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        line-height: 1.25;
+      }
+      .tile span.up {
+        color: hsl(140 50% 32%);
+        font-weight: 600;
+      }
+      .tile span.down {
+        color: hsl(0 60% 42%);
+        font-weight: 600;
       }
       .tile b {
         display: block;
@@ -1618,6 +1624,13 @@
           const pct = ref ? `${up ? '+' : ''}${Math.round(((now - ref) / ref) * 100)}%` : up ? 'new' : '−'
           return `<td class="d ${up === (good === 'up') ? 'up' : 'down'}">${pct}</td>`
         }
+        // A change in words and colour: "43% better" in green, "13% worse" in red; which way is better is the metric's.
+        const verdictOf = (now, ref, good) => {
+          if (typeof now !== 'number' || typeof ref !== 'number' || now === ref) return 'same'
+          const better = now > ref === (good === 'up')
+          const pct = ref ? `${Math.abs(Math.round(((now - ref) / ref) * 100))}% ` : ''
+          return `<span class="${better ? 'up' : 'down'}">${pct}${better ? 'better' : 'worse'}</span>`
+        }
         const sum = (list, k) => list.reduce((t, p) => t + (typeof p[k] === 'number' ? p[k] : 0), 0)
         const tiles = [...kinds.entries()]
           .filter(([, list]) => list.length > 1)
@@ -1625,12 +1638,12 @@
           .map(([term, list]) => {
             const now = sum(list, 'now'),
               ref = sum(list, 'ref')
-            return `<div class="tile"><small>${esc(term)}</small><b>${num(now)}</b><span>${num(ref)} before ${delta(now, ref).replace(/<\/?td[^>]*>/g, '')}</span></div>`
+            return `<div class="tile"><small>${esc(term)}</small><b>${num(now)}</b><span>was ${num(ref)} · ${verdictOf(now, ref, 'up')}</span></div>`
           })
         const own = a.products.find((p) => /loss/.test(p.term) && (anKind === 'All' || anKind === 'Loop'))
         if (own)
           tiles.push(
-            `<div class="tile" title="Life2Film's loop: how far it is from its targets; less is better"><small>${esc(own.title || own.name)} loss ↓</small><b>${num(own.now)}</b><span>${num(own.ref)} before ${delta(own.now, own.ref, 'down').replace(/<\/?td[^>]*>/g, '')}</span></div>`
+            `<div class="tile" title="The loop's distance from its targets (installs, trials, failures, money): 0 means every target is met"><small>${esc(own.title || own.name)}: off target, less is better</small><b>${num(own.now)}</b><span>was ${num(own.ref)} · ${verdictOf(own.now, own.ref, 'down')}</span></div>`
           )
         box.insertAdjacentHTML('beforeend', `<div class="tiles">${tiles.join('')}</div>`)
         for (const [term, list] of kinds) {
