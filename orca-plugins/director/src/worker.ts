@@ -416,7 +416,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     try {
       const w = await holder(path)
       if (!w) return { ok: false, error: 'no workspace holds this file' }
-      await orca.host.call('editor.open', { workspaceId: w.id, path })
+      await orca.host.call('editor.open', { workspaceId: w.id, path: path.slice(w.path.length + 1) }) // relative to the workspace
       return { ok: true }
     } catch (e) {
       return fail(e)
