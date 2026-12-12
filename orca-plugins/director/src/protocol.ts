@@ -10,6 +10,7 @@ declare module 'orca' {
     'here.get': { input: { scope: Scope }; output: Here }
     'backlog.get': { input: void; output: Backlog }
     'backlog.start': { input: { id: string; root: string }; output: Done }
+    'backlog.close': { input: { id: string; how: 'done' | 'drop' }; output: Done }
     /** Shows a session's tab, resuming it when its tab was closed. */
     'session.open': {
       input: {
@@ -183,6 +184,13 @@ export type RawTopic = {
   due: string | null
   updated: string | null
   sessions: string[]
+  /** Whose move, as the registry names it. */
+  ball: string
+  why: string
+  /** Open items, the first six. */
+  todo: { n: number; title: string; next: string }[]
+  /** Worktrees linked to it (`director link`, done by Start). */
+  paths: string[]
 }
 /** A topic placed in its project, with that project's colour and its open chat, if any. */
 export type BacklogTopic = RawTopic & {

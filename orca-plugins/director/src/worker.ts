@@ -130,10 +130,16 @@ async function backlog(orca: OrcaWorkerApi): Promise<Backlog> {
     orca,
     workspaces.filter((w) => (w.status?.terminalCount ?? 1) > 0).map((w) => w.id)
   )
+  const byPath = new Map<string, string>()
+  for (const [sid, tab] of live) {
+    const p = workspaces.find((w) => w.id === tab.workspaceId)?.path
+    if (p) byPath.set(p, sid)
+  }
   const placed = raw.map((t) => ({ t, w: place(t.proj) }))
   const nums = await colours(placed.map(({ w }) => tilde(w?.path ?? '')))
   const topics = placed.map(({ t, w }) => {
-    const sid = t.sessions.find((s) => live.has(s))
+    // Its chat: a live session it lists, else a live tab in a worktree linked to it (Start links one).
+    const sid = t.sessions.find((s) => live.has(s)) ?? t.paths.map((p) => byPath.get(p)).find(Boolean)
     const tab = sid ? live.get(sid) : undefined
     return {
       ...t,
@@ -392,6 +398,14 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('board.refresh', () => refresh(orca))
   orca.panels.handle('here.get', ({ scope }) => here(orca, scope))
   orca.panels.handle('backlog.get', () => backlog(orca))
+  orca.panels.handle('backlog.close', async ({ id, how }) => {
+    const r = await director(orca, 'close', id, how)
+    try {
+      return r.code === 0 ? (JSON.parse(r.out) as Done) : done(r)
+    } catch {
+      return done(r)
+    }
+  })
   // A topic with no open chat starts one: a worktree of its project with a Claude agent briefed on
   // it, linked to the topic so the panel and `director here` know why the tab exists.
   orca.panels.handle('backlog.start', async ({ id, root }) => {

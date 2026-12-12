@@ -168,6 +168,51 @@
       .row.topic.live {
         box-shadow: inset 3px 0 var(--work);
       }
+      #card {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        z-index: 5;
+        max-height: 60vh;
+        overflow: auto;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--orca-background, #fff);
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+        font-size: 12px;
+      }
+      #card h3 {
+        margin: 0 0 4px;
+        font-size: 13px;
+      }
+      #card .meta {
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+      #card ol {
+        margin: 6px 0;
+        padding-left: 18px;
+      }
+      #card li small {
+        display: block;
+        color: var(--muted);
+      }
+      #card .acts {
+        display: flex;
+        gap: 6px;
+        margin-top: 8px;
+        flex-wrap: wrap;
+      }
+      #card .acts button {
+        font: inherit;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: none;
+        color: inherit;
+        padding: 2px 8px;
+        cursor: pointer;
+      }
       .pill.wait {
         background: var(--wait);
       }
@@ -253,6 +298,7 @@
       <div id="rest"></div>
     </div>
     <div id="backlog" hidden></div>
+    <div id="card" hidden></div>
     <script>
       const DWELL_MS = 100 // the pointer resting this long on a chat opens it (Rustam, 2026-12-12)
       const STOP_MS = 220 // the wheel resting this long opens the chat it stopped on
@@ -702,10 +748,15 @@
         }
         scrollTo(0, y)
       }
+      // A topic's card is drawn here, over the list, on a short rest of the pointer or a right click:
+      // no terminal to read. Right click or a click keeps it open; it holds the actions.
+      const CARD_MS = 150
+      let cardFor = null
+      let cardHeld = false
+      let cardTimer
       function topicRow(t) {
         const el = document.createElement('div')
         el.className = `row topic ${t.chat ? 'live' : ''}`
-        el.title = `${t.title}\n${t.id}${t.next ? `\nNext: ${t.next}` : ''}`
         const due = t.due ? new Date(t.due) : null
         el.innerHTML =
           `<span class="main"><span class="t">${esc(t.title)}</span>` +
@@ -714,22 +765,82 @@
           (t.yours ? `<span class="pill wait">your move</span>` : '') +
           (due && !isNaN(due) ? `<span class="due">${due.getDate()}.${due.getMonth() + 1}</span>` : '') +
           (t.open ? `<span class="ago" title="open items">${t.open}</span>` : '') +
-          (t.chat ? '' : `<button class="start" title="New worktree with an agent on this topic">Start</button>`)
-        el.addEventListener('click', (e) => {
-          if (e.target.closest('.start')) {
-            e.target.disabled = true
+          (t.chat ? `<span class="ago" title="its chat is open">chat</span>` : '')
+        el.addEventListener('mouseenter', () => {
+          if (cardHeld) return
+          clearTimeout(cardTimer)
+          cardTimer = setTimeout(() => showCard(t, el), CARD_MS)
+        })
+        el.addEventListener('mouseleave', () => {
+          clearTimeout(cardTimer)
+          if (!cardHeld) cardTimer = setTimeout(hideCard, 250)
+        })
+        el.addEventListener('click', () => (t.chat ? open({ ...t.chat, agent: 'claude' }) : showCard(t, el, true)))
+        el.addEventListener('contextmenu', (e) => {
+          e.preventDefault()
+          showCard(t, el, true)
+        })
+        return el
+      }
+      function showCard(t, el, hold = false) {
+        cardFor = t.id
+        cardHeld = hold
+        const c = $('card')
+        const due = t.due ? new Date(t.due) : null
+        c.innerHTML =
+          `<h3>${esc(t.title)}</h3>` +
+          `<div class="meta">${esc(t.project)} · ${t.yours ? '<b>your move</b>' : `ball: ${esc(t.ball || '—')}`}` +
+          (due && !isNaN(due) ? ` · due ${due.toLocaleDateString()}` : '') +
+          ` · ${t.open}/${t.items} open</div>` +
+          (t.why ? `<div>${esc(t.why)}</div>` : '') +
+          (t.todo.length
+            ? `<ol>${t.todo.map((i) => `<li value="${i.n}">${esc(i.title)}${i.next ? `<small>next: ${esc(i.next)}</small>` : ''}</li>`).join('')}</ol>`
+            : '') +
+          `<div class="acts">` +
+          (t.chat ? `<button data-a="chat">Open chat</button>` : `<button data-a="start">Start chat</button>`) +
+          `<button data-a="done">Done</button><button data-a="drop" title="Close as dropped: kept in tasks/done, not deleted">Archive</button>` +
+          `<button data-a="show">In terminal</button></div>`
+        c.hidden = false
+        const r = el.getBoundingClientRect()
+        const below = r.bottom + 6
+        c.style.top = ''
+        c.style.bottom = ''
+        if (below + c.offsetHeight < innerHeight) c.style.top = `${below}px`
+        else c.style.bottom = `${innerHeight - r.top + 6}px`
+        c.onmouseenter = () => clearTimeout(cardTimer)
+        c.onmouseleave = () => !cardHeld && (cardTimer = setTimeout(hideCard, 250))
+        c.onclick = (e) => {
+          const a = e.target.dataset?.a
+          if (!a) return
+          if (a === 'chat') return open({ ...t.chat, agent: 'claude' })
+          if (a === 'show') return void orca.plugin.request('topic.open', { topic: t.id }).catch((err) => say(err.message))
+          e.target.disabled = true
+          if (a === 'start') {
             say(`Starting ${t.id}…`)
             return void orca.plugin
               .request('backlog.start', { id: t.id, root: t.root }, { timeoutMs: 120000 })
               .then((r) => say(r?.ok ? `Started ${t.id}` : r?.error || 'failed'))
               .catch((err) => say(err.message))
-              .finally(() => loadBacklog())
+              .finally(() => (hideCard(), loadBacklog()))
           }
-          if (t.chat) return open({ ...t.chat, agent: 'claude' })
-          void orca.plugin.request('topic.open', { topic: t.id }).catch((err) => say(err.message))
-        })
-        return el
+          void orca.plugin
+            .request('backlog.close', { id: t.id, how: a }, { timeoutMs: 60000 })
+            .then((r) => {
+              say(r?.ok ? `${a === 'done' ? 'Done' : 'Archived'}: ${t.id}` : r?.error || 'failed')
+              if (r?.ok && backlog) backlog = { ...backlog, topics: backlog.topics.filter((x) => x.id !== t.id) }
+            })
+            .catch((err) => say(err.message))
+            .finally(() => (hideCard(), render()))
+        }
       }
+      function hideCard() {
+        cardFor = null
+        cardHeld = false
+        $('card').hidden = true
+      }
+      addEventListener('keydown', (e) => e.key === 'Escape' && hideCard())
+      addEventListener('mousedown', (e) => cardHeld && !e.target.closest('#card') && !e.target.closest('.row.topic') && hideCard())
+      addEventListener('scroll', () => !cardHeld && hideCard(), { passive: true })
       $('views').addEventListener('click', (e) => {
         const v = e.target.dataset?.v
         if (!v || v === view) return
