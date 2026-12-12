@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { Backlog, Board, Note, Stats, Done, Here, RawTopic, Scope, Session, Snapshot, Weight } from './protocol'
+import type { Backlog, Board, Links, Note, Stats, Done, Here, RawTopic, Scope, Session, Snapshot, Weight } from './protocol'
 
 const KEY = 'board'
 
@@ -453,6 +453,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   }
   orca.panels.handle('note.read', ({ path }) => readNote(path))
+  orca.panels.handle('note.links', async ({ path }) => {
+    const r = await director(orca, 'links', path)
+    try {
+      return r.code === 0 ? (JSON.parse(r.out) as Links) : { out: [], back: [] }
+    } catch {
+      return { out: [], back: [] }
+    }
+  })
   // A new page: from the template (`director new-note`, titled with what is in the search box), opened
   // for writing; or a chat in the centre's workspace with the skill that writes one.
   orca.panels.handle('note.new', async ({ kind, title }) => {

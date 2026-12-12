@@ -14,6 +14,7 @@ declare module 'orca' {
     'stats.get': { input: void; output: Stats | null }
     'notes.get': { input: { kind: 'wiki' | 'brain'; query: string }; output: { notes: Note[]; error: string | null } }
     'note.read': { input: { path: string }; output: Done }
+    'note.links': { input: { path: string }; output: Links }
     'note.new': { input: { kind: 'wiki' | 'brain'; title: string }; output: Done }
     'note.skill': { input: { kind: 'wiki' | 'brain'; title: string }; output: Done }
     'note.chat': { input: { path: string; title: string }; output: Done }
@@ -233,3 +234,6 @@ export type Note = {
 
 /** Per day, oldest first, two weeks: chats started, backlog items closed, wiki pages changed, brain notes. */
 export type Stats = { days: string[]; chats: number[]; backlog: number[]; wiki: number[]; brain: number[] }
+
+/** A wiki page's graph: the pages it links to, in order, and the pages linking to it. */
+export type Links = { out: { path: string; title: string }[]; back: { path: string; title: string }[] }
