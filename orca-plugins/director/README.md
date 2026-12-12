@@ -6,7 +6,7 @@ panel with three tabs, one question each.
 - **Sessions** (its own panel, html, as it needs the pointer and real colours): where am I, and which
   chat next. The focused project on a plate; pinned chats on top, then pinned projects, the centre
   project (the one holding the director CLI), and the rest by last work, an order frozen for an 8-hour
-  working session so groups do not jump. Each project in its own pastel, kept for good in `~/.local/state/director/colours.json` (project checkout -> n, hue = n * 137.508 + 20), which a shell status line can read to paint the same hue; inside, the chat started first
+  working session so groups do not jump. Each open chat shows its load 1-10 (`director weight`: context and output pace from its transcript, read in the background so a refresh never waits on it). Each project in its own pastel, kept for good in `~/.local/state/director/colours.json` (project checkout -> n, hue = n * 137.508 + 20), which a shell status line can read to paint the same hue; inside, the chat started first
   stays first. Only chats with an open tab are listed, marked working or your move; an automation's
   periodic runs are marked with a ↻, the newest 3 shown and the older behind one press. Resting the
   pointer on a chat for 0.1 s opens it; the wheel steps through chats with a soft tick and opens the

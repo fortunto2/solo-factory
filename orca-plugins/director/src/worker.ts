@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { Board, Done, Here, Scope, Session, Snapshot } from './protocol'
+import type { Board, Done, Here, Scope, Session, Snapshot, Weight } from './protocol'
 
 const KEY = 'board'
 
@@ -61,6 +61,24 @@ async function colours(roots: string[]): Promise<Record<string, number>> {
   for (const p of fresh) m[p] = Object.keys(m).length
   if (fresh.length) await run('sh', ['-c', 'mkdir -p "$(dirname "$1")" && cat > "$1"', 'sh', COLOURS], JSON.stringify(m, null, 1))
   return m
+}
+
+/** The last `director weight` answer, kept in memory; refreshed at most every 20 s, one read at a time. */
+let weights: Record<string, Weight> = {}
+let weighing: Promise<void> | null = null
+let weighedAt = 0
+function refreshWeights(orca: OrcaWorkerApi, ids: string[]): Promise<void> {
+  if (weighing || Date.now() - weighedAt < 20_000) return weighing ?? Promise.resolve()
+  weighing = director(orca, 'weight', ...ids)
+    .then((r) => {
+      if (r.code === 0) weights = JSON.parse(r.out)
+    })
+    .catch(() => {})
+    .finally(() => {
+      weighedAt = Date.now()
+      weighing = null
+    })
+  return weighing
 }
 
 const lastLine = (s: string): string => s.trim().split('\n').pop() || ''
@@ -146,8 +164,15 @@ async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
   const info = r && r.code === 0 ? JSON.parse(r.out) : {}
   const marked = markRuns(list, snap.board, byId)
   const own = tilde(ws?.root ?? ws?.path ?? '')
+  const open = marked.filter((s) => s.terminalId).map((s) => s.sessionId)
+  // Loads are read in the background and shown from the last read: here.get never waits on them.
+  if (open.length) void refreshWeights(orca, open)
   const nums = await colours([own, ...marked.map((s) => s.root ?? '')])
-  const sessions = marked.map((s) => ({ ...s, ...(s.root && s.root in nums ? { colour: nums[s.root] } : {}) }))
+  const sessions = marked.map((s) => ({
+    ...s,
+    ...(s.root && s.root in nums ? { colour: nums[s.root] } : {}),
+    ...(weights[s.sessionId] ? { weight: weights[s.sessionId] } : {})
+  }))
   return {
     ...empty,
     ...info,

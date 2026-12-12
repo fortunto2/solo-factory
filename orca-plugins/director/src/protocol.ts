@@ -136,6 +136,8 @@ export type Session = {
   root?: string
   /** Its project's colour number, the same in the panel and the status line: hue = n * 137.508 + 20. */
   colour?: number
+  /** How heavy the chat is now, from `director weight`: score 1-10 = mean of context and pace. */
+  weight?: Weight
   updatedAt: number
   createdAt?: number
   running: boolean
@@ -160,3 +162,6 @@ export type Here = {
   sessions: Session[]
   error?: string
 }
+
+/** A chat's load: score 1-10, its context in tokens, and output tokens in the last ten minutes. */
+export type Weight = { score: number; ctx: number; out10m: number }

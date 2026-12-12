@@ -102,6 +102,15 @@
         overflow: hidden;
         text-overflow: ellipsis;
       }
+      .row .load {
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        min-width: 16px;
+        text-align: center;
+        border-radius: 4px;
+        color: var(--orca-foreground, #222);
+        background: color-mix(in srgb, #d9822b calc(var(--w) * 9%), transparent);
+      }
       .row .wt {
         color: var(--muted);
         font-size: 11px;
@@ -430,6 +439,10 @@
           // A worktree is temporary (a branch for one task); the project's own checkout gets no mark.
           (worktree(s.where) ? `<span class="wt" title="worktree: a temporary branch">⎇ ${esc(worktree(s.where))}</span>` : '') +
           (m ? `<span class="pill ${m[0]}">${m[1]}</span>` : '') +
+          // Load 1-10: context and pace together, so a heavy chat reads at a glance (Rustam, 2026-12-12).
+          (s.weight
+            ? `<span class="load" style="--w:${s.weight.score}" title="load ${s.weight.score}/10: context ${Math.round(s.weight.ctx / 1000)}k tokens, ${(s.weight.out10m / 1000).toFixed(1)}k written in 10 min">${s.weight.score}</span>`
+            : '') +
           (s.updatedAt ? `<span class="ago">${ago(s.updatedAt)}</span>` : '') +
           `<button class="star ${pinned(s.sessionId) ? 'on' : ''}" title="Pin">${pinned(s.sessionId) ? '★' : '☆'}</button>`
         el.addEventListener('mouseenter', (e) => arm(key, e))
