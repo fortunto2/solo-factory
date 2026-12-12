@@ -46,3 +46,7 @@ say plainly what was only seen in a shot. Delete `_work_*.png` before committing
 2. Move Decide and Machine into it as views and delete the components panel.
 3. Move the worker's rules into the CLI, with tests.
 4. A Swarm view.
+5. Revenue per app in Analytics: only Life2Film has a money key (`life2film.term.proceeds_usd`); the others need `asc` sales reports in the analytics loop first.
+6. Check that the dashboard's `?p=` source ids match our product slugs (the card's "Analytics page" link assumes they do).
+7. A solograph search view (Rustam asked for one).
+8. Click-test what was only request-tested on 2026-12-12: mail reply/archive/unsubscribe/spam, loop Run/Open chat, the product card's dig chat, `[[link]]` clicks in the reader.
