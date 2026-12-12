@@ -711,8 +711,10 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('mail.chat', async ({ id, account, subject }) => {
     try {
       const chats = ((await orca.storage.get('mail.chats')) as Record<string, string> | undefined) ?? {}
+      // centrePath is the CLI file itself (…/harness/bin/director); 6-crm sits at the root of the workspace holding it.
       const cli = await centrePath(orca)
-      const crm = cli ? `${cli}/6-crm` : ''
+      const centreWs = cli ? await holder(cli) : undefined
+      const crm = centreWs ? `${centreWs.path}/6-crm` : ''
       const w = crm ? await holder(crm) : undefined
       if (!w) return { ok: false, error: 'no workspace holds 6-crm' }
       const was = chats[id]
