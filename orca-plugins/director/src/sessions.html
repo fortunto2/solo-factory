@@ -223,17 +223,10 @@
       const dark = () => document.documentElement.classList.contains('dark')
 
       /** A project's own pastel, the same everywhere it shows. */
-      // Each project keeps one colour for good: the n-th project seen gets the n-th hue of a golden-angle
-      // walk, so neighbours in the list differ as much as possible. A name hash put five in two hues.
-      let colours = {}
-      function hue(name) {
-        if (!(name in colours)) {
-          colours[name] = Object.keys(colours).length
-          void orca.storage.set('sessions.colours', colours)
-        }
-        return Math.round((colours[name] * 137.508 + 20) % 360)
-      }
-      const paint = (name) => (dark() ? `hsl(${hue(name)} 35% 26%)` : `hsl(${hue(name)} 75% 85%)`)
+      // A project's colour comes from the worker (one file it shares with the status line): the n-th
+      // project seen gets the n-th hue of a golden-angle walk, so neighbours differ as much as possible.
+      const hue = (n) => Math.round((n * 137.508 + 20) % 360)
+      const paint = (n) => (n == null ? 'var(--line)' : dark() ? `hsl(${hue(n)} 35% 26%)` : `hsl(${hue(n)} 75% 85%)`)
       const ago = (at) => {
         const m = Math.round((Date.now() - at) / 60000)
         return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`
@@ -455,7 +448,7 @@
         const h = here
         const p = project(h?.where),
           wt = worktree(h?.where)
-        $('plate').style.background = h?.where ? paint(p) : 'var(--line)'
+        $('plate').style.background = paint(h?.colour)
         $('plate').innerHTML = `<b>${esc(h?.where ? p : 'No workspace')}</b><span>${esc(wt)}</span>`
         $('status').textContent = note || (busy ? 'Refreshing…' : h ? `${(h.sessions || []).length} open chats` : 'Reading…')
         $('scopes').innerHTML = SCOPES.map((s) => `<button class="${s === scope ? 'on' : ''}" data-s="${s}">${s}</button>`).join('')
@@ -507,7 +500,7 @@
           g.className = `group ${mine ? 'here' : ''}`
           const on = pinnedProjects.includes(name)
           g.innerHTML =
-            `<div class="head" style="background:${paint(name)}"><span>${esc(name)}</span>` +
+            `<div class="head" style="background:${paint(items[0].colour)}"><span>${esc(name)}</span>` +
             `<small>${mine ? 'you are here' : above ? 'folder above' : ''}` +
             `<button class="star ${on ? 'on' : ''}" title="Pin project">${on ? '★' : '☆'}</button></small></div>`
           g.querySelector('.head .star').addEventListener('click', () => toggleProject(name))
@@ -584,7 +577,6 @@
       ;(async () => {
         scope = (await orca.storage.get('sessions.scope')) || 'Project'
         order = (await orca.storage.get('sessions.order')) || order
-        colours = (await orca.storage.get('sessions.colours')) || {}
         here = (await orca.storage.get('sessions.last')) || null
         await loadPins()
         await load()

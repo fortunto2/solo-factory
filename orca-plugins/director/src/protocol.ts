@@ -134,6 +134,8 @@ export type Session = {
   folder?: string
   /** Its project's own checkout, from the home folder: the project a worktree belongs to. */
   root?: string
+  /** Its project's colour number, the same in the panel and the status line: hue = n * 137.508 + 20. */
+  colour?: number
   updatedAt: number
   createdAt?: number
   running: boolean
@@ -151,6 +153,8 @@ export type Here = {
   above: string[]
   /** The project holding the director CLI: the centre, listed first. */
   home: string | null
+  /** The focused project's colour number (see colour below). */
+  colour?: number
   topic: Topic | null
   topics: TopicRef[]
   sessions: Session[]

@@ -45,6 +45,24 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 const fail = (e: unknown): Done => ({ ok: false, error: message(e) })
 /** A path as a person reads it: from the home folder. */
 const tilde = (p: string): string => (p.startsWith(homedir()) ? '~' + p.slice(homedir().length) : p)
+/** Each project's colour, numbered in the order projects were first seen and keyed by the project's
+ *  own checkout from the home folder. A file, not plugin storage, so a shell status line can paint
+ *  the same hue: it is the one place the colours are decided. */
+const COLOURS = `${homedir()}/.local/state/director/colours.json`
+async function colours(roots: string[]): Promise<Record<string, number>> {
+  const r = await run('cat', [COLOURS])
+  let m: Record<string, number> = {}
+  try {
+    m = r.code === 0 ? JSON.parse(r.out) : {}
+  } catch {
+    m = {}
+  }
+  const fresh = [...new Set(roots)].filter((p) => p && !(p in m))
+  for (const p of fresh) m[p] = Object.keys(m).length
+  if (fresh.length) await run('sh', ['-c', 'mkdir -p "$(dirname "$1")" && cat > "$1"', 'sh', COLOURS], JSON.stringify(m, null, 1))
+  return m
+}
+
 const lastLine = (s: string): string => s.trim().split('\n').pop() || ''
 const done = (r: { out: string; err: string; code: number }): Done =>
   r.code === 0
@@ -126,7 +144,10 @@ async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
     cached(orca)
   ])
   const info = r && r.code === 0 ? JSON.parse(r.out) : {}
-  const sessions = markRuns(list, snap.board, byId)
+  const marked = markRuns(list, snap.board, byId)
+  const own = tilde(ws?.root ?? ws?.path ?? '')
+  const nums = await colours([own, ...marked.map((s) => s.root ?? '')])
+  const sessions = marked.map((s) => ({ ...s, ...(s.root && s.root in nums ? { colour: nums[s.root] } : {}) }))
   return {
     ...empty,
     ...info,
@@ -136,6 +157,7 @@ async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
     where: ws?.name ?? null,
     above,
     home,
+    ...(own in nums ? { colour: nums[own] } : {}),
     sessions,
     ...(r && r.code !== 0 ? { error: lastLine(r.err) } : {})
   }
