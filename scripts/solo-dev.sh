@@ -715,6 +715,16 @@ CRITICAL PIPELINE RULES:
   # --- Signal-based markers (solo-lib.sh: handle_signals) ---
   handle_signals "$OUTFILE" "$CHECK"
 
+  # Build done without the signal: every plan.md task is [x] (the run may end before <solo:done/>)
+  if [[ "$STAGE_ID" == "build" && "$HAS_REDO" != "true" && ! -f "$CHECK" ]]; then
+    ACTIVE_PLAN_DIR=$(find "$PLAN_CHECK" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | head -1)
+    if [[ -n "$ACTIVE_PLAN_DIR" ]] && plan_tasks_all_done "$ACTIVE_PLAN_DIR/plan.md"; then
+      log_entry "SIGNAL" "plan.md all [x] → creating build marker (no <solo:done/>)"
+      mkdir -p "$(dirname "$CHECK")"
+      echo "Completed: $(date -u +%Y-%m-%dT%H:%M:%SZ) (plan.md all [x])" > "$CHECK"
+    fi
+  fi
+
   if [[ "$HAS_REDO" == "true" ]]; then
     # If build is not in current stages (e.g. --from deploy), re-exec from build
     # Skip re-exec if redo limit was reached (markers were force-created above)

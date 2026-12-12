@@ -210,3 +210,21 @@ EOF2
   run all_stages_done
   [ "$status" -eq 0 ]
 }
+
+@test "plan_tasks_all_done: every task [x] infers a finished build; an open or in-progress task does not" {
+  P="$BATS_TEST_TMPDIR/plan.md"
+  printf '# Plan\n- [x] Task 1.1: a\n  - [x] sub\n- [x] Task 1.2: b\n' > "$P"
+  run plan_tasks_all_done "$P"
+  [ "$status" -eq 0 ]
+  printf '# Plan\n- [x] Task 1.1: a\n- [~] Task 1.2: b\n' > "$P"
+  run plan_tasks_all_done "$P"
+  [ "$status" -ne 0 ]
+  printf '# Plan\n- [x] Task 1.1: a\n  - [ ] sub\n' > "$P"
+  run plan_tasks_all_done "$P"
+  [ "$status" -ne 0 ]
+  printf '# Plan\nno tasks yet\n' > "$P"
+  run plan_tasks_all_done "$P"
+  [ "$status" -ne 0 ]
+  run plan_tasks_all_done "$BATS_TEST_TMPDIR/missing.md"
+  [ "$status" -ne 0 ]
+}

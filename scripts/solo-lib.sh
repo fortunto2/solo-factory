@@ -257,6 +257,15 @@ find_next_stage() {
   done
 }
 
+# Returns: 0 when plan.md has at least one task and every task is [x] (none [ ] or [~]).
+# A build that ran out of context before its one <solo:done/> is still finished by this.
+plan_tasks_all_done() {
+  local plan="$1"
+  [[ -f "$plan" ]] || return 1
+  grep -qE '^[[:space:]]*- \[[xX]\]' "$plan" || return 1
+  ! grep -qE '^[[:space:]]*- \[[ ~]\]' "$plan"
+}
+
 # Prints the IDs of stages whose marker says Skipped (written by the `skip` control), one per line.
 # find_next_stage still moves past them; only a finished pipeline must not count them as done.
 # Uses: STAGE_IDS, STAGE_CHECKS
