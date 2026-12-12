@@ -322,6 +322,70 @@
       #section:empty {
         display: none;
       }
+      .tiles {
+        display: flex;
+        gap: 6px;
+        margin: 8px 0;
+      }
+      .tile {
+        flex: 1;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 6px 8px;
+        min-width: 0;
+      }
+      .tile small {
+        display: block;
+        color: var(--muted);
+        font-size: 10px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tile b {
+        display: block;
+        font-size: 20px;
+        line-height: 1.2;
+      }
+      .tile span {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      table.mt {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+        margin: 6px 0 10px;
+      }
+      table.mt th:first-child,
+      table.mt td:first-child {
+        padding-left: 10px;
+      }
+      table.mt th {
+        text-align: left;
+        font-weight: 500;
+        color: var(--muted);
+        font-size: 11px;
+        border-bottom: 1px solid var(--line);
+        padding: 3px 4px;
+      }
+      table.mt td {
+        padding: 3px 4px;
+        border-bottom: 1px solid var(--line);
+      }
+      table.mt .n,
+      table.mt .d {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      table.mt .dig {
+        border: none;
+        background: none;
+        cursor: pointer;
+        font-size: 11px;
+        opacity: 0.5;
+        padding: 0;
+      }
       .verdict {
         font-size: 10px;
         padding: 0 5px;
@@ -1417,6 +1481,18 @@
       // the loops made and how they ended, the full dashboard and the day's journal one press away.
       let analytics = null
       let anTab = 'Products'
+      let anKind = 'All'
+      // A product's kind, read from what its number counts; each kind has one colour.
+      const KIND_ORDER = ['Apps', 'Sites', 'Channels', 'Loop']
+      const KIND_PAINT = { Apps: 'hsl(265 55% 72%)', Sites: 'hsl(200 60% 65%)', Channels: 'hsl(0 65% 70%)', Loop: 'hsl(40 75% 62%)' }
+      const kindOf = (term) =>
+        /install|store/i.test(term)
+          ? 'Apps'
+          : /web|people/i.test(term)
+            ? 'Sites'
+            : /youtube|views|channel/i.test(term)
+              ? 'Channels'
+              : 'Loop'
       async function loadAnalytics() {
         try {
           analytics = await orca.plugin.request('analytics.get', undefined, { timeoutMs: 60000 })
@@ -1454,7 +1530,7 @@
       function renderAnalytics() {
         const a = analytics
         $('status').textContent = a ? `analytics of ${a.date || '?'} · ${a.products.length} products` : 'Reading…'
-        const sig = JSON.stringify([a, anTab, query])
+        const sig = JSON.stringify([a, anTab, anKind, query])
         if (sig === analyticsDrawn) return
         analyticsDrawn = sig
         const box = $('analytics')
@@ -1488,25 +1564,65 @@
           `<button data-url="https://analytics.superduperai.co/dashboard">Dashboard ↗</button>` +
             (a.journal ? `<button data-journal>Journal</button>` : '')
         )
-        for (const p of a.products) {
-          const el = document.createElement('div')
-          el.className = 'row note'
-          const mark = p.better === null ? '' : p.better ? '<span class="up">↑</span>' : '<span class="down">↓</span>'
-          el.innerHTML =
-            `<span class="main"><span class="t">${esc(p.name)} ${mark}</span><span class="sub">${esc(p.term)}: ${num(p.now)} against ${num(p.ref)} (${esc(p.ref_is)})</span></span>` +
-            `<button class="star" data-dig title="Dig into it in a chat (analytics-dig)">🔍</button>`
-          el.addEventListener(
-            'click',
-            (e) =>
-              e.target.closest('[data-dig]') &&
-              orca.plugin
-                .request('analytics.dig', { product: p.name }, { timeoutMs: 60000 })
-                .then((r) => r && !r.ok && say(r.error || 'failed'))
+        // The main numbers first: each kind of metric summed over its products (installs with installs,
+        // people with people, never across), then one table per kind (Rustam, 2026-12-12: "a table reads better").
+        const kinds = new Map()
+        for (const p of a.products)
+          if ((anKind === 'All' || kindOf(p.term) === anKind) && fits([p.name]))
+            (kinds.get(p.term) || kinds.set(p.term, []).get(p.term)).push(p)
+        box.insertAdjacentHTML(
+          'beforeend',
+          `<div class="bar"><span class="scopes">${['All', ...KIND_ORDER].map((k) => `<button class="${k === anKind ? 'on' : ''}" data-kind="${k}" ${k === 'All' ? '' : `style="box-shadow:inset 0 -3px ${KIND_PAINT[k]}"`}>${k}</button>`).join('')}</span></div>`
+        )
+        const delta = (now, ref, good = 'up') => {
+          if (typeof now !== 'number' || typeof ref !== 'number' || now === ref) return '<td class="d">·</td>'
+          const up = now > ref
+          const pct = ref ? `${up ? '+' : ''}${Math.round(((now - ref) / ref) * 100)}%` : up ? 'new' : '−'
+          return `<td class="d ${up === (good === 'up') ? 'up' : 'down'}">${pct}</td>`
+        }
+        const sum = (list, k) => list.reduce((t, p) => t + (typeof p[k] === 'number' ? p[k] : 0), 0)
+        const tiles = [...kinds.entries()]
+          .filter(([, list]) => list.length > 1)
+          .slice(0, 3)
+          .map(([term, list]) => {
+            const now = sum(list, 'now'),
+              ref = sum(list, 'ref')
+            return `<div class="tile"><small>${esc(term)}</small><b>${num(now)}</b><span>${num(ref)} before ${delta(now, ref).replace(/<\/?td[^>]*>/g, '')}</span></div>`
+          })
+        const own = a.products.find((p) => /loss/.test(p.term) && (anKind === 'All' || anKind === 'Loop'))
+        if (own)
+          tiles.push(
+            `<div class="tile"><small>${esc(own.name)} loss, less is better</small><b>${num(own.now)}</b><span>${num(own.ref)} before ${delta(own.now, own.ref, 'down').replace(/<\/?td[^>]*>/g, '')}</span></div>`
           )
-          box.append(el)
+        box.insertAdjacentHTML('beforeend', `<div class="tiles">${tiles.join('')}</div>`)
+        for (const [term, list] of kinds) {
+          if (/loss/.test(term)) continue
+          box.insertAdjacentHTML(
+            'beforeend',
+            `<table class="mt" style="box-shadow:inset 4px 0 ${KIND_PAINT[kindOf(term)]}"><tr><th>${esc(term)}</th><th>now</th><th>${esc(list[0].ref_is)}</th><th></th><th></th></tr>` +
+              list
+                .sort((x, y) => (y.now ?? 0) - (x.now ?? 0))
+                .map(
+                  (p) =>
+                    `<tr><td>${esc(p.name)}</td><td class="n">${num(p.now)}</td><td class="n">${num(p.ref)}</td>${delta(p.now, p.ref, p.better === null ? 'up' : p.now > p.ref === p.better ? 'up' : 'down')}<td><button class="dig" data-dig="${esc(p.name)}" title="Dig into it in a chat (analytics-dig)">🔍</button></td></tr>`
+                )
+                .join('') +
+              `</table>`
+          )
         }
       }
       $('analytics').addEventListener('click', (e) => {
+        const dig = e.target.closest('[data-dig]')
+        if (dig)
+          return void orca.plugin
+            .request('analytics.dig', { product: dig.dataset.dig }, { timeoutMs: 60000 })
+            .then((r) => r && !r.ok && say(r.error || 'failed'))
+        const k = e.target.closest('[data-kind]')
+        if (k) {
+          anKind = k.dataset.kind
+          analyticsDrawn = ''
+          return render()
+        }
         const t = e.target.closest('[data-tab]')
         if (t) {
           anTab = t.dataset.tab
