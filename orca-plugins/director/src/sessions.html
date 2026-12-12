@@ -1,0 +1,273 @@
+<!doctype html>
+<!--
+  Sessions: where am I, and which chat next. One group per project in its own pastel, chats with an
+  open tab in a fixed order, so nothing moves under the pointer. Resting the pointer on a chat for a
+  moment opens it; passing over rows (or scrolling) opens nothing. Data: the worker's here.get.
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        --fg: var(--orca-foreground, #2b2620);
+        --bg: var(--orca-background, #f4efe6);
+        --line: color-mix(in srgb, var(--fg) 14%, transparent);
+        --muted: color-mix(in srgb, var(--fg) 55%, transparent);
+        --work: #2f7de1;
+        --wait: #d9822b;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 10px; font: 13px/1.35 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+      .plate { border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; }
+      .plate b { display: block; font-size: 18px; }
+      .plate span { color: var(--muted); display: block; min-height: 1.35em; }
+      .bar { display: flex; align-items: center; justify-content: space-between; margin: 6px 0 8px; color: var(--muted); font-size: 12px; }
+      .scopes button { font: inherit; border: 0; background: none; color: var(--muted); padding: 2px 8px; border-radius: 6px; cursor: pointer; }
+      .scopes button.on { background: var(--line); color: var(--fg); }
+      .group { border-radius: 10px; margin-bottom: 8px; overflow: hidden; border: 1px solid var(--line); }
+      .group.here { outline: 2px solid var(--fg); outline-offset: -1px; }
+      .head { display: flex; justify-content: space-between; padding: 5px 10px; font-weight: 600; }
+      .head small { font-weight: 400; color: var(--muted); }
+      .row { display: flex; align-items: center; gap: 6px; padding: 5px 10px; cursor: pointer; border-top: 1px solid var(--line); }
+      .row:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+      .row .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .row .wt { color: var(--muted); font-size: 11px; white-space: nowrap; max-width: 35%; overflow: hidden; text-overflow: ellipsis; }
+      .row .ago { color: var(--muted); font-size: 11px; width: 2.6em; text-align: right; }
+      .pill { font-size: 11px; padding: 0 7px; border-radius: 9px; color: #fff; white-space: nowrap; }
+      .pill.working { background: var(--work); }
+      .pill.wait { background: var(--wait); }
+      .row.working { box-shadow: inset 3px 0 var(--work); }
+      .row.wait { box-shadow: inset 3px 0 var(--wait); }
+      .star { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 14px; padding: 0 2px; }
+      .star.on { color: #e0a800; }
+      .runs { color: var(--muted); }
+      .sub .row { padding-left: 22px; }
+      .task { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-top: 10px; }
+      .task h3 { margin: 2px 0 4px; font-size: 14px; }
+      .task button { font: inherit; margin-top: 6px; }
+      .err { color: #c0392b; font-size: 12px; }
+      h4 { margin: 12px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <div class="plate" id="plate"><b>…</b><span></span></div>
+    <div class="bar"><span id="status">Reading…</span><span class="scopes" id="scopes"></span></div>
+    <div id="list"></div>
+    <div id="rest"></div>
+    <script>
+      const DWELL_MS = 100 // a pause this long on a chat opens it (Rustam, 2026-12-12)
+      const SCROLL_QUIET_MS = 250 // and only once scrolling has stopped: scrolling passes over rows
+      const SCOPES = ['Workspace', 'Project', 'All']
+      const $ = (id) => document.getElementById(id)
+      const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+      const dark = () => document.documentElement.classList.contains('dark')
+
+      /** A project's own pastel, the same everywhere it shows. */
+      function hue(name) {
+        let h = 2166136261
+        for (const c of name) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+        return (h >>> 0) % 360
+      }
+      const paint = (name) => (dark() ? `hsl(${hue(name)} 35% 26%)` : `hsl(${hue(name)} 70% 86%)`)
+      const ago = (at) => {
+        const m = Math.round((Date.now() - at) / 60000)
+        return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`
+      }
+      const MARK = { working: ['working', 'working'], blocked: ['wait', 'your move'], waiting: ['wait', 'your move'] }
+
+      let scope = 'Project'
+      let here = null
+      let pins = []
+      let unfolded = new Set() // automation run groups opened by a click
+      const seen = new Map() // workspace|scope -> last answer: a return shows it at once
+
+      // --- opening on a dwell ------------------------------------------------------------------
+      let timer
+      let lastScroll = 0
+      let lastOpened = null
+      addEventListener('wheel', () => ((lastScroll = Date.now()), clearTimeout(timer)), { passive: true })
+      addEventListener('scroll', () => ((lastScroll = Date.now()), clearTimeout(timer)), { passive: true, capture: true })
+      function open(s) {
+        lastOpened = s.sessionId
+        void orca.plugin
+          .request('session.open', {
+            sessionId: s.sessionId,
+            agent: s.agent,
+            workspaceId: s.workspaceId,
+            ...(s.terminalId ? { terminalId: s.terminalId } : {})
+          })
+          .then((r) => r && !r.ok && say(r.error || 'failed'), (e) => say(e.message))
+      }
+      function arm(s) {
+        clearTimeout(timer)
+        if (s.sessionId === lastOpened) return
+        timer = setTimeout(function fire() {
+          if (Date.now() - lastScroll < SCROLL_QUIET_MS) return void (timer = setTimeout(fire, SCROLL_QUIET_MS))
+          open(s)
+        }, DWELL_MS)
+      }
+
+      // --- data ---------------------------------------------------------------------------------
+      let note = null
+      function say(t) {
+        note = t
+        render()
+        setTimeout(() => ((note = null), render()), 3000)
+      }
+      let busy = null
+      async function load() {
+        if (busy) return busy
+        busy = (async () => {
+          try {
+            const h = await orca.plugin.request('here.get', { scope }, { timeoutMs: 60000 })
+            seen.set(`${h.workspaceId}|${scope}`, h)
+            here = h
+          } catch (e) {
+            say(`Here: ${e.message}`)
+          }
+          busy = null
+          render()
+        })()
+        return busy
+      }
+      async function loadPins() {
+        pins = (await orca.storage.get('pins')) || []
+        render()
+      }
+      function savePins(next) {
+        pins = next
+        render()
+        void orca.storage.set('pins', next)
+      }
+      const pinned = (id) => pins.some((p) => p.sessionId === id)
+      function togglePin(s) {
+        savePins(
+          pinned(s.sessionId)
+            ? pins.filter((p) => p.sessionId !== s.sessionId)
+            : [...pins, { sessionId: s.sessionId, agent: s.agent, title: s.title, where: s.where, workspaceId: s.workspaceId }]
+        )
+      }
+
+      // --- view ---------------------------------------------------------------------------------
+      const project = (where) => (where || 'no workspace').split(' · ')[0]
+      const worktree = (where) => (where || '').split(' · ')[1] || ''
+      function row(s, cls = '') {
+        const m = s.state && MARK[s.state]
+        const el = document.createElement('div')
+        el.className = `row ${m ? m[0] : ''} ${cls}`
+        el.title = s.title
+        el.innerHTML =
+          `<span class="t">${esc(s.title || s.sessionId.slice(0, 8))}</span>` +
+          (worktree(s.where) ? `<span class="wt">${esc(worktree(s.where))}</span>` : '') +
+          (m ? `<span class="pill ${m[0]}">${m[1]}</span>` : '') +
+          (s.updatedAt ? `<span class="ago">${ago(s.updatedAt)}</span>` : '') +
+          `<button class="star ${pinned(s.sessionId) ? 'on' : ''}" title="Pin">${pinned(s.sessionId) ? '★' : '☆'}</button>`
+        el.addEventListener('mouseenter', () => arm(s))
+        el.addEventListener('mousemove', () => arm(s))
+        el.addEventListener('mouseleave', () => clearTimeout(timer))
+        el.addEventListener('click', (e) => {
+          clearTimeout(timer)
+          if (e.target.closest('.star')) return togglePin(s)
+          open(s)
+        })
+        return el
+      }
+      function render() {
+        const h = here
+        const p = project(h?.where), wt = worktree(h?.where)
+        $('plate').style.background = h?.where ? paint(p) : 'var(--line)'
+        $('plate').innerHTML = `<b>${esc(h?.where ? p : 'No workspace')}</b><span>${esc(wt)}</span>`
+        $('status').textContent = note || (busy ? 'Refreshing…' : h ? `${(h.sessions || []).length} open chats` : 'Reading…')
+        $('scopes').innerHTML = SCOPES.map((s) => `<button class="${s === scope ? 'on' : ''}" data-s="${s}">${s}</button>`).join('')
+
+        const list = $('list')
+        list.textContent = ''
+        const sessions = [...(h?.sessions || [])].sort(
+          (a, b) => a.where.localeCompare(b.where) || (b.createdAt ?? 0) - (a.createdAt ?? 0) || a.sessionId.localeCompare(b.sessionId)
+        )
+        const groups = new Map()
+        for (const s of sessions) groups.set(project(s.where), [...(groups.get(project(s.where)) || []), s])
+        for (const [name, items] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {
+          const g = document.createElement('div')
+          const mine = items.some((s) => s.workspaceId === h?.workspaceId)
+          const above = items.some((s) => h?.above?.includes(s.workspaceId))
+          g.className = `group ${mine ? 'here' : ''}`
+          g.innerHTML = `<div class="head" style="background:${paint(name)}">${esc(name)}<small>${mine ? 'you are here' : above ? 'folder above' : ''}</small></div>`
+          for (const s of items.filter((s) => !s.automation)) g.append(row(s))
+          const runs = new Map()
+          for (const s of items.filter((s) => s.automation)) runs.set(s.automation, [...(runs.get(s.automation) || []), s])
+          for (const [auto, list] of runs) {
+            const key = `${name}|${auto}`
+            const r = document.createElement('div')
+            r.className = 'row runs'
+            r.innerHTML = `<span class="t">${unfolded.has(key) ? '▾' : '▸'} ${esc(auto)}</span><span class="ago">${list.length}</span>`
+            r.addEventListener('click', () => (unfolded.has(key) ? unfolded.delete(key) : unfolded.add(key), render()))
+            g.append(r)
+            if (unfolded.has(key)) {
+              const sub = document.createElement('div')
+              sub.className = 'sub'
+              for (const s of list) sub.append(row(s))
+              g.append(sub)
+            }
+          }
+          list.append(g)
+        }
+        if (h && !sessions.length) list.innerHTML = '<div class="bar">No open chats in this scope.</div>'
+
+        // Pins not on screen: closed chats, or ones outside the scope. A press resumes them.
+        const rest = $('rest')
+        rest.textContent = ''
+        const away = pins.filter((p) => !sessions.some((s) => s.sessionId === p.sessionId))
+        if (away.length) {
+          rest.insertAdjacentHTML('beforeend', '<h4>Pinned, not in this list</h4>')
+          const g = document.createElement('div')
+          g.className = 'group'
+          for (const p of away) g.append(row(p))
+          rest.append(g)
+        }
+        if (h?.error) rest.insertAdjacentHTML('beforeend', `<div class="err">${esc(h.error)}</div>`)
+        const t = h?.topic
+        if (t) {
+          rest.insertAdjacentHTML(
+            'beforeend',
+            `<div class="task"><small>THIS TAB WORKS ON</small><h3>${esc(t.title)}</h3>` +
+              `<div><b>Next</b> ${esc(t.next || '—')}</div><div><b>Whose move</b> ${esc(t.ball || '—')}</div>` +
+              `<button id="details">Details</button></div>`
+          )
+          $('details').onclick = () => orca.plugin.request('topic.open', { topic: t.id }).catch((e) => say(e.message))
+        }
+      }
+      $('scopes').addEventListener('click', (e) => {
+        const s = e.target.dataset?.s
+        if (!s || s === scope) return
+        scope = s
+        void orca.storage.set('sessions.scope', s)
+        const hit = seen.get(`${here?.workspaceId}|${scope}`)
+        if (hit) here = hit
+        render()
+        void load()
+      })
+
+      // --- life ---------------------------------------------------------------------------------
+      let target
+      orca.on('workspace.changed', (e) => {
+        const ws = e?.context?.workspaceId
+        if (!ws || ws === (target ?? here?.workspaceId)) return // renames, focus leaving every workspace
+        target = ws
+        const hit = seen.get(`${ws}|${scope}`)
+        if (hit) here = hit
+        render()
+        void load()
+      })
+      orca.on('theme', () => render())
+      orca.storage.onDidChange((c) => c?.key === 'pins' && loadPins())
+      setInterval(load, 60000) // tab states change without an event
+      setInterval(render, 30000) // ages
+      ;(async () => {
+        scope = (await orca.storage.get('sessions.scope')) || 'Project'
+        await loadPins()
+        await load()
+      })()
+    </script>
+  </body>
+</html>
