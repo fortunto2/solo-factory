@@ -861,6 +861,29 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   // The chat where this plugin is built (Rustam, 2026-12-12): its worktree's live chat; else its last
   // chat there, resumed; else a new worktree with a brief. The worktree's name is a setting.
+  orca.panels.handle('session.open', async ({ sessionId, agent, workspaceId, terminalId }) => {
+    try {
+      // A tab that runs the session already: go there. Only a closed one is resumed in a new tab.
+      // A pin remembers where the chat was; a resumed chat may live in another workspace's tab now.
+      const everywhere = async () =>
+        (
+          await liveTabs(
+            orca,
+            (await orca.host.call('workspace.list')).workspaces.map((w) => w.id)
+          )
+        ).get(sessionId)
+      const tab = terminalId ?? (await liveTabs(orca, [workspaceId])).get(sessionId)?.terminalId ?? (await everywhere())?.terminalId
+      if (tab) {
+        await orca.host.call('terminal.focus', { terminalId: tab })
+        return { ok: true }
+      }
+      const r = await orca.host.call('agent.resume', { workspaceId, agent: agent as never, sessionId })
+      await orca.host.call('terminal.focus', { terminalId: r.terminalId })
+      return { ok: true }
+    } catch (e) {
+      return fail(e)
+    }
+  })
   orca.panels.handle('dev.open', async () => {
     try {
       const set = await orca.settings.get('devWorktree')

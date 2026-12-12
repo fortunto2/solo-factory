@@ -32,8 +32,8 @@ say plainly what was only seen in a shot. Delete `_work_*.png` before committing
 
 ## Rules
 
-- After editing `src/sessions.html`, check its script parses before reloading (a broken brace once blanked the panel, 2026-12-12):
-  `python3 -c "import re;print(re.findall(r'<script[^>]*>([\\s\\S]*?)</script>',open('src/sessions.html').read())[-1])" > _work_check.mjs && node --check _work_check.mjs`
+- Before every reload run `./check.sh`: the panel's script parses (a broken brace once blanked the panel) and every
+  request the panel sends has a `handle(...)` in `src/worker.ts` (an edit once cut `session.open` and no chat opened). Both 2026-12-12.
 
 - Nothing on the panel moves from a click: fixed order, redraw only when the content changed.
 - Colours come from one file the worker owns (`~/.local/state/director/colours.json`).
