@@ -439,6 +439,7 @@
       <button data-new="file" title="A file from the template, titled with the search text, opened to write">+ Page from template</button>
     </div>
     <div id="notes" hidden></div>
+    <div id="mailbar" class="bar" hidden></div>
     <div id="mail" hidden></div>
     <div id="toast" hidden></div>
     <div id="veil" hidden></div>
@@ -726,6 +727,7 @@
         $('notes').hidden = view !== 'Wiki' && view !== 'Brain'
         $('notes-new').hidden = $('notes').hidden
         $('mail').hidden = view !== 'Mail'
+        $('mailbar').hidden = view !== 'Mail'
         // The plate says where you are in every view, not only in Chats.
         $('plate').style.background = paint(here?.colour)
         $('plate').innerHTML = `<b>${esc(here?.where ? project(here.where) : 'No workspace')}</b><span>${esc(worktree(here?.where))}</span>`
@@ -1124,11 +1126,13 @@
       // index (Gmail operators: from:, older_than:, account:). A click reads the thread in the card.
       let mail = null
       let mailAsked = ''
+      let mailBox = ''
+      let mailAll = false
       async function loadMail() {
-        const ask = query
+        const ask = JSON.stringify([query, mailBox, mailAll])
         mailAsked = ask
         try {
-          const r = await orca.plugin.request('mail.get', { query }, { timeoutMs: 60000 })
+          const r = await orca.plugin.request('mail.get', { query, box: mailBox, all: mailAll }, { timeoutMs: 60000 })
           if (mailAsked !== ask) return
           mail = { ...r, query }
         } catch (e) {
@@ -1169,6 +1173,16 @@
             `<div class="groups">The rest: ${mail.groups.map((g) => `${g.messages} ${esc(g.group)} (${esc(g.action.split(';')[0])})`).join(' · ')}</div>`
           )
       }
+      $('mailbar').addEventListener('click', (e) => {
+        const b = e.target.dataset
+        if (b?.box === undefined && b?.all === undefined) return
+        if (b.box !== undefined) mailBox = b.box
+        if (b.all !== undefined) mailAll = b.all === '1'
+        void orca.storage.set('mail.view', { box: mailBox, all: mailAll })
+        mail = mail && { ...mail, mail: [] }
+        render()
+        void loadMail()
+      })
       async function showMail(m) {
         cardFor = m.id
         cardHeld = true
@@ -1190,12 +1204,28 @@
                 `<div class="msg"><b>${esc(who(x.from))}</b> <small>${esc(x.date)}</small><pre>${esc((x.body || '').trim().slice(0, 4000))}</pre></div>`
             )
             .join('') +
-          `<div class="acts"><button data-a="web">Open in Gmail</button></div>`
+          `<div class="acts"><button data-a="chat" title="A chat in 6-crm that reads the thread and drafts the reply; again opens the same chat">Reply in chat</button><button data-a="archive" title="Out of the inbox; solomail undo brings it back">Archive</button><button data-a="web">Open in Gmail</button></div>`
         c.onclick = (e) => {
-          if (e.target.dataset?.a !== 'web') return
-          void orca.plugin
-            .request('mail.web', { id: m.thread_id || m.id, account: m.account })
-            .then((r) => r && !r.ok && say(r.error || 'failed'))
+          const a = e.target.dataset?.a
+          if (!a) return
+          const id = t.thread_id || m.thread_id || m.id // an inbox row carries a message id; archive and chat want the thread
+          if (a === 'chat') {
+            hideCard()
+            return void orca.plugin
+              .request('mail.chat', { id, account: m.account, subject: m.subject || '' }, { timeoutMs: 60000 })
+              .then((r) => r && !r.ok && say(r.error || 'failed'))
+          }
+          if (a === 'web')
+            return void orca.plugin.request('mail.web', { id, account: m.account }).then((r) => r && !r.ok && say(r.error || 'failed'))
+          e.target.disabled = true
+          void orca.plugin.request('mail.archive', { id, account: m.account }, { timeoutMs: 60000 }).then((r) => {
+            if (!r?.ok) return say(r?.error || 'failed')
+            say('Archived')
+            if (mail)
+              mail = { ...mail, mail: mail.mail.filter((x) => !t.messages.some((y) => y.id === x.id) && (x.thread_id || x.id) !== id) }
+            hideCard()
+            render()
+          })
         }
       }
       // --- activity strip ------------------------------------------------------------------------
@@ -1270,6 +1300,7 @@
         void orca.storage.set('sessions.backlog', null) // was a cache; the backlog outgrew storage's message size
         void loadStats()
         setInterval(loadStats, 600000)
+        ;({ box: mailBox = '', all: mailAll = false } = (await orca.storage.get('mail.view')) || {})
         if (view === 'Mail') void loadMail()
         await loadPins()
         await load()

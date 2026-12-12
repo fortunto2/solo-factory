@@ -452,32 +452,86 @@ export default function activate(orca: OrcaWorkerApi): void {
     const nums = await colours(rows.map((m) => `mail:${m.account}`))
     return rows.map((m) => ({ ...m, colour: nums[`mail:${m.account}`] }))
   }
-  orca.panels.handle('mail.get', async ({ query }) => {
+  let boxes: string[] | null = null
+  // Three ways in: what matters (solomail's ranked view), every new message in the inbox, or a search;
+  // any of them narrowed to one box.
+  orca.panels.handle('mail.get', async ({ query, box, all }) => {
     try {
-      if (query.trim()) {
-        const r = await run(SOLOGRAPH, ['mail', 'search', query, '--json', '-n', '40'])
-        if (r.code !== 0) return { mail: [], groups: [], fresh: 0, error: r.err.trim() || 'mail search failed' }
-        return { mail: await mailRows(JSON.parse(r.out) as MailRow[]), groups: [], fresh: 0, error: null }
+      if (!boxes) {
+        const s = await run(SOLOGRAPH, ['mail', 'status', '--json'])
+        boxes = s.code === 0 ? (JSON.parse(s.out) as { account: string }[]).map((a) => a.account) : []
+      }
+      const only = box ? ` account:${box}` : ''
+      if (query.trim() || all) {
+        const q = query.trim() ? query.trim() + only : `in:inbox newer_than:3d${only}`
+        const r = await run(SOLOGRAPH, ['mail', 'search', q, '--json', '-n', all && !query.trim() ? '300' : '60'])
+        if (r.code !== 0) return { mail: [], groups: [], fresh: 0, boxes, error: r.err.trim() || 'mail search failed' }
+        const rows = (JSON.parse(r.out) as MailRow[]).sort((x, y) => y.date.localeCompare(x.date))
+        return { mail: await mailRows(rows), groups: [], fresh: rows.length, boxes, error: null }
       }
       if (!inbox || Date.now() - inbox.at > 300_000) {
         const r = await run(SOLOGRAPH, ['mail', '--json', '-n', '30'])
-        if (r.code !== 0) return { mail: [], groups: [], fresh: 0, error: r.err.trim() || 'solomail failed' }
+        if (r.code !== 0) return { mail: [], groups: [], fresh: 0, boxes, error: r.err.trim() || 'solomail failed' }
         const d = JSON.parse(r.out) as { new_in_inbox: number; important: MailRow[]; groups: MailGroup[] }
-        inbox = { at: Date.now(), data: { mail: await mailRows(d.important), groups: d.groups, fresh: d.new_in_inbox, error: null } }
+        inbox = { at: Date.now(), data: { mail: await mailRows(d.important), groups: d.groups, fresh: d.new_in_inbox, boxes, error: null } }
       }
-      return inbox.data
+      const d = inbox.data
+      return box ? { ...d, mail: d.mail.filter((m) => m.account === box), groups: [], boxes } : { ...d, boxes }
     } catch (e) {
-      return { mail: [], groups: [], fresh: 0, error: message(e) }
+      return { mail: [], groups: [], fresh: 0, boxes: [], error: message(e) }
     }
   })
   orca.panels.handle('mail.thread', async ({ id, account }) => {
     const r = await run(SOLOGRAPH, ['mail', 'thread', id, '--account', account, '--json'])
     try {
       if (r.code !== 0) return { messages: [], error: r.err.trim() || 'no thread' }
-      return { ...(JSON.parse(r.out) as { messages: MailMessage[] }), error: null }
+      return { ...(JSON.parse(r.out) as { thread_id: string; messages: MailMessage[] }), error: null }
     } catch (e) {
       return { messages: [], error: message(e) }
     }
+  })
+  // A reply is a chat in 6-crm, where the money, client, visa and Teknokent skills live; the prompt reads
+  // the thread and drafts the answer in his voice, as a Gmail draft, never sent. One chat per thread: a
+  // second press goes back to it while its tab is open (Rustam, 2026-12-12).
+  orca.panels.handle('mail.chat', async ({ id, account, subject }) => {
+    try {
+      const chats = ((await orca.storage.get('mail.chats')) as Record<string, string> | undefined) ?? {}
+      const cli = await centrePath(orca)
+      const crm = cli ? `${cli}/6-crm` : ''
+      const w = crm ? await holder(crm) : undefined
+      if (!w) return { ok: false, error: 'no workspace holds 6-crm' }
+      const was = chats[id]
+      if (was && [...(await liveTabs(orca, [w.id])).values()].some((x) => x.terminalId === was)) {
+        await orca.host.call('workspace.open', { workspaceId: w.id }).catch(() => undefined)
+        await orca.host.call('terminal.focus', { terminalId: was })
+        return { ok: true }
+      }
+      const rel = crm.slice(w.path.length + 1)
+      const prompt =
+        `Mail thread ${id} in the ${account} box ("${subject}"). Read it: ~/.solo/bin/solograph mail thread ${id} --account ${account}. ` +
+        'Say in three lines who wants what and by when. Then draft my reply in the language of the thread, in my voice, through /solo:humanize; ' +
+        "use this folder's skills when it is about invoices, clients, visas or Teknokent. Show me the draft; when I approve, save it as a Gmail draft " +
+        `in that box with gws (gws-${account}); never send it.`
+      const q = (x: string): string => `'${x.replace(/'/g, `'\\''`)}'`
+      const { terminalId } = await orca.host.call('terminal.create', {
+        workspaceId: w.id,
+        title: `Reply: ${subject}`.slice(0, 60),
+        command: `${rel ? `cd ${rel} && ` : ''}claude ${q(prompt)}`
+      })
+      await orca.storage.set('mail.chats', { ...chats, [id]: terminalId })
+      await orca.host.call('workspace.open', { workspaceId: w.id }).catch(() => undefined)
+      await orca.host.call('terminal.focus', { terminalId }).catch(() => undefined)
+      return { ok: true }
+    } catch (e) {
+      return fail(e)
+    }
+  })
+  // Archive takes the whole thread out of the inbox; `solomail undo` brings it back.
+  orca.panels.handle('mail.archive', async ({ id, account }) => {
+    const r = await run(SOLOGRAPH, ['mail', 'archive', `thread:${id} account:${account}`, '--yes'])
+    if (r.code !== 0) return { ok: false, error: r.err.trim() || 'archive failed' }
+    inbox = null // the next look asks solomail again
+    return { ok: true }
   })
   // Gmail in the browser, signed in as the box the message came from (iCloud has no web link by id).
   orca.panels.handle('mail.web', async ({ id, account }) => {

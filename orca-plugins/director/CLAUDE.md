@@ -32,6 +32,9 @@ say plainly what was only seen in a shot. Delete `_work_*.png` before committing
 
 ## Rules
 
+- After editing `src/sessions.html`, check its script parses before reloading (a broken brace once blanked the panel, 2026-12-12):
+  `python3 -c "import re;print(re.findall(r'<script[^>]*>([\\s\\S]*?)</script>',open('src/sessions.html').read())[-1])" > _work_check.mjs && node --check _work_check.mjs`
+
 - Nothing on the panel moves from a click: fixed order, redraw only when the content changed.
 - Colours come from one file the worker owns (`~/.local/state/director/colours.json`).
 - Slow reads (weights, stats) run in the background and show the last value; a request never waits.

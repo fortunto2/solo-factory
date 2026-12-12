@@ -14,8 +14,10 @@ declare module 'orca' {
     'stats.get': { input: void; output: Stats | null }
     'notes.get': { input: { kind: 'wiki' | 'brain'; query: string }; output: { notes: Note[]; error: string | null } }
     'note.read': { input: { path: string }; output: Done }
-    'mail.get': { input: { query: string }; output: MailList }
-    'mail.thread': { input: { id: string; account: string }; output: { messages: MailMessage[]; error: string | null } }
+    'mail.get': { input: { query: string; box: string; all: boolean }; output: MailList }
+    'mail.thread': { input: { id: string; account: string }; output: { thread_id?: string; messages: MailMessage[]; error: string | null } }
+    'mail.chat': { input: { id: string; account: string; subject: string }; output: Done }
+    'mail.archive': { input: { id: string; account: string }; output: Done }
     'mail.web': { input: { id: string; account: string }; output: Done }
     'wiki.open': { input: { name: string }; output: Done }
     'note.links': { input: { path: string }; output: Links }
@@ -257,5 +259,5 @@ export type MailRow = {
 }
 /** The rest of the inbox, by kind, with what solomail suggests doing. */
 export type MailGroup = { group: string; action: string; messages: number }
-export type MailList = { mail: MailRow[]; groups: MailGroup[]; fresh: number; error: string | null }
+export type MailList = { mail: MailRow[]; groups: MailGroup[]; fresh: number; boxes: string[] | null; error: string | null }
 export type MailMessage = { id: string; date: string; from: string; to: string; subject: string; body: string }
