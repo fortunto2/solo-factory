@@ -8,6 +8,8 @@ declare module 'orca' {
     'board.refresh': { output: Snapshot }
     /** The focused workspace: the topic behind it and the sessions in the chosen scope. */
     'here.get': { input: { scope: Scope }; output: Here }
+    'backlog.get': { input: void; output: Backlog }
+    'backlog.start': { input: { id: string; root: string }; output: Done }
     /** Shows a session's tab, resuming it when its tab was closed. */
     'session.open': {
       input: {
@@ -165,4 +167,28 @@ export type Here = {
 
 /** A chat's load: score 1-10, its context in tokens, output tokens in the last ten minutes (its own
  *  and its subagents'), and how many subagents wrote in that window. */
-export type Weight = { score: number; ctx: number; out10m: number; agents: number }
+export type Weight = { score: number; own: number; ctx: number; out10m: number; agents: number }
+
+/** One open topic of the registry, as `director backlog` prints it. */
+export type RawTopic = {
+  id: string
+  title: string
+  proj: string
+  status: string
+  /** The ball is on the owner by name: his move. */
+  yours: boolean
+  next: string
+  open: number
+  items: number
+  due: string | null
+  updated: string | null
+  sessions: string[]
+}
+/** A topic placed in its project, with that project's colour and its open chat, if any. */
+export type BacklogTopic = RawTopic & {
+  project: string
+  root: string | null
+  colour?: number
+  chat?: { sessionId: string; workspaceId: string; terminalId: string }
+}
+export type Backlog = { topics: BacklogTopic[]; error: string | null }

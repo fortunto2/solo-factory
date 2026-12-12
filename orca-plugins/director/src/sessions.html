@@ -95,8 +95,20 @@
       .row:hover {
         background: color-mix(in srgb, var(--fg) 8%, transparent);
       }
-      .row .t {
+      .row .main {
         flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .row .sub {
+        color: var(--muted);
+        font-size: 11px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row .t {
         min-width: 0;
         white-space: nowrap;
         overflow: hidden;
@@ -435,13 +447,15 @@
         el.dataset.k = key
         el.title = s.folder ? `${s.title}\n${s.folder}` : s.title
         el.innerHTML =
-          `<span class="t">${esc(s.title || s.sessionId.slice(0, 8))}</span>` +
-          // A worktree is temporary (a branch for one task); the project's own checkout gets no mark.
-          (worktree(s.where) ? `<span class="wt" title="worktree: a temporary branch">⎇ ${esc(worktree(s.where))}</span>` : '') +
-          (m ? `<span class="pill ${m[0]}">${m[1]}</span>` : '') +
-          // Load 1-10: context and pace together, so a heavy chat reads at a glance (Rustam, 2026-12-12).
+          // Title first and whole; the worktree, if any, a quiet second line (Rustam, 2026-12-12: the tag hid the name).
+          `<span class="main"><span class="t">${esc(s.title || s.sessionId.slice(0, 8))}</span>` +
+          (worktree(s.where) ? `<span class="sub" title="worktree: a temporary branch">⎇ ${esc(worktree(s.where))}</span>` : '') +
+          `</span>` +
+          // Working shows as the blue bar alone; only "your move" keeps a word.
+          (m && m[0] !== 'working' ? `<span class="pill ${m[0]}">${m[1]}</span>` : '') +
+          // Load: the chat's score plus each working subagent's, so three busy subagents add up.
           (s.weight
-            ? `<span class="load" style="--w:${s.weight.score}" title="load ${s.weight.score}/10: context ${Math.round(s.weight.ctx / 1000)}k tokens, ${(s.weight.out10m / 1000).toFixed(1)}k written in 10 min${s.weight.agents ? `, ${s.weight.agents} subagents at work` : ''}">${s.weight.score}${s.weight.agents ? `<sub>+${s.weight.agents}</sub>` : ''}</span>`
+            ? `<span class="load" style="--w:${Math.min(10, s.weight.score)}" title="load ${s.weight.score}: chat ${s.weight.own}${s.weight.agents ? ` + ${s.weight.agents} subagents ${s.weight.score - s.weight.own}` : ''}; context ${Math.round(s.weight.ctx / 1000)}k tokens, ${(s.weight.out10m / 1000).toFixed(1)}k written in 10 min">${s.weight.score}</span>`
             : '') +
           (s.updatedAt ? `<span class="ago">${ago(s.updatedAt)}</span>` : '') +
           `<button class="star ${pinned(s.sessionId) ? 'on' : ''}" title="Pin">${pinned(s.sessionId) ? '★' : '☆'}</button>`
@@ -479,7 +493,7 @@
           pinnedProjects,
           [...unfolded],
           order.names,
-          sessions.map((s) => [s.sessionId, s.state, s.where, s.title, s.automation]),
+          sessions.map((s) => [s.sessionId, s.state, s.where, s.title, s.automation, s.weight?.score]),
           Math.floor(Date.now() / 60000)
         ])
         if (sig === drawn) return

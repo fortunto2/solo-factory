@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { Board, Done, Here, Scope, Session, Snapshot, Weight } from './protocol'
+import type { Backlog, Board, Done, Here, RawTopic, Scope, Session, Snapshot, Weight } from './protocol'
 
 const KEY = 'board'
 
@@ -107,6 +107,43 @@ async function refresh(orca: OrcaWorkerApi): Promise<Snapshot> {
   await orca.storage.set(KEY, snap)
   orca.panels.post('board.changed', snap)
   return snap
+}
+
+/** The registry's open topics for the Backlog view, each placed in its project (the checkout whose
+ *  folder name matches the topic's proj, else the centre) with that project's colour, and with the
+ *  live chat that worked on it, if one is open. */
+async function backlog(orca: OrcaWorkerApi): Promise<Backlog> {
+  const [r, { workspaces: all }, { projects }, centre] = await Promise.all([
+    director(orca, 'backlog'),
+    orca.host.call('workspace.list', { includeStatus: true }),
+    orca.host.call('project.list').catch(() => ({ projects: [] })),
+    centrePath(orca)
+  ])
+  if (r.code !== 0) return { topics: [], error: done(r).error ?? 'director backlog failed' }
+  const raw = JSON.parse(r.out) as RawTopic[]
+  const workspaces = folderNames(all, projects)
+  const checkouts = workspaces.filter((w) => w.root === w.path)
+  const home = checkouts.filter((w) => centre && under(centre, w.path)).sort((a, b) => b.path.length - a.path.length)[0]
+  // A proj that is no checkout (personal-brand, home, money) is its own group, started in the centre.
+  const place = (proj: string) => (proj ? checkouts.find((w) => w.name.split('/').includes(proj) || w.path.endsWith(`/${proj}`)) : home)
+  const live = await liveTabs(
+    orca,
+    workspaces.filter((w) => (w.status?.terminalCount ?? 1) > 0).map((w) => w.id)
+  )
+  const placed = raw.map((t) => ({ t, w: place(t.proj) }))
+  const nums = await colours(placed.map(({ w }) => tilde(w?.path ?? '')))
+  const topics = placed.map(({ t, w }) => {
+    const sid = t.sessions.find((s) => live.has(s))
+    const tab = sid ? live.get(sid) : undefined
+    return {
+      ...t,
+      project: w?.name ?? t.proj,
+      root: w?.path ?? home?.path ?? null,
+      ...(w && tilde(w.path) in nums ? { colour: nums[tilde(w.path)] } : {}),
+      ...(sid && tab ? { chat: { sessionId: sid, workspaceId: tab.workspaceId, terminalId: tab.terminalId } } : {})
+    }
+  })
+  return { topics, error: null }
 }
 
 async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
@@ -337,7 +374,11 @@ async function listSessions(
 /** Marks the sessions an automation run started, by the windows the board gives. */
 function markRuns(list: Session[], board: Board | null, byId: Map<string, Ws & { path?: string }>): Session[] {
   const starts = board?.run_starts ?? []
+  // A run's own tab is the surest mark: a run may resume an older session, so its start time misses.
+  const byTab = new Map((board?.runs ?? []).flatMap((g) => g.tabs.map((x) => [x.handle, g.name] as const)))
   return list.map((s) => {
+    const own = s.terminalId ? byTab.get(s.terminalId) : undefined
+    if (own) return { ...s, automation: own }
     const path = s.workspaceId ? byId.get(s.workspaceId)?.path : undefined
     const hit = starts.find((r) => !!path && r.path === path && (s.createdAt ?? 0) >= r.from && (s.createdAt ?? 0) <= r.to)
     return hit ? { ...s, automation: hit.automation } : s
@@ -350,6 +391,31 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('board.cached', () => cached(orca))
   orca.panels.handle('board.refresh', () => refresh(orca))
   orca.panels.handle('here.get', ({ scope }) => here(orca, scope))
+  orca.panels.handle('backlog.get', () => backlog(orca))
+  // A topic with no open chat starts one: a worktree of its project with a Claude agent briefed on
+  // it, linked to the topic so the panel and `director here` know why the tab exists.
+  orca.panels.handle('backlog.start', async ({ id, root }) => {
+    const prompt = `Work on registry topic ${id}. Read it first: \`solo task show ${id}\`. Do its next open item; when done, record it with \`solo task\` (done, next, note).`
+    const r = await run('orca', [
+      'worktree',
+      'create',
+      '--name',
+      id,
+      '--repo',
+      `path:${root}`,
+      '--no-parent',
+      '--agent',
+      'claude',
+      '--prompt',
+      prompt,
+      '--activate',
+      '--json'
+    ])
+    if (r.code !== 0) return done(r)
+    const path = /"path"\s*:\s*"([^"]+)"/.exec(r.out)?.[1]
+    if (path) await director(orca, 'link', path, id)
+    return { ok: true }
+  })
 
   orca.panels.handle('session.open', async ({ sessionId, agent, workspaceId, terminalId }) => {
     try {
