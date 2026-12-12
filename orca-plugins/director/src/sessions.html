@@ -1704,6 +1704,7 @@
       }
       let analyticsDrawn = ''
       const num = (n) => (typeof n === 'number' ? (Number.isInteger(n) ? String(n) : n.toFixed(1)) : '—')
+      const usd = (n) => (typeof n === 'number' ? `$${n.toFixed(n >= 100 ? 0 : 2)}` : '—')
       function betRow(b) {
         const el = document.createElement('div')
         el.className = 'row note'
@@ -1796,14 +1797,18 @@
           return `<span class="${better ? 'up' : 'down'}">${now > ref ? '↑' : '↓'}${pct}</span>`
         }
         const sum = (list, k) => list.reduce((t, p) => t + (typeof p[k] === 'number' ? p[k] : 0), 0)
+        // Money first and even for one paying app; other kinds only when they sum more than one product.
+        const money = (term) => /\$/.test(term)
         const tiles = [...kinds.entries()]
-          .filter(([, list]) => list.length > 1)
+          .filter(([term, list]) => list.length > 1 || money(term))
+          .sort(([a], [b]) => money(b) - money(a))
           .slice(0, 3)
           .map(([term, list]) => {
             const web = list.some((p) => 'week' in p)
             const now = sum(list, web ? 'week' : 'now'),
               ref = sum(list, web ? 'week_ref' : 'ref')
-            return `<div class="tile"><small>${web ? 'site people a day, week vs week' : esc(term)}</small><b class="${tone(now, ref, 'up')}">${num(now)}</b><span>was ${num(ref)} · ${verdictOf(now, ref, 'up')}</span></div>`
+            const f = money(term) ? usd : num
+            return `<div class="tile"><small>${web ? 'site people a day, week vs week' : money(term) ? 'revenue, 7 days vs the 7 before' : esc(term)}</small><b class="${tone(now, ref, 'up')}">${f(now)}</b><span>was ${f(ref)} · ${verdictOf(now, ref, 'up')}</span></div>`
           })
         const own = a.products.find((p) => /loss/.test(p.term) && (anKind === 'All' || anKind === 'Loop'))
         if (own)
@@ -1812,11 +1817,11 @@
           )
         box.insertAdjacentHTML('beforeend', `<div class="tiles">${tiles.join('')}</div>`)
         // One cell: the number in the colour of its change (green good, red bad), and the arrow with the size.
-        const cell = (now, ref, good = 'up') => {
-          if (typeof now !== 'number' || typeof ref !== 'number' || now === ref) return `<td class="n">${num(now)}</td>`
+        const cell = (now, ref, good = 'up', f = num) => {
+          if (typeof now !== 'number' || typeof ref !== 'number' || now === ref) return `<td class="n">${f(now)}</td>`
           const better = now > ref === (good === 'up')
           const pct = ref ? `${Math.abs(Math.round(((now - ref) / ref) * 100))}%` : 'new'
-          return `<td class="n ${better ? 'up' : 'down'}" title="before: ${num(ref)}">${num(now)} <small>${now > ref ? '↑' : '↓'}${pct}</small></td>`
+          return `<td class="n ${better ? 'up' : 'down'}" title="before: ${f(ref)}">${f(now)} <small>${now > ref ? '↑' : '↓'}${pct}</small></td>`
         }
         for (const [term, list] of kinds) {
           if (/loss/.test(term)) continue
@@ -1834,7 +1839,9 @@
                     `<tr data-product="${esc(p.name)}|${esc(p.term)}" class="${isFocusProduct(p.name) ? 'cur' : ''}"><td>${esc(p.title || p.name)}</td>` +
                     (web
                       ? cell(p.day, p.day_ref) + cell(p.week, p.week_ref)
-                      : cell(p.now, p.ref, p.good) + `<td class="n">${num(p.ref)}</td>`) +
+                      : money(term)
+                        ? cell(p.now, p.ref, p.good, usd) + `<td class="n">${usd(p.ref)}</td>`
+                        : cell(p.now, p.ref, p.good) + `<td class="n">${num(p.ref)}</td>`) +
                     `</tr>`
                 )
                 .join('') +
