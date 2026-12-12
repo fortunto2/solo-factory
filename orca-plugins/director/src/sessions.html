@@ -74,15 +74,15 @@
         margin: 0 10px 6px 20px;
         padding: 4px 8px;
         border-radius: 6px;
-        background: hsl(30 90% 55%);
-        color: #fff;
-        font-weight: 600;
+        background: color-mix(in srgb, hsl(30 90% 55%) 18%, var(--bg));
+        box-shadow: inset 3px 0 hsl(30 90% 55%);
         font-size: 12px;
         cursor: pointer;
       }
+      /* solo is apart, not an alert: a quiet tint, no frame (the frame marks only where he works). */
       .group.solo {
-        outline: 2px solid hsl(265 55% 60%);
-        outline-offset: -1px;
+        background: color-mix(in srgb, var(--fg) 6%, var(--bg));
+        border-color: transparent;
       }
       .group.here {
         outline: 2px solid var(--fg);
