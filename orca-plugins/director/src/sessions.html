@@ -441,7 +441,7 @@
           (m ? `<span class="pill ${m[0]}">${m[1]}</span>` : '') +
           // Load 1-10: context and pace together, so a heavy chat reads at a glance (Rustam, 2026-12-12).
           (s.weight
-            ? `<span class="load" style="--w:${s.weight.score}" title="load ${s.weight.score}/10: context ${Math.round(s.weight.ctx / 1000)}k tokens, ${(s.weight.out10m / 1000).toFixed(1)}k written in 10 min">${s.weight.score}</span>`
+            ? `<span class="load" style="--w:${s.weight.score}" title="load ${s.weight.score}/10: context ${Math.round(s.weight.ctx / 1000)}k tokens, ${(s.weight.out10m / 1000).toFixed(1)}k written in 10 min${s.weight.agents ? `, ${s.weight.agents} subagents at work` : ''}">${s.weight.score}${s.weight.agents ? `<sub>+${s.weight.agents}</sub>` : ''}</span>`
             : '') +
           (s.updatedAt ? `<span class="ago">${ago(s.updatedAt)}</span>` : '') +
           `<button class="star ${pinned(s.sessionId) ? 'on' : ''}" title="Pin">${pinned(s.sessionId) ? '★' : '☆'}</button>`

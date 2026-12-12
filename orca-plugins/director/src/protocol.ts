@@ -163,5 +163,6 @@ export type Here = {
   error?: string
 }
 
-/** A chat's load: score 1-10, its context in tokens, and output tokens in the last ten minutes. */
-export type Weight = { score: number; ctx: number; out10m: number }
+/** A chat's load: score 1-10, its context in tokens, output tokens in the last ten minutes (its own
+ *  and its subagents'), and how many subagents wrote in that window. */
+export type Weight = { score: number; ctx: number; out10m: number; agents: number }
