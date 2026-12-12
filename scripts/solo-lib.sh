@@ -235,22 +235,52 @@ check_timeout() {
 
 # --- Stage checks ---
 # A stage is done when its check exists: a file, or at least one match for a glob.
+# A marker that says "Skipped" does not count: the stage was bypassed, not finished.
 stage_check_done() {
-  local check="$1"
+  local check="$1" f
   if [[ "$check" == *"*"* ]]; then
     compgen -G "$check" > /dev/null 2>&1
   else
-    [[ -f "$check" ]]
+    [[ -f "$check" ]] || return 1
+    f=$(head -c 7 "$check" 2>/dev/null)
+    [[ "$f" != "Skipped" ]]
   fi
 }
 
-# Sets: CURRENT_STAGE — index of the first stage whose check is not done, -1 if none
+# A stage is settled when it is done or was skipped on purpose: the loop moves past it.
+stage_check_settled() {
+  local check="$1"
+  stage_check_done "$check" && return 0
+  [[ "$check" != *"*"* ]] && [[ -f "$check" ]]
+}
+
+# Returns: 0 the plan has at least one task and every task is [x], 1 otherwise
+plan_all_done() {
+  local plan="$1"
+  [[ -f "$plan" ]] || return 1
+  grep -q '\- \[x\]' "$plan" 2>/dev/null || return 1
+  ! grep -q '\- \[ \]\|\- \[~\]' "$plan" 2>/dev/null
+}
+
+# Build counts as finished when plan.md says so, even if the run ran out of
+# context before it printed <solo:done/>. Never overrides an existing marker.
+# Args: plan.md path, build marker path
+infer_build_done() {
+  local plan="$1" check="$2"
+  [[ -f "$check" ]] && return 0
+  plan_all_done "$plan" || return 1
+  log_entry "SIGNAL" "all plan tasks [x] → creating $(basename "$check") without <solo:done/>"
+  mkdir -p "$(dirname "$check")"
+  echo "Completed: $(date -u +%Y-%m-%dT%H:%M:%SZ) (inferred from plan.md)" > "$check"
+}
+
+# Sets: CURRENT_STAGE — index of the first stage whose check is not settled, -1 if none
 # Uses: STAGE_IDS, STAGE_CHECKS
 find_next_stage() {
   local idx
   CURRENT_STAGE=-1
   for idx in "${!STAGE_IDS[@]}"; do
-    if ! stage_check_done "${STAGE_CHECKS[$idx]}"; then
+    if ! stage_check_settled "${STAGE_CHECKS[$idx]}"; then
       CURRENT_STAGE=$idx
       return 0
     fi

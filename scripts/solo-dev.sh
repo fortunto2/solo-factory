@@ -709,6 +709,10 @@ CRITICAL PIPELINE RULES:
 
   # --- Signal-based markers (solo-lib.sh: handle_signals) ---
   handle_signals "$OUTFILE" "$CHECK"
+  if [[ "$STAGE_ID" == "build" ]]; then
+    INFER_PLAN=$(find "$PLAN_CHECK" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | head -1)
+    [[ -n "$INFER_PLAN" ]] && infer_build_done "$INFER_PLAN/plan.md" "$CHECK" || true
+  fi
 
   if [[ "$HAS_REDO" == "true" ]]; then
     # If build is not in current stages (e.g. --from deploy), re-exec from build
