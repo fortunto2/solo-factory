@@ -43,6 +43,8 @@ async function director(orca: OrcaWorkerApi, ...args: string[]): Promise<{ out: 
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 const fail = (e: unknown): Done => ({ ok: false, error: message(e) })
+/** A path as a person reads it: from the home folder. */
+const tilde = (p: string): string => (p.startsWith(homedir()) ? '~' + p.slice(homedir().length) : p)
 const lastLine = (s: string): string => s.trim().split('\n').pop() || ''
 const done = (r: { out: string; err: string; code: number }): Done =>
   r.code === 0
@@ -152,7 +154,7 @@ const under = (path: string, dir: string) => path.startsWith(dir.endsWith('/') ?
 
 /** Names a workspace by its folder, not its branch ("main" says nothing): a checkout nested in another
  *  workspace's folder is "outer/inner", a worktree is "<its project's checkout> · <worktree>". */
-function folderNames<W extends Ws>(all: W[], projects: Project[]): W[] {
+function folderNames<W extends Ws>(all: W[], projects: Project[]): (W & { root: string })[] {
   const checkouts = all.filter((w) => !projects.some((p) => p.id === w.projectId && p.path !== w.path))
   const folder = (path: string): string => {
     const outer = checkouts.filter((c) => under(path, c.path)).sort((a, b) => b.path.length - a.path.length)[0]
@@ -162,7 +164,7 @@ function folderNames<W extends Ws>(all: W[], projects: Project[]): W[] {
   return all.map((w) => {
     const root = projects.find((p) => p.id === w.projectId)
     const worktree = root && root.path !== w.path
-    return { ...w, name: worktree ? `${folder(root.path)} · ${w.name}` : folder(w.path) }
+    return { ...w, name: worktree ? `${folder(root.path)} · ${w.name}` : folder(w.path), root: root?.path ?? w.path }
   })
 }
 
@@ -220,7 +222,7 @@ async function listSessions(
   scope: Scope,
   workspaceId: string,
   inScope: string[],
-  byId: Map<string, Ws>,
+  byId: Map<string, Ws & { root?: string }>,
   live: Live
 ): Promise<Session[]> {
   const call = (p: { workspaceId?: string; limit: number }) =>
@@ -276,6 +278,8 @@ async function listSessions(
         workspaceId: s.workspaceId,
         ...(s.terminalId ? { terminalId: s.terminalId, state: s.state } : {}), // undefined is not JSON
         where: (s.workspaceId && byId.get(s.workspaceId)?.name) || s.branch || '',
+        folder: tilde(byId.get(s.workspaceId ?? '')?.path ?? ''),
+        root: tilde(byId.get(s.workspaceId ?? '')?.root ?? ''),
         updatedAt: s.updatedAt,
         ...(s.createdAt ? { createdAt: s.createdAt } : {}),
         running: s.running || !!s.terminalId

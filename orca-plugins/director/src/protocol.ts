@@ -130,6 +130,10 @@ export type Session = {
   terminalId?: string
   state?: 'working' | 'blocked' | 'waiting' | 'done'
   where: string
+  /** The workspace's folder from the home folder, for a hint. */
+  folder?: string
+  /** Its project's own checkout, from the home folder: the project a worktree belongs to. */
+  root?: string
   updatedAt: number
   createdAt?: number
   running: boolean
