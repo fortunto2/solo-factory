@@ -183,6 +183,16 @@
         border-radius: 6px;
         white-space: nowrap;
       }
+      .strip {
+        display: flex;
+        gap: 2px;
+      }
+      .strip i {
+        width: 9px;
+        height: 9px;
+        border-radius: 2px;
+        background: color-mix(in srgb, var(--work) calc(var(--l) * 22%), var(--line));
+      }
       .newbar {
         display: flex;
         gap: 6px;
@@ -358,7 +368,7 @@
   <body>
     <div class="plate" id="plate"><b>…</b><span></span></div>
     <input id="q" type="search" placeholder="Search · #tag in Wiki and Brain" autocomplete="off" spellcheck="false" />
-    <div class="bar"><span class="scopes" id="views"></span></div>
+    <div class="bar"><span class="scopes" id="views"></span><span class="strip" id="strip"></span></div>
     <div class="bar"><span id="status">Reading…</span><span class="scopes" id="scopes"></span></div>
     <div id="chats">
       <div id="pins"></div>
@@ -642,6 +652,7 @@
       let drawn = ''
       let deferred
       function render() {
+        drawStrip()
         $('views').innerHTML = VIEWS.map((v) => `<button class="${v === view ? 'on' : ''}" data-v="${v}">${v}</button>`).join('')
         $('chats').hidden = view !== 'Chats'
         $('scopes').hidden = view !== 'Chats'
@@ -1033,6 +1044,37 @@
           .then((r) => (r && !r.ok ? say(r.error || 'failed') : how === 'file' && loadNotes()))
           .catch((err) => say(err.message))
       })
+      // --- activity strip ------------------------------------------------------------------------
+      // GitHub-style squares, one per day for two weeks, for the open view: chats started, backlog
+      // items closed, wiki pages changed, brain notes. Shade by quartile of the row's own days, so one
+      // freak day (a bulk import) does not wash the rest out.
+      let stats = null
+      const STAT = {
+        Chats: ['chats', 'chats started'],
+        Backlog: ['backlog', 'items closed'],
+        Wiki: ['wiki', 'pages changed'],
+        Brain: ['brain', 'notes']
+      }
+      async function loadStats() {
+        try {
+          stats = await orca.plugin.request('stats.get', undefined, { timeoutMs: 30000 })
+        } catch {
+          return
+        }
+        drawStrip()
+      }
+      function drawStrip() {
+        const [key, what] = STAT[view] || []
+        const row = stats?.[key]
+        if (!row) return void ($('strip').innerHTML = '')
+        const sorted = row.filter((n) => n > 0).sort((a, b) => a - b)
+        const q = (f) => sorted[Math.floor(f * (sorted.length - 1))] ?? 0
+        const level = (n) => (n === 0 ? 0 : n <= q(0.25) ? 1 : n <= q(0.5) ? 2 : n <= q(0.75) ? 3 : 4)
+        $('strip').innerHTML = row
+          .map((n, i) => `<i style="--l:${level(n)}" title="${stats.days[i].slice(5).split('-').reverse().join('.')}: ${n} ${what}"></i>`)
+          .join('')
+      }
+
       $('views').addEventListener('click', (e) => {
         const v = e.target.dataset?.v
         if (!v || v === view) return
@@ -1065,6 +1107,8 @@
         here = (await orca.storage.get('sessions.last')) || null
         view = (await orca.storage.get('sessions.view')) || 'Chats'
         backlog = (await orca.storage.get('sessions.backlog')) || null
+        void loadStats()
+        setInterval(loadStats, 600000)
         await loadPins()
         await load()
         if (view === 'Backlog') await loadBacklog()

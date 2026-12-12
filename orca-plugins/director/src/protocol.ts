@@ -10,6 +10,7 @@ declare module 'orca' {
     'here.get': { input: { scope: Scope }; output: Here }
     'backlog.get': { input: void; output: Backlog }
     'backlog.start': { input: { id: string; root: string }; output: Done }
+    'stats.get': { input: void; output: Stats | null }
     'notes.get': { input: { kind: 'wiki' | 'brain'; query: string }; output: { notes: Note[]; error: string | null } }
     'note.read': { input: { path: string }; output: Done }
     'note.new': { input: { kind: 'wiki' | 'brain'; title: string }; output: Done }
@@ -228,3 +229,6 @@ export type Note = {
   group?: string
   colour?: number
 }
+
+/** Per day, oldest first, two weeks: chats started, backlog items closed, wiki pages changed, brain notes. */
+export type Stats = { days: string[]; chats: number[]; backlog: number[]; wiki: number[]; brain: number[] }

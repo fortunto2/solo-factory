@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { Backlog, Board, Note, Done, Here, RawTopic, Scope, Session, Snapshot, Weight } from './protocol'
+import type { Backlog, Board, Note, Stats, Done, Here, RawTopic, Scope, Session, Snapshot, Weight } from './protocol'
 
 const KEY = 'board'
 
@@ -398,6 +398,18 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('board.refresh', () => refresh(orca))
   orca.panels.handle('here.get', ({ scope }) => here(orca, scope))
   orca.panels.handle('backlog.get', () => backlog(orca))
+  // Two weeks of activity per view, for the strip of squares; read at most every ten minutes.
+  let stats: { at: number; value: Stats | null } = { at: 0, value: null }
+  orca.panels.handle('stats.get', async () => {
+    if (stats.value && Date.now() - stats.at < 600_000) return stats.value
+    const r = await director(orca, 'stats')
+    try {
+      if (r.code === 0) stats = { at: Date.now(), value: JSON.parse(r.out) as Stats }
+    } catch {
+      /* keep the last */
+    }
+    return stats.value
+  })
   // Wiki pages and brain notes: a search, reading one in an editor tab, or a new chat about it. Both
   // happen in the workspace whose folder holds the file (the centre's own checkout).
   orca.panels.handle('notes.get', async ({ kind, query }) => {
