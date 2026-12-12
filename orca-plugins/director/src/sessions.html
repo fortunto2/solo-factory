@@ -361,6 +361,7 @@
       addEventListener(
         'wheel',
         (e) => {
+          if (view !== 'Chats') return // the Backlog scrolls like any page; the dial is for chats
           e.preventDefault()
           wheeling = true
           px = e.clientX
