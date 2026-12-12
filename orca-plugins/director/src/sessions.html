@@ -150,6 +150,24 @@
       .pill.working {
         background: var(--work);
       }
+      .row .start {
+        font: inherit;
+        font-size: 11px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: none;
+        color: inherit;
+        padding: 0 6px;
+        cursor: pointer;
+      }
+      .row .due {
+        font-size: 11px;
+        color: var(--wait);
+        white-space: nowrap;
+      }
+      .row.topic.live {
+        box-shadow: inset 3px 0 var(--work);
+      }
       .pill.wait {
         background: var(--wait);
       }
@@ -227,10 +245,14 @@
   </head>
   <body>
     <div class="plate" id="plate"><b>…</b><span></span></div>
+    <div class="bar"><span class="scopes" id="views"></span></div>
     <div class="bar"><span id="status">Reading…</span><span class="scopes" id="scopes"></span></div>
-    <div id="pins"></div>
-    <div id="list"></div>
-    <div id="rest"></div>
+    <div id="chats">
+      <div id="pins"></div>
+      <div id="list"></div>
+      <div id="rest"></div>
+    </div>
+    <div id="backlog" hidden></div>
     <script>
       const DWELL_MS = 100 // the pointer resting this long on a chat opens it (Rustam, 2026-12-12)
       const STOP_MS = 220 // the wheel resting this long opens the chat it stopped on
@@ -472,6 +494,11 @@
       }
       let drawn = ''
       function render() {
+        $('views').innerHTML = VIEWS.map((v) => `<button class="${v === view ? 'on' : ''}" data-v="${v}">${v}</button>`).join('')
+        $('chats').hidden = view !== 'Chats'
+        $('scopes').hidden = view !== 'Chats'
+        $('backlog').hidden = view !== 'Backlog'
+        if (view === 'Backlog') return renderBacklog()
         const h = here
         const p = project(h?.where),
           wt = worktree(h?.where)
@@ -586,6 +613,124 @@
         void load()
       })
 
+      // --- backlog ---------------------------------------------------------------------------------
+      // The registry's open topics (harness/tasks), grouped by project in the same colours as the
+      // chats: your move first, then the nearest due date, then the freshest. A topic with an open
+      // chat opens it; one without gets Start: a worktree of its project with an agent briefed on it.
+      const VIEWS = ['Chats', 'Backlog']
+      const TOPICS_SHOWN = 3
+      let view = 'Chats'
+      let backlog = null
+      let backlogBusy = false
+      async function loadBacklog() {
+        if (backlogBusy) return
+        backlogBusy = true
+        try {
+          backlog = await orca.plugin.request('backlog.get', undefined, { timeoutMs: 60000 })
+          void orca.storage.set('sessions.backlog', backlog)
+        } catch (e) {
+          say(`Backlog: ${e.message}`)
+        }
+        backlogBusy = false
+        render()
+      }
+      const rank = (t) => [t.yours ? 0 : 1, t.due || '9999', -(Date.parse(t.updated || '') || 0)]
+      const cmp = (a, b) => {
+        const x = rank(a),
+          y = rank(b)
+        for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1
+        return 0
+      }
+      let backlogDrawn = ''
+      function renderBacklog() {
+        const topics = backlog?.topics || []
+        const mine = topics.filter((t) => t.yours).length
+        $('status').textContent = note || (backlog ? `${topics.length} topics · ${mine} your move` : 'Reading…')
+        const sig = JSON.stringify([backlog, [...unfolded], pinnedProjects, here?.where, note])
+        if (sig === backlogDrawn) return
+        backlogDrawn = sig
+        const y = scrollY
+        const box = $('backlog')
+        box.textContent = ''
+        if (backlog?.error) box.insertAdjacentHTML('beforeend', `<div class="err">${esc(backlog.error)}</div>`)
+        const groups = new Map()
+        for (const t of [...topics].sort(cmp)) {
+          if (!groups.has(t.project)) groups.set(t.project, [])
+          groups.get(t.project).push(t)
+        }
+        const here_ = project(here?.where)
+        const weight = (name, items) => [
+          name === here_ ? 0 : 1,
+          pinnedProjects.includes(name) ? 0 : 1,
+          items.some((t) => t.yours) ? 0 : 1,
+          -items.length
+        ]
+        const names = [...groups.keys()].sort((a, b) => {
+          const x = weight(a, groups.get(a)),
+            z = weight(b, groups.get(b))
+          for (let i = 0; i < x.length; i++) if (x[i] !== z[i]) return x[i] - z[i]
+          return a.localeCompare(b)
+        })
+        for (const name of names) {
+          const items = groups.get(name)
+          const g = document.createElement('div')
+          g.className = `group ${name === here_ ? 'here' : ''}`
+          g.innerHTML = `<div class="head" style="background:${paint(items[0].colour)}"><span>${esc(name)}</span><small>${items.length}</small></div>`
+          const key = `b:${name}`
+          const shown = unfolded.has(key) ? items : items.slice(0, TOPICS_SHOWN)
+          for (const t of shown) g.append(topicRow(t))
+          if (items.length > TOPICS_SHOWN) {
+            const more = document.createElement('div')
+            more.className = 'more'
+            more.textContent = unfolded.has(key) ? 'show fewer' : `+${items.length - TOPICS_SHOWN} more`
+            more.onclick = () => {
+              unfolded.has(key) ? unfolded.delete(key) : unfolded.add(key)
+              render()
+            }
+            g.append(more)
+          }
+          box.append(g)
+        }
+        scrollTo(0, y)
+      }
+      function topicRow(t) {
+        const el = document.createElement('div')
+        el.className = `row topic ${t.chat ? 'live' : ''}`
+        el.title = `${t.title}\n${t.id}${t.next ? `\nNext: ${t.next}` : ''}`
+        const due = t.due ? new Date(t.due) : null
+        el.innerHTML =
+          `<span class="main"><span class="t">${esc(t.title)}</span>` +
+          (t.next ? `<span class="sub">${esc(t.next)}</span>` : '') +
+          `</span>` +
+          (t.yours ? `<span class="pill wait">your move</span>` : '') +
+          (due && !isNaN(due) ? `<span class="due">${due.getDate()}.${due.getMonth() + 1}</span>` : '') +
+          (t.open ? `<span class="ago" title="open items">${t.open}</span>` : '') +
+          (t.chat ? '' : `<button class="start" title="New worktree with an agent on this topic">Start</button>`)
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('.start')) {
+            e.target.disabled = true
+            say(`Starting ${t.id}…`)
+            return void orca.plugin
+              .request('backlog.start', { id: t.id, root: t.root }, { timeoutMs: 120000 })
+              .then((r) => say(r?.ok ? `Started ${t.id}` : r?.error || 'failed'))
+              .catch((err) => say(err.message))
+              .finally(() => loadBacklog())
+          }
+          if (t.chat) return open({ ...t.chat, agent: 'claude' })
+          void orca.plugin.request('topic.open', { topic: t.id }).catch((err) => say(err.message))
+        })
+        return el
+      }
+      $('views').addEventListener('click', (e) => {
+        const v = e.target.dataset?.v
+        if (!v || v === view) return
+        view = v
+        void orca.storage.set('sessions.view', v)
+        drawn = ''
+        render()
+        if (v === 'Backlog') void loadBacklog()
+      })
+
       // --- life -----------------------------------------------------------------------------------
       let target
       orca.on('workspace.changed', (e) => {
@@ -599,14 +744,17 @@
       })
       orca.on('theme', () => ((drawn = ''), render()))
       orca.storage.onDidChange((c) => (c?.key === 'pins' || c?.key === 'sessions.projects') && loadPins())
-      setInterval(load, 60000) // tab states change without an event
+      setInterval(() => (view === 'Backlog' ? loadBacklog() : load()), 60000) // tab states change without an event
       setInterval(render, 30000) // ages
       ;(async () => {
         scope = (await orca.storage.get('sessions.scope')) || 'Project'
         order = (await orca.storage.get('sessions.order')) || order
         here = (await orca.storage.get('sessions.last')) || null
+        view = (await orca.storage.get('sessions.view')) || 'Chats'
+        backlog = (await orca.storage.get('sessions.backlog')) || null
         await loadPins()
         await load()
+        if (view === 'Backlog') await loadBacklog()
       })()
     </script>
   </body>
