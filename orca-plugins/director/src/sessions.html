@@ -551,8 +551,15 @@
         color: var(--muted);
         cursor: pointer;
       }
+      /* Where the person is: inverted, so it reads at a glance. */
       .row.cur {
-        background: color-mix(in srgb, var(--fg) 12%, transparent);
+        background: var(--fg);
+        color: var(--bg);
+      }
+      .row.cur .sub,
+      .row.cur .ago,
+      .row.cur small {
+        color: color-mix(in srgb, var(--bg) 75%, transparent);
       }
       .row.wait {
         box-shadow: inset 3px 0 var(--wait);
@@ -814,8 +821,25 @@
           }
           busy = null
           render()
+          followFocus()
         })()
         return busy
+      }
+      // Orca tells which workspace is in front, not which of its tabs: when the person moves there in
+      // Orca's own sidebar, the cursor goes to that workspace's chat (the one last active), without opening
+      // anything. A chat already under the cursor in that workspace stays.
+      let focusWs = null
+      function followFocus() {
+        if (!focusWs || view !== 'Chats') return
+        const cur = byKey.get(cursor)
+        if (cur?.workspaceId === focusWs) return setCursor(cursor)
+        const pick = [...byKey.entries()]
+          .filter(([, s]) => s.workspaceId === focusWs)
+          .sort(([, a], [, b]) => b.running - a.running || (b.updatedAt || 0) - (a.updatedAt || 0))[0]
+        if (pick) {
+          lastOpened = pick[1].sessionId
+          setCursor(pick[0])?.scrollIntoView({ block: 'nearest' })
+        }
       }
       async function loadPins() {
         pins = (await orca.storage.get('pins')) || []
@@ -1982,7 +2006,8 @@
       let target
       orca.on('workspace.changed', (e) => {
         const ws = e?.context?.workspaceId
-        if (!ws || ws === (target ?? here?.workspaceId)) return // renames, focus leaving every workspace
+        if (ws) focusWs = ws
+        if (!ws || ws === (target ?? here?.workspaceId)) return followFocus() // renames, focus leaving every workspace
         target = ws
         const hit = seen.get(`${ws}|${scope}`)
         if (hit) here = hit
