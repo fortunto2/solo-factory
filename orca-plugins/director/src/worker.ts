@@ -548,61 +548,22 @@ export default function activate(orca: OrcaWorkerApi): void {
           await orca.host.call('terminal.focus', { terminalId: tab.terminalId })
           return { ok: true }
         }
-        const last = (await orca.host.call('agent.listSessions', { workspaceId: w.id, limit: 1 })).sessions[0]
-        if (last) {
-          const r = await orca.host.call('agent.resume', { workspaceId: w.id, agent: last.agent as never, sessionId: last.sessionId })
-          await orca.host.call('terminal.focus', { terminalId: r.terminalId })
-          return { ok: true }
-        }
       }
-      const cli = await centrePath(orca)
-      const home = cli ? workspaces.filter((x) => under(cli, x.path)).sort((a, b) => b.path.length - a.path.length)[0] : undefined
-      if (!home) return { ok: false, error: 'no workspace holds the director CLI' }
-      const prompt =
-        'Continue building the Director Orca plugin (solo-factory/orca-plugins/director; its CLI is harness/bin/director). Read its README and wiki/orca-plugins.md, then wait for what I want changed.'
-      const r = await run('orca', [
-        'worktree',
-        'create',
-        '--name',
-        name,
-        '--repo',
-        `path:${home.path}`,
-        '--no-parent',
-        '--agent',
-        'claude',
-        '--prompt',
-        prompt,
-        '--activate',
-        '--json'
-      ])
-      return r.code === 0 ? { ok: true } : done(r)
-    } catch (e) {
-      return fail(e)
-    }
-  })
-  orca.panels.handle('session.open', async ({ sessionId, agent, workspaceId, terminalId }) => {
-    try {
-      // A tab that runs the session already: go there. Only a closed one is resumed in a new tab.
-      // A pin remembers where the chat was; a resumed chat may live in another workspace's tab now.
-      const everywhere = async () =>
-        (
-          await liveTabs(
-            orca,
-            (await orca.host.call('workspace.list')).workspaces.map((w) => w.id)
-          )
-        ).get(sessionId)
-      const tab = terminalId ?? (await liveTabs(orca, [workspaceId])).get(sessionId)?.terminalId ?? (await everywhere())?.terminalId
-      if (tab) {
-        await orca.host.call('terminal.focus', { terminalId: tab })
+      // No open chat: always a new one, in the plugin's own folder, where its CLAUDE.md gives the context.
+      for (const x of workspaces) {
+        if ((await run('test', ['-f', `${x.path}/orca-plugins/director/CLAUDE.md`])).code !== 0) continue
+        const prompt = 'Read CLAUDE.md and README.md here, say in three lines where the plugin stands, then wait for what I want changed.'
+        const q = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`
+        const { terminalId } = await orca.host.call('terminal.create', {
+          workspaceId: x.id,
+          title: 'Director plugin',
+          command: `cd orca-plugins/director && claude ${q(prompt)}`
+        })
+        await orca.host.call('workspace.open', { workspaceId: x.id }).catch(() => undefined)
+        await orca.host.call('terminal.focus', { terminalId }).catch(() => undefined)
         return { ok: true }
       }
-      const r = await orca.host.call('agent.resume', {
-        workspaceId,
-        agent: agent as never,
-        sessionId
-      })
-      await orca.host.call('terminal.focus', { terminalId: r.terminalId })
-      return { ok: true }
+      return { ok: false, error: 'no workspace holds orca-plugins/director' }
     } catch (e) {
       return fail(e)
     }
