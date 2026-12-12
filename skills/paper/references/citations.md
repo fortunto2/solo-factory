@@ -32,6 +32,27 @@ invented DOIs. A wrong reference in a preprint is a correction you cannot send q
 Known-answer first: query each source with a work you know exists. A silent zero from a
 tool that is broken or rate-limited looks the same as "no such paper".
 
+## Search in code, not by hand
+
+Run the literature sweep as a script (`scripts/lit_search.py`) against arXiv
+(`export.arxiv.org/api/query`), OpenAlex and Crossref, plus IACR ePrint or DBLP where the
+field uses them. A script is repeatable on submission day and leaves a record; a chat of
+ad-hoc lookups does not.
+
+- Write every hit to one table: DOI or arXiv id, title, authors, year, venue, citation count,
+  source API, query. Merge duplicates by normalised DOI (lowercase, no `https://doi.org/`
+  prefix); a preprint and its published version are one entry that names both.
+- Log each query and its date in the journal. That log is the evidence behind "to our
+  knowledge" and priority claims.
+- Citation counts come from OpenAlex (`cited_by_count`), are dated, and rank what to read
+  first; they never decide what is true. A young paper has few; a retracted one can have many.
+- After the first sweep, walk the citation graph from the two or three closest hits: their
+  reference lists (the work the field stands on) and their cited-by lists (work that extends
+  or contests them). Keyword search misses both.
+- Before citing a surprising or load-bearing result, check it was not retracted or corrected:
+  Crossref lists notices in the record's `update-to` / `updated-by` fields. Open the notice
+  before saying "retracted"; an expression of concern, or the removal of one, is not a retraction.
+
 ## Workflow
 
 1. Search, collect candidates with DOI or arXiv id.
@@ -45,6 +66,17 @@ tool that is broken or rate-limited looks the same as "no such paper".
    REPLACE or REMOVE per entry; a REPLACE or REMOVE goes to the author, never silently edited.
 
 ## Related-work hygiene
+
+- Organise by question, not by paper. A paragraph opens on your synthesis (what is
+  established, what is contested, what a newer result superseded) and spends citations to back
+  it. If the first sentences of the paragraphs read as a list of author names, it is an
+  annotated bibliography.
+- Grade the evidence in the wording: a preprint is called a preprint, one group's finding is
+  "reported by", a replicated result is stated plainly, an unresolved dispute gets both sides.
+- A named gap points at what shows it is a gap (the search that found nothing, the result that
+  stops short). "More work is needed" is not a gap.
+- When the paper asks for a source that does not exist, because a claim fell apart or was
+  never shown, say what happened to the claim instead of citing the nearest match.
 
 - Search again on the day of submission for newer work on the exact question.
 - Include results that make yours smaller. A reader finds them anyway.
