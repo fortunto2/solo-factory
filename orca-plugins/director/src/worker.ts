@@ -550,7 +550,43 @@ export default function activate(orca: OrcaWorkerApi): void {
     analyticsCache = { at: 0, value: null }
     stats = { at: 0, value: null }
     inbox = null
+    soloCache = { at: 0, value: null }
     return { ok: true }
+  })
+  // `solo` is the orchestrator: the one chat that reads every inbox, runs the loops and hands work out
+  // (Rustam, 2026-12-12: the entry point for every process, ideally the only window). The panel keeps
+  // it above the pins; with none open it offers to start one.
+  let soloCache: { at: number; value: Session | null } = { at: 0, value: null }
+  orca.panels.handle('solo.get', async () => {
+    if (Date.now() - soloCache.at < 20_000) return soloCache.value
+    const h = await here(orca, 'All')
+    const value = h.sessions.find((x) => /^solo$/i.test((x.title || '').trim())) ?? null
+    soloCache = { at: Date.now(), value }
+    return value
+  })
+  orca.panels.handle('solo.start', async () => {
+    try {
+      const cli = await centrePath(orca)
+      const w = cli ? await holder(cli) : undefined
+      if (!w) return { ok: false, error: 'no workspace holds the director CLI' }
+      const prompt =
+        'You are solo, the orchestrator: the entry point for every process (CLAUDE.md, Orchestrator mode). Start with ' +
+        '`solo standup`, the inboxes (/inbox-sweep) and the loops (`orca automations list --json`), then say in five lines ' +
+        'what needs me today. Keep the threads moving; anything over a few tool calls goes to a subagent or an Orca ' +
+        'worker (/orchestration), and you relay the result.'
+      const q = (x: string): string => `'${x.replace(/'/g, `'\\''`)}'`
+      const { terminalId } = await orca.host.call('terminal.create', {
+        workspaceId: w.id,
+        title: 'solo',
+        command: `claude -n solo ${q(prompt)}`
+      })
+      soloCache = { at: 0, value: null }
+      await orca.host.call('workspace.open', { workspaceId: w.id }).catch(() => undefined)
+      await orca.host.call('terminal.focus', { terminalId }).catch(() => undefined)
+      return { ok: true }
+    } catch (e) {
+      return fail(e)
+    }
   })
   orca.panels.handle('board.cached', () => cached(orca))
   orca.panels.handle('board.refresh', () => refresh(orca))

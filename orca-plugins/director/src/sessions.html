@@ -70,6 +70,10 @@
         overflow: hidden;
         border: 1px solid var(--line);
       }
+      .group.solo {
+        outline: 2px solid hsl(265 55% 60%);
+        outline-offset: -1px;
+      }
       .group.here {
         outline: 2px solid var(--fg);
         outline-offset: -1px;
@@ -830,6 +834,12 @@
         toastTimer = setTimeout(() => (el.hidden = true), 4000)
       }
       let busy = null
+      let solo // undefined until read: no Start button flashes before the answer
+      async function loadSolo() {
+        solo = await orca.plugin.request('solo.get', undefined, { timeoutMs: 60000 }).catch(() => solo ?? null)
+        drawn = ''
+        render()
+      }
       async function load() {
         if (busy) return busy
         busy = (async () => {
@@ -844,6 +854,7 @@
           busy = null
           render()
           followFocus()
+          void loadSolo()
         })()
         return busy
       }
@@ -1003,10 +1014,33 @@
         const y = scrollY
         const live = new Map(sessions.map((s) => [s.sessionId, s]))
 
-        // Pinned first, always: the chats that run the day. A pin shows its tab's live state.
+        // solo above everything: the orchestrator, the one chat every process goes through. With none
+        // open, a button starts it.
         const top = $('pins')
         top.textContent = ''
-        const shownPins = pins.filter((p) => fits([p.title, p.where]))
+        const isSolo = (x) => /^solo$/i.test((x?.title || '').trim())
+        if (solo !== undefined) {
+          const g = document.createElement('div')
+          g.className = 'group solo'
+          g.innerHTML = '<div class="head">◎ solo · orchestrator</div>'
+          if (solo) g.append(row({ ...solo, ...(live.get(solo.sessionId) || {}) }, `o:${solo.sessionId}`))
+          else {
+            const b = document.createElement('div')
+            b.className = 'row'
+            b.innerHTML =
+              '<span class="main"><span class="t">Start solo</span><span class="sub">the orchestrator: inboxes, loops, every process</span></span>'
+            b.onclick = () =>
+              void orca.plugin.request('solo.start', undefined, { timeoutMs: 60000 }).then((r) => {
+                if (r && !r.ok) return say(r.error || 'failed')
+                setTimeout(loadSolo, 4000)
+              })
+            g.append(b)
+          }
+          top.append(g)
+        }
+
+        // Pinned next: the chats that run the day. A pin shows its tab's live state.
+        const shownPins = pins.filter((p) => fits([p.title, p.where]) && !isSolo(p) && p.sessionId !== solo?.sessionId)
         if (shownPins.length) {
           const g = document.createElement('div')
           g.className = 'group'
@@ -1018,7 +1052,7 @@
         const list = $('list')
         list.textContent = ''
         const groups = new Map()
-        for (const s of sessions.filter((s) => !pinned(s.sessionId)))
+        for (const s of sessions.filter((s) => !pinned(s.sessionId) && s.sessionId !== solo?.sessionId))
           groups.set(project(s.where), [...(groups.get(project(s.where)) || []), s])
         for (const name of projectOrder(groups)) {
           // Inside a project: the chat started first stays first.

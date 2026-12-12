@@ -38,6 +38,8 @@ declare module 'orca' {
     'backlog.close': { input: { id: string; how: 'done' | 'drop' }; output: Done }
     /** Shows a session's tab, resuming it when its tab was closed. */
     'caches.reset': { input: void; output: Done }
+    'solo.get': { input: void; output: Session | null }
+    'solo.start': { input: void; output: Done }
     'session.open': {
       input: {
         sessionId: string
