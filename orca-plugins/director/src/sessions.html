@@ -257,7 +257,6 @@
       const DWELL_MS = 100 // the pointer resting this long on a chat opens it (Rustam, 2026-12-12)
       const STOP_MS = 220 // the wheel resting this long opens the chat it stopped on
       const NOTCH = 40 // wheel distance per step; a trackpad sends many small deltas
-      const STEP_MS = 70 // at most one step this often, so momentum does not race through
       const RUNS_SHOWN = 3 // periodic runs listed per automation; the older ones behind a press
       const SESSION_MS = 8 * 3600 * 1000 // a working session: project order holds this long
       const SCOPES = ['Workspace', 'Project', 'All']
@@ -359,7 +358,6 @@
         return el
       }
       let acc = 0
-      let lastStep = 0
       addEventListener(
         'wheel',
         (e) => {
@@ -372,17 +370,20 @@
           // Every event, momentum included, pushes the opening back: it fires once the wheel is still.
           clearTimeout(timer)
           if (cursor) timer = setTimeout(() => open(byKey.get(cursor)), STOP_MS)
+          // Every NOTCH of travel is one step and the remainder carries over, so a slow trackpad
+          // stroke and its momentum step evenly; nothing is dropped at a group's edge.
           acc += e.deltaY
-          if (Math.abs(acc) < NOTCH || Date.now() - lastStep < STEP_MS) return
-          const dir = -Math.sign(acc) // natural: the finger pulls the list (Rustam, 2026-12-12)
-          acc = 0
-          lastStep = Date.now()
+          const steps = Math.trunc(acc / NOTCH)
+          if (!steps) return
+          acc -= steps * NOTCH
+          const dir = -Math.sign(steps) * Math.min(Math.abs(steps), 3) // natural: the finger pulls the list (Rustam, 2026-12-12)
           const keys = [...document.querySelectorAll('.row[data-k]')].map((el) => el.dataset.k)
           if (!keys.length) return
           const i = keys.indexOf(cursor)
           const next = keys[Math.max(0, Math.min(keys.length - 1, i < 0 ? 0 : i + dir))]
           if (next === cursor) return
-          setCursor(next)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+          // At once, not smooth: smooth scrolls started every few ms cancel each other and stutter.
+          setCursor(next)?.scrollIntoView({ block: 'center' })
           tick()
           clearTimeout(timer)
           timer = setTimeout(() => open(byKey.get(next)), STOP_MS)
@@ -493,12 +494,19 @@
         return el
       }
       let drawn = ''
+      let deferred
       function render() {
         $('views').innerHTML = VIEWS.map((v) => `<button class="${v === view ? 'on' : ''}" data-v="${v}">${v}</button>`).join('')
         $('chats').hidden = view !== 'Chats'
         $('scopes').hidden = view !== 'Chats'
         $('backlog').hidden = view !== 'Backlog'
         if (view === 'Backlog') return renderBacklog()
+        // No rebuild under a moving wheel: a refresh landing mid-gesture threw the list about.
+        if (Date.now() - lastWheel < 1200) {
+          clearTimeout(deferred)
+          deferred = setTimeout(render, 1300)
+          return
+        }
         const h = here
         const p = project(h?.where),
           wt = worktree(h?.where)
