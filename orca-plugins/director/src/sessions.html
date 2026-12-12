@@ -176,6 +176,13 @@
       #q:focus {
         border-color: var(--muted);
       }
+      .row .kind {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 0 6px;
+        border-radius: 6px;
+        white-space: nowrap;
+      }
       .newbar {
         display: flex;
         gap: 6px;
@@ -976,7 +983,7 @@
           for (const n of items) {
             const el = document.createElement('div')
             el.className = 'row note'
-            // The note's colour: its project's, else its first tag's, as a bar and on that tag.
+            // The note's colour is its type's: a bar, and the type as a painted label.
             el.style.boxShadow = `inset 6px 0 ${paint(n.colour)}`
             el.title = n.path
             el.innerHTML =
@@ -989,14 +996,11 @@
               (n.tags?.length
                 ? `<span class="tags">${n.tags
                     .slice(0, 3)
-                    .map(
-                      (x) =>
-                        `<button data-tag="${esc(x)}"${x === n.group ? ` style="background:${paint(n.colour)};color:inherit"` : ''}>#${esc(x)}</button>`
-                    )
+                    .map((x) => `<button data-tag="${esc(x)}">#${esc(x)}</button>`)
                     .join('')}</span>`
                 : '') +
               `</span>` +
-              (n.type ? `<span class="ago">${esc(n.type)}</span>` : '') +
+              (n.type ? `<span class="kind" style="background:${paint(n.colour)}">${esc(n.type)}</span>` : '') +
               (n.at ? `<span class="ago">${ago(n.at)}</span>` : '') +
               `<button class="star" data-chat title="New chat on this page">✎</button>`
             el.addEventListener('click', (e) => {
