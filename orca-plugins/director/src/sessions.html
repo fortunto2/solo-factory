@@ -176,6 +176,22 @@
       #q:focus {
         border-color: var(--muted);
       }
+      .newbar {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 8px;
+      }
+      .newbar button {
+        flex: 1;
+        font: inherit;
+        font-size: 12px;
+        padding: 4px 6px;
+        border-radius: 8px;
+        border: 1px dashed var(--muted);
+        background: none;
+        color: inherit;
+        cursor: pointer;
+      }
       .row .tags {
         display: flex;
         flex-wrap: wrap;
@@ -343,6 +359,10 @@
       <div id="rest"></div>
     </div>
     <div id="backlog" hidden></div>
+    <div id="notes-new" class="newbar" hidden>
+      <button data-new="skill" title="A Claude chat with the skill that writes one">✎ New in chat</button>
+      <button data-new="file" title="A file from the template, titled with the search text, opened to write">+ Page from template</button>
+    </div>
     <div id="notes" hidden></div>
     <div id="veil" hidden></div>
     <div id="card" hidden></div>
@@ -620,6 +640,7 @@
         $('scopes').hidden = view !== 'Chats'
         $('backlog').hidden = view !== 'Backlog'
         $('notes').hidden = view !== 'Wiki' && view !== 'Brain'
+        $('notes-new').hidden = $('notes').hidden
         if (view === 'Backlog') return renderBacklog()
         if (view === 'Wiki' || view === 'Brain') return renderNotes()
         // No rebuild under a moving wheel: a refresh landing mid-gesture threw the list about.
@@ -998,6 +1019,16 @@
         }
       }
 
+      $('notes-new').addEventListener('click', (e) => {
+        const how = e.target.dataset?.new
+        if (!how) return
+        const kind = view === 'Wiki' ? 'wiki' : 'brain'
+        const title = query.startsWith('#') ? '' : query
+        void orca.plugin
+          .request(how === 'skill' ? 'note.skill' : 'note.new', { kind, title }, { timeoutMs: 60000 })
+          .then((r) => (r && !r.ok ? say(r.error || 'failed') : how === 'file' && loadNotes()))
+          .catch((err) => say(err.message))
+      })
       $('views').addEventListener('click', (e) => {
         const v = e.target.dataset?.v
         if (!v || v === view) return

@@ -425,7 +425,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const { workspaces } = await orca.host.call('workspace.list', {})
     return workspaces.filter((w) => under(path, w.path)).sort((a, b) => b.path.length - a.path.length)[0]
   }
-  orca.panels.handle('note.read', async ({ path }) => {
+  const readNote = async (path: string): Promise<Done> => {
     try {
       const w = await holder(path)
       if (!w) return { ok: false, error: 'no workspace holds this file' }
@@ -441,6 +441,39 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
       if (mine?.id !== w.id) await orca.host.call('workspace.open', { workspaceId: w.id })
       await orca.host.call('editor.open', { workspaceId: w.id, path: rel })
+      return { ok: true }
+    } catch (e) {
+      return fail(e)
+    }
+  }
+  orca.panels.handle('note.read', ({ path }) => readNote(path))
+  // A new page: from the template (`director new-note`, titled with what is in the search box), opened
+  // for writing; or a chat in the centre's workspace with the skill that writes one.
+  orca.panels.handle('note.new', async ({ kind, title }) => {
+    const r = await director(orca, 'new-note', kind, ...title.split(/\s+/).filter(Boolean))
+    try {
+      const got = JSON.parse(r.out) as { ok: boolean; path?: string; error?: string }
+      return got.ok && got.path ? await readNote(got.path) : { ok: false, error: got.error ?? 'failed' }
+    } catch {
+      return done(r)
+    }
+  })
+  orca.panels.handle('note.skill', async ({ kind, title }) => {
+    try {
+      const cli = await centrePath(orca)
+      const w = cli ? await holder(cli) : undefined
+      if (!w) return { ok: false, error: 'no workspace holds the centre' }
+      const about = title ? ` about: ${title}` : ''
+      const prompt =
+        kind === 'wiki' ? `/wiki-note${about}` : `Capture a note to the brain with solograph capture${about}. Take what I tell you next.`
+      const q = (x: string): string => `'${x.replace(/'/g, `'\\''`)}'`
+      const { terminalId } = await orca.host.call('terminal.create', {
+        workspaceId: w.id,
+        title: kind === 'wiki' ? 'New wiki page' : 'New brain note',
+        command: `claude ${q(prompt)}`
+      })
+      await orca.host.call('workspace.open', { workspaceId: w.id }).catch(() => undefined)
+      await orca.host.call('terminal.focus', { terminalId }).catch(() => undefined)
       return { ok: true }
     } catch (e) {
       return fail(e)

@@ -12,6 +12,8 @@ declare module 'orca' {
     'backlog.start': { input: { id: string; root: string }; output: Done }
     'notes.get': { input: { kind: 'wiki' | 'brain'; query: string }; output: { notes: Note[]; error: string | null } }
     'note.read': { input: { path: string }; output: Done }
+    'note.new': { input: { kind: 'wiki' | 'brain'; title: string }; output: Done }
+    'note.skill': { input: { kind: 'wiki' | 'brain'; title: string }; output: Done }
     'note.chat': { input: { path: string; title: string }; output: Done }
     'backlog.close': { input: { id: string; how: 'done' | 'drop' }; output: Done }
     /** Shows a session's tab, resuming it when its tab was closed. */
