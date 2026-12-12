@@ -378,6 +378,12 @@
         text-align: right;
         font-variant-numeric: tabular-nums;
       }
+      table.mt tr[data-product] {
+        cursor: pointer;
+      }
+      table.mt tr[data-product]:hover td {
+        background: var(--line);
+      }
       table.mt .dig {
         border: none;
         background: none;
@@ -385,6 +391,10 @@
         font-size: 11px;
         opacity: 0.5;
         padding: 0;
+      }
+      #analytics .ago,
+      #loops .ago {
+        white-space: nowrap;
       }
       .verdict {
         font-size: 10px;
@@ -1592,31 +1602,66 @@
         const own = a.products.find((p) => /loss/.test(p.term) && (anKind === 'All' || anKind === 'Loop'))
         if (own)
           tiles.push(
-            `<div class="tile"><small>${esc(own.name)} loss, less is better</small><b>${num(own.now)}</b><span>${num(own.ref)} before ${delta(own.now, own.ref, 'down').replace(/<\/?td[^>]*>/g, '')}</span></div>`
+            `<div class="tile" title="Life2Film's loop: how far it is from its targets; less is better"><small>${esc(own.title || own.name)} loss ↓</small><b>${num(own.now)}</b><span>${num(own.ref)} before ${delta(own.now, own.ref, 'down').replace(/<\/?td[^>]*>/g, '')}</span></div>`
           )
         box.insertAdjacentHTML('beforeend', `<div class="tiles">${tiles.join('')}</div>`)
         for (const [term, list] of kinds) {
           if (/loss/.test(term)) continue
           box.insertAdjacentHTML(
             'beforeend',
-            `<table class="mt" style="box-shadow:inset 4px 0 ${KIND_PAINT[kindOf(term)]}"><tr><th>${esc(term)}</th><th>now</th><th>${esc(list[0].ref_is)}</th><th></th><th></th></tr>` +
+            `<table class="mt" style="box-shadow:inset 4px 0 ${KIND_PAINT[kindOf(term)]}"><tr><th>${esc(term)}</th><th class="n">now</th><th class="n">${esc(list[0].ref_is)}</th><th class="n">Δ</th></tr>` +
               list
                 .sort((x, y) => (y.now ?? 0) - (x.now ?? 0))
                 .map(
                   (p) =>
-                    `<tr><td>${esc(p.name)}</td><td class="n">${num(p.now)}</td><td class="n">${num(p.ref)}</td>${delta(p.now, p.ref, p.better === null ? 'up' : p.now > p.ref === p.better ? 'up' : 'down')}<td><button class="dig" data-dig="${esc(p.name)}" title="Dig into it in a chat (analytics-dig)">🔍</button></td></tr>`
+                    `<tr data-product="${esc(p.name)}|${esc(p.term)}"><td>${esc(p.title || p.name)}</td><td class="n">${num(p.now)}</td><td class="n">${num(p.ref)}</td>${delta(p.now, p.ref, p.better === null ? 'up' : p.now > p.ref === p.better ? 'up' : 'down')}</tr>`
                 )
                 .join('') +
               `</table>`
           )
         }
       }
+      // A product's card: every number the loop has for it (installs, money, loss terms, traffic, errors),
+      // its bets, its page on the analytics site and a chat to dig in.
+      function showProduct(p) {
+        cardFor = p.name
+        cardHeld = true
+        const c = $('card')
+        const rows = Object.entries(p.metrics || {})
+          .map(([k, v]) => [k.replace(new RegExp(`(^|\\.)${p.name.replace(/[-]/g, '\\-')}(\\.|$)`), '$1').replace(/^\./, ''), v])
+          .map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${esc(typeof v === 'number' ? num(v) : String(v))}</td></tr>`)
+          .join('')
+        const bets = [...(analytics?.open || []), ...(analytics?.closed || [])].filter((b) => b.product === p.name)
+        c.innerHTML =
+          `<h3>${esc(p.title || p.name)}</h3><div class="meta">${esc(p.term)}: ${num(p.now)} against ${num(p.ref)} (${esc(p.ref_is)})</div>` +
+          `<div class="acts"><button data-a="web">Analytics page ↗</button><button data-a="dig">Dig in a chat</button></div>` +
+          (bets.length
+            ? `<div class="msg"><b>bets</b>${bets.map((b) => `<div><span class="verdict ${b.status}">${b.status}</span> ${esc(b.claim.slice(0, 160))}</div>`).join('')}</div>`
+            : '') +
+          `<div class="msg"><table class="mt">${rows}</table></div>`
+        c.hidden = false
+        $('veil').hidden = false
+        c.onclick = (e) => {
+          const a = e.target.dataset?.a
+          if (a === 'web')
+            return void orca.plugin.request('url.open', {
+              url: `https://analytics.superduperai.co/dashboard?p=${encodeURIComponent(p.name)}`
+            })
+          if (a === 'dig') {
+            hideCard()
+            return void orca.plugin
+              .request('analytics.dig', { product: p.name }, { timeoutMs: 60000 })
+              .then((r) => r && !r.ok && say(r.error || 'failed'))
+          }
+        }
+      }
       $('analytics').addEventListener('click', (e) => {
-        const dig = e.target.closest('[data-dig]')
-        if (dig)
-          return void orca.plugin
-            .request('analytics.dig', { product: dig.dataset.dig }, { timeoutMs: 60000 })
-            .then((r) => r && !r.ok && say(r.error || 'failed'))
+        const row = e.target.closest('[data-product]')
+        if (row) {
+          const [name, term] = row.dataset.product.split('|')
+          const p = analytics?.products.find((x) => x.name === name && x.term === term)
+          if (p) return showProduct(p)
+        }
         const k = e.target.closest('[data-kind]')
         if (k) {
           anKind = k.dataset.kind

@@ -309,7 +309,17 @@ export type RawRun = {
 /** `director analytics`: the analytics loop's products, open hypotheses, hit rate and latest journal. */
 export type Analytics = {
   date: string | null
-  products: { name: string; term: string; now: number | null; ref: number | null; ref_is: string; better: boolean | null }[]
+  products: {
+    name: string
+    title: string
+    term: string
+    now: number | null
+    ref: number | null
+    ref_is: string
+    good: string
+    better: boolean | null
+    metrics: Record<string, number | string>
+  }[]
   open: LoopBet[]
   closed: LoopBet[]
   score: Record<string, { hit: number; miss: number; unknown: number }>
