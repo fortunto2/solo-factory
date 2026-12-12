@@ -296,8 +296,18 @@
             (e) => say(e.message)
           )
       }
-      function arm(key) {
-        if (Date.now() - lastWheel < 400) return // rows sliding under a still pointer are not a choice
+      // After the wheel the pointer counts again only once it really moves: rows sliding under a still
+      // pointer are not a choice (as menus and lists do it). Moves are compared by position, since a
+      // scroll fires enter and move events with the pointer where it was.
+      let wheeling = false
+      let px = -1
+      let py = -1
+      function arm(key, e) {
+        const moved = Math.abs(e.clientX - px) + Math.abs(e.clientY - py) > 3
+        px = e.clientX
+        py = e.clientY
+        if (wheeling && !moved) return
+        wheeling = false
         clearTimeout(timer)
         timer = setTimeout(() => {
           if (key !== cursor) tick() // the same detent as the wheel, once per new chat
@@ -318,6 +328,9 @@
         'wheel',
         (e) => {
           e.preventDefault()
+          wheeling = true
+          px = e.clientX
+          py = e.clientY
           if (Date.now() - lastWheel > 300) acc = 0 // a new gesture starts from rest
           lastWheel = Date.now()
           // Every event, momentum included, pushes the opening back: it fires once the wheel is still.
@@ -426,8 +439,8 @@
           (m ? `<span class="pill ${m[0]}">${m[1]}</span>` : '') +
           (s.updatedAt ? `<span class="ago">${ago(s.updatedAt)}</span>` : '') +
           `<button class="star ${pinned(s.sessionId) ? 'on' : ''}" title="Pin">${pinned(s.sessionId) ? '★' : '☆'}</button>`
-        el.addEventListener('mouseenter', () => arm(key))
-        el.addEventListener('mousemove', () => arm(key))
+        el.addEventListener('mouseenter', (e) => arm(key, e))
+        el.addEventListener('mousemove', (e) => arm(key, e))
         el.addEventListener('mouseleave', () => clearTimeout(timer))
         el.addEventListener('click', (e) => {
           if (e.target.closest('.star')) return togglePin(s)
