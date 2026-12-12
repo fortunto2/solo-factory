@@ -416,7 +416,18 @@ export default function activate(orca: OrcaWorkerApi): void {
     try {
       const w = await holder(path)
       if (!w) return { ok: false, error: 'no workspace holds this file' }
-      await orca.host.call('editor.open', { workspaceId: w.id, path: path.slice(w.path.length + 1) }) // relative to the workspace
+      const rel = path.slice(w.path.length + 1) // editor.open wants it relative to the workspace
+      // Read it where you are when your workspace has the same file (a worktree of that project);
+      // else go to the workspace that holds it, or the editor tab opens out of sight.
+      const ctx = await orca.host.call('workspace.readContext')
+      const { workspaces } = await orca.host.call('workspace.list', {})
+      const mine = workspaces.find((x) => x.id === ctx?.workspaceId)
+      if (mine && mine.id !== w.id && (await run('test', ['-f', `${mine.path}/${rel}`])).code === 0) {
+        await orca.host.call('editor.open', { workspaceId: mine.id, path: rel })
+        return { ok: true }
+      }
+      if (mine?.id !== w.id) await orca.host.call('workspace.open', { workspaceId: w.id })
+      await orca.host.call('editor.open', { workspaceId: w.id, path: rel })
       return { ok: true }
     } catch (e) {
       return fail(e)
