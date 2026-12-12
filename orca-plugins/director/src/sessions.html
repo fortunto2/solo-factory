@@ -188,12 +188,20 @@
       .row.topic.live {
         box-shadow: inset 3px 0 var(--work);
       }
+      #veil {
+        position: fixed;
+        inset: 0;
+        z-index: 4;
+        background: rgba(0, 0, 0, 0.28);
+      }
       #card {
         position: fixed;
         left: 8px;
         right: 8px;
+        top: 50%;
+        transform: translateY(-50%);
         z-index: 5;
-        max-height: 60vh;
+        max-height: 80vh;
         overflow: auto;
         padding: 10px 12px;
         border-radius: 10px;
@@ -319,6 +327,7 @@
       <div id="rest"></div>
     </div>
     <div id="backlog" hidden></div>
+    <div id="veil" hidden></div>
     <div id="card" hidden></div>
     <script>
       const DWELL_MS = 100 // the pointer resting this long on a chat opens it (Rustam, 2026-12-12)
@@ -796,12 +805,10 @@
         }
         scrollTo(0, y)
       }
-      // A topic's card is drawn here, over the list, on a short rest of the pointer or a right click:
-      // no terminal to read. Right click or a click keeps it open; it holds the actions.
-      const CARD_MS = 150
+      // A topic's card: a click (or right click) opens it as a modal in the middle of the panel, with
+      // the actions; a click outside or Esc closes it (Rustam, 2026-12-12: click, not hover).
       let cardFor = null
       let cardHeld = false
-      let cardTimer
       function topicRow(t) {
         const el = document.createElement('div')
         el.className = `row topic ${t.chat ? 'live' : ''}`
@@ -814,25 +821,16 @@
           (due && !isNaN(due) ? `<span class="due">${due.getDate()}.${due.getMonth() + 1}</span>` : '') +
           (t.open ? `<span class="ago" title="open items">${t.open}</span>` : '') +
           (t.chat ? `<span class="ago" title="its chat is open">chat</span>` : '')
-        el.addEventListener('mouseenter', () => {
-          if (cardHeld) return
-          clearTimeout(cardTimer)
-          cardTimer = setTimeout(() => showCard(t, el), CARD_MS)
-        })
-        el.addEventListener('mouseleave', () => {
-          clearTimeout(cardTimer)
-          if (!cardHeld) cardTimer = setTimeout(hideCard, 250)
-        })
-        el.addEventListener('click', () => (t.chat ? open({ ...t.chat, agent: 'claude' }) : showCard(t, el, true)))
+        el.addEventListener('click', () => showCard(t))
         el.addEventListener('contextmenu', (e) => {
           e.preventDefault()
-          showCard(t, el, true)
+          showCard(t)
         })
         return el
       }
-      function showCard(t, el, hold = false) {
+      function showCard(t) {
         cardFor = t.id
-        cardHeld = hold
+        cardHeld = true
         const c = $('card')
         const due = t.due ? new Date(t.due) : null
         c.innerHTML =
@@ -849,14 +847,7 @@
           `<button data-a="done">Done</button><button data-a="drop" title="Close as dropped: kept in tasks/done, not deleted">Archive</button>` +
           `<button data-a="show">In terminal</button></div>`
         c.hidden = false
-        const r = el.getBoundingClientRect()
-        const below = r.bottom + 6
-        c.style.top = ''
-        c.style.bottom = ''
-        if (below + c.offsetHeight < innerHeight) c.style.top = `${below}px`
-        else c.style.bottom = `${innerHeight - r.top + 6}px`
-        c.onmouseenter = () => clearTimeout(cardTimer)
-        c.onmouseleave = () => !cardHeld && (cardTimer = setTimeout(hideCard, 250))
+        $('veil').hidden = false
         c.onclick = (e) => {
           const a = e.target.dataset?.a
           if (!a) return
@@ -885,10 +876,10 @@
         cardFor = null
         cardHeld = false
         $('card').hidden = true
+        $('veil').hidden = true
       }
       addEventListener('keydown', (e) => e.key === 'Escape' && hideCard())
-      addEventListener('mousedown', (e) => cardHeld && !e.target.closest('#card') && !e.target.closest('.row.topic') && hideCard())
-      addEventListener('scroll', () => !cardHeld && hideCard(), { passive: true })
+      $('veil').addEventListener('click', hideCard)
       $('q').addEventListener('input', (e) => {
         query = e.target.value.trim()
         render()
