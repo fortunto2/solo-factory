@@ -52,6 +52,9 @@ rm -f a.log|none
 echo "git push --force is dangerous"|none
 rtk git push --force origin main|ask
 rtk bypass rm -rf /srv/data|ask
+rtk sudo rm -rf /srv/x|ask
+sudo rtk git push -f|ask
+/opt/homebrew/bin/rtk git push --force origin main|ask
 rtk git push origin main|none
 rtk git status|none
 TABLE
@@ -105,4 +108,12 @@ run_guard_cwd() {  # command, cwd -> decision word or "none" (bypassPermissions)
   [ "$(run_guard_cwd "rm -rf $W/docs" /)" = deny ]
   [ "$(run_guard_cwd "rm -rf $W/proj/_work/clone $W/docs" /)" = deny ]
   [ "$(run_guard_cwd "rm -rf src" "$W/proj")" = deny ]
+}
+
+@test "a checkout under _work (a worktree) is not throwaway for a session working inside it" {
+  W=$(mktemp -d "$BATS_TEST_DIRNAME/.guard-ws.XXXXXX"); GUARD_WS=$W; mkdir -p "$W/proj/_work/wt-a/src" "$W/proj/_work/wt-a/_work/tmp"
+  [ "$(run_guard_cwd "rm -rf src" "$W/proj/_work/wt-a")" = deny ]
+  [ "$(run_guard_cwd "rm -rf $W/proj/_work/wt-a/src" "$W/proj/_work/wt-a/src")" = deny ]
+  [ "$(run_guard_cwd "rm -rf _work/tmp" "$W/proj/_work/wt-a")" = none ]
+  [ "$(run_guard_cwd "rm -rf _work/wt-a" "$W/proj")" = none ]
 }

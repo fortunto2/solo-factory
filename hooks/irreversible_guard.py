@@ -14,7 +14,8 @@ Matched (per shell segment, after `;` `&&` `||` `|` and newlines):
                    regenerable build dir (node_modules, target, dist, ...), or a work
                    dir (`_work/` and anything under it, the convention for a project's
                    intermediate files). Symlinks are resolved, relative paths are read
-                   against the session's cwd, `..` cannot climb out of a work dir.
+                   against the session's cwd, `..` cannot climb out of a work dir. A
+                   session whose cwd is inside _work/<name> (a worktree) is guarded there.
   gh-delete        gh repo delete, gh release delete
   project-pattern  any regex line in .claude/irreversible-commands.txt (project) or
                    ~/.claude/irreversible-commands.txt (user), e.g. `yt_upload\\.py\\s+delete`
@@ -62,6 +63,7 @@ REGENERABLE = {
 WORK_DIRS = {"_work"}
 TMP_PREFIXES = ("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/")
 SEPARATORS = re.compile(r"\|\||&&|[;|\n]")
+PREFIX_WORDS = ("sudo", "command", "exec", "time", "nohup")
 
 
 def segments(command: str) -> list[list[str]]:
@@ -71,17 +73,20 @@ def segments(command: str) -> list[list[str]]:
             words = shlex.split(part, comments=True)
         except ValueError:
             words = part.split()
-        while words and (
-            re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0])
-            or words[0] in ("sudo", "command", "exec", "time", "nohup")
-        ):
-            words = words[1:]
-        # A token-filter wrapper (rtk) runs the real command as its arguments:
-        # `rtk git push -f`, `rtk bypass rm -rf x`. Judge the wrapped command.
-        if words and os.path.basename(words[0]) == "rtk":
-            words = words[1:]
-            if words and words[0] in ("bypass", "proxy"):
+        # Prefixes and wrappers in any order: `sudo rtk ...`, `rtk sudo ...`, `X=1 rtk bypass ...`.
+        # A token-filter wrapper (rtk) runs the real command as its arguments: judge that command.
+        while words:
+            if (
+                re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0])
+                or words[0] in PREFIX_WORDS
+            ):
                 words = words[1:]
+            elif os.path.basename(words[0]) == "rtk":
+                words = words[1:]
+                if words and words[0] in ("bypass", "proxy"):
+                    words = words[1:]
+            else:
+                break
         if words:
             out.append(words)
     return out
@@ -101,7 +106,17 @@ def tmp_like(path: str, cwd: str = "") -> bool:
         return True
     # realpath: a symlink inside _work that points elsewhere is judged by its target.
     parts = Path(os.path.realpath(p)).parts
-    return any(part in WORK_DIRS for part in parts)
+    here = Path(os.path.realpath(cwd)).parts if cwd else ()
+    for i, part in enumerate(parts):
+        if part not in WORK_DIRS:
+            continue
+        # A session working inside _work/<name> (a worktree, a clone) is in a checkout,
+        # not in throwaway: its own files under that same _work/<name> stay guarded.
+        child = parts[: i + 2]
+        if len(parts) > i + 1 and here[: len(child)] == child:
+            continue
+        return True
+    return False
 
 
 def git_rule(words: list[str]) -> str | None:
