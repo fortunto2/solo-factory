@@ -1,11 +1,20 @@
 // Small pieces every tab uses.
-import { Row, Text } from 'orca'
+import { Row, Text, type BoxProps } from 'orca'
 import type { Metric } from './protocol'
 
 export const clip = (t: string, n: number): string => (t.length > n ? t.slice(0, n - 1) + '…' : t)
 const fmt = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 
 export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/** A project's own pale background, the same wherever it shows (plate, groups), so a glance says
+ *  whose a row is. Orca offers tints, not colours: five that read as calm, red left for errors. */
+const TINTS: NonNullable<BoxProps['background']>[] = ['accent', 'success', 'warning', 'muted', 'card']
+export function tint(project: string): NonNullable<BoxProps['background']> {
+  let h = 0
+  for (const c of project) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return TINTS[h % TINTS.length]
+}
 
 /** Groups in the order their first member appears. */
 export function groupBy<T>(list: T[], key: (x: T) => string): [string, T[]][] {

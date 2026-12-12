@@ -19,6 +19,7 @@ import {
 } from 'orca'
 import { DecideTab } from './decide'
 import { HereTab } from './here'
+import { tint } from './ui'
 import { MachineTab } from './machine'
 import { flash, going, here, loadHere, loading, refresh, reloadAll, snap, view } from './state'
 
@@ -60,7 +61,7 @@ export default function Panel() {
       {/* Where am I: the focused project, the first thing looked for, so it heads every tab on its
           own tinted plate. Below it one fixed status line: plain text of one height, and the refresh
           button never swapped for a spinner, so nothing changes size. */}
-      <Box background="accent" border="accent" radius="md" paddingX="sm" paddingY="xs" direction="column" gap="none">
+      <Box background={tint(project)} border="accent" radius="md" paddingX="sm" paddingY="xs" direction="column" gap="none">
         <Heading level={1}>{project || 'No workspace'}</Heading>
         {worktree ? (
           <Text size="sm" muted truncate>

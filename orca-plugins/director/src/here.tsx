@@ -7,6 +7,8 @@ import {
   Heading,
   IconButton,
   KeyValue,
+  List,
+  ListItem,
   read,
   RelativeTime,
   Row,
@@ -18,7 +20,7 @@ import {
 } from 'orca'
 import type { Here, Pin, Scope, Session } from './protocol'
 import { going, here, openRuns, openSession, openTopic, pin, pins, scope, setScope, unpin } from './state'
-import { clip, groupBy, plural, Section } from './ui'
+import { clip, groupBy, plural, Section, tint } from './ui'
 
 /** What an open tab's agent is doing, as a word: the colour alone took a second look. Finished: nothing. */
 const STATE: Record<NonNullable<Session['state']>, [Tone, string] | null> = {
@@ -28,20 +30,23 @@ const STATE: Record<NonNullable<Session['state']>, [Tone, string] | null> = {
   done: null
 }
 
-/** One session: its state word, then a press shows its tab (or resumes it); `end` sits on the right. */
-function SessionLine({ s, label, end }: { s: Pin | Session; label: string; end: OrcaNode }) {
+/** One session: the whole row is the press target (shows its tab, or resumes it), with its state
+ *  word and `info` inside; `action` (pin, unpin) sits outside it, as a row may hold no control. */
+function SessionLine({ s, label, info, action }: { s: Pin | Session; label: string; info: OrcaNode; action: OrcaNode }) {
   const mark = 'state' in s && s.state ? STATE[s.state] : null
   return (
-    <Row justify="between" gap="xs">
-      <Box grow minWidth={0} direction="row" align="center" gap="xs">
-        {mark ? <Badge tone={mark[0]}>{mark[1]}</Badge> : null}
-        <Button variant="ghost" size="sm" tooltip={s.title} disabled={read(going) !== null} onPress={() => openSession(s)}>
-          {clip(label || s.sessionId.slice(0, 8), mark ? 24 : 32)}
-        </Button>
+    <Row gap="none" align="center">
+      <Box grow minWidth={0}>
+        <List>
+          <ListItem title={clip(label || s.sessionId.slice(0, 8), 40)} disabled={read(going) !== null} onPress={() => openSession(s)}>
+            <Row gap="xs" align="center">
+              {mark ? <Badge tone={mark[0]}>{mark[1]}</Badge> : null}
+              {info}
+            </Row>
+          </ListItem>
+        </List>
       </Box>
-      <Box direction="row" align="center" shrink={false}>
-        {end}
-      </Box>
+      {action}
     </Row>
   )
 }
@@ -56,14 +61,12 @@ function Pinned() {
         <SessionLine
           s={p}
           label={p.title}
-          end={
-            <>
-              <Text size="xs" muted>
-                {clip(p.where, 14)}
-              </Text>
-              <IconButton icon="close" label="Unpin" size="xs" variant="ghost" onPress={() => unpin(p.sessionId)} />
-            </>
+          info={
+            <Text size="xs" muted>
+              {p.where}
+            </Text>
           }
+          action={<IconButton icon="close" label="Unpin" size="xs" variant="ghost" onPress={() => unpin(p.sessionId)} />}
         />
       ))}
     </Stack>
@@ -105,12 +108,8 @@ function SessionRow({ s }: { s: Session }) {
     <SessionLine
       s={s}
       label={s.title}
-      end={
-        <>
-          <RelativeTime at={s.updatedAt} format="short" muted />
-          <IconButton icon="star" label="Pin" size="xs" variant="ghost" onPress={() => pin(s)} />
-        </>
-      }
+      info={<RelativeTime at={s.updatedAt} format="short" muted />}
+      action={<IconButton icon="star" label="Pin" size="xs" variant="ghost" onPress={() => pin(s)} />}
     />
   )
 }
@@ -139,7 +138,7 @@ function Group({ where, list, current, above, home }: { where: string; list: Ses
   const [p, wt] = where.split(' · ')
   const [project, worktree] = p === home && wt ? [wt, ''] : [p, wt]
   return (
-    <Box border={current ? 'accent' : true} radius="sm" padding="xs" direction="column" gap="none">
+    <Box background={tint(p)} border={current ? 'accent' : true} radius="sm" padding="xs" direction="column" gap="none">
       <Row justify="between" gap="xs">
         <Row gap="xs">
           <Text size="sm" weight="semibold">
