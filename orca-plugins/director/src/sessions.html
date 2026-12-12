@@ -413,7 +413,6 @@
       <button data-new="skill" title="A Claude chat with the skill that writes one">✎ New in chat</button>
       <button data-new="file" title="A file from the template, titled with the search text, opened to write">+ Page from template</button>
     </div>
-    <div id="reading" hidden></div>
     <div id="notes" hidden></div>
     <div id="toast" hidden></div>
     <div id="veil" hidden></div>
@@ -700,12 +699,8 @@
         $('backlog').hidden = view !== 'Backlog'
         $('notes').hidden = view !== 'Wiki' && view !== 'Brain'
         $('notes-new').hidden = $('notes').hidden
-        $('reading').hidden = view !== 'Wiki' || !reading
         if (view === 'Backlog') return renderBacklog()
-        if (view === 'Wiki' || view === 'Brain') {
-          drawReading()
-          return renderNotes()
-        }
+        if (view === 'Wiki' || view === 'Brain') return renderNotes()
         // No rebuild under a moving wheel: a refresh landing mid-gesture threw the list about.
         if (Date.now() - lastWheel < 1200) {
           clearTimeout(deferred)
@@ -1080,33 +1075,10 @@
         }
       }
 
-      // Orca's editor shows [[wikilinks]] but does not follow them: the page being read lists its links
-      // and backlinks here, and a press opens one (and makes it the page being read).
-      let reading = null
-      async function readPage(path, title) {
+      async function readPage(path) {
         const r = await orca.plugin.request('note.read', { path }).catch((e) => ({ ok: false, error: e.message }))
-        if (r && !r.ok) return say(r.error || 'failed')
-        if (!path.includes('/wiki/')) return
-        const links = await orca.plugin.request('note.links', { path }).catch(() => ({ out: [], back: [] }))
-        reading = { path, title, ...links }
-        void orca.storage.set('sessions.reading', reading)
-        drawReading()
+        if (r && !r.ok) say(r.error || 'failed')
       }
-      function drawReading() {
-        const box = $('reading')
-        box.hidden = view !== 'Wiki' || !reading
-        if (!reading) return
-        const chips = (list) =>
-          list.map((x) => `<button data-path="${esc(x.path)}" data-title="${esc(x.title)}">${esc(x.title)}</button>`).join('')
-        box.innerHTML =
-          `<small>READING</small><b>${esc(reading.title)}</b>` +
-          (reading.out.length ? `<small>links to ${reading.out.length}</small><div class="links">${chips(reading.out)}</div>` : '') +
-          (reading.back.length ? `<small>linked from ${reading.back.length}</small><div class="links">${chips(reading.back)}</div>` : '')
-      }
-      $('reading').addEventListener('click', (e) => {
-        const b = e.target.closest('[data-path]')
-        if (b) void readPage(b.dataset.path, b.dataset.title)
-      })
       $('notes-new').addEventListener('click', (e) => {
         const how = e.target.dataset?.new
         if (!how) return
@@ -1186,7 +1158,6 @@
         here = (await orca.storage.get('sessions.last')) || null
         view = (await orca.storage.get('sessions.view')) || 'Chats'
         backlog = (await orca.storage.get('sessions.backlog')) || null
-        reading = (await orca.storage.get('sessions.reading')) || null
         void loadStats()
         setInterval(loadStats, 600000)
         await loadPins()
