@@ -1467,14 +1467,22 @@
           .request('loop.run', { id: l.id }, { timeoutMs: 60000 })
           .then((r) => (r && !r.ok ? say(r.error || 'failed') : setTimeout(() => loadSection(view), 5000)))
       }
-      function showLoop(l, run = run) {
+      // A loop's run, whole: what it reported, what it cost, and what can be done from here. The same card
+      // wherever a loop shows (on top of a view, in Loops).
+      function showLoop(l, run = l.last || l.runs?.[0]) {
         cardFor = l.id
         cardHeld = true
         const c = $('card')
+        const journal = l.bets === 'analytics' && analytics?.journal
         c.innerHTML =
           `<h3>${esc(l.name)}</h3><div class="meta">${run ? `${esc(run.status)} · ${ago(run.at)} ago${run.cost ? ` · $${run.cost.toFixed(2)}` : ''}` : 'not run yet'}${l.enabled ? '' : ' · off'}</div>` +
-          (run?.output ? `<div class="msg"><pre>${esc(run.output)}</pre></div>` : '') +
-          `<div class="acts">${run?.sessionId ? '<button data-a="chat">Open its chat</button>' : ''}<button data-a="run">Run now</button></div>`
+          `<div class="acts">` +
+          (run?.sessionId ? '<button data-a="chat">Open its chat</button>' : '') +
+          '<button data-a="run">Run now</button>' +
+          (l.program ? '<button data-a="program">Program</button>' : '') +
+          (journal ? '<button data-a="journal">Journal</button>' : '') +
+          '<button data-a="all">All runs</button></div>' +
+          (run?.output ? `<div class="msg"><pre>${esc(run.output.replace(/\n{3,}/g, '\n\n'))}</pre></div>` : '')
         c.hidden = false
         $('veil').hidden = false
         c.onclick = (e) => {
@@ -1482,6 +1490,15 @@
           if (!a) return
           hideCard()
           if (a === 'run') return runLoop(l)
+          if (a === 'program') return void readPage(l.program)
+          if (a === 'journal') return void readPage(analytics.journal)
+          if (a === 'all') {
+            openLoops.add(l.id)
+            view = 'Loops'
+            void orca.storage.set('sessions.view', view)
+            void loadLoops()
+            return render()
+          }
           lastOpened = null
           open({ sessionId: run.sessionId, agent: 'claude', workspaceId: run.workspaceId })
         }

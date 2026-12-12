@@ -446,7 +446,9 @@ export default function activate(orca: OrcaWorkerApi): void {
           lastRunAt: a.lastRunAt ?? null,
           nextRunAt: a.nextRunAt ?? null,
           sections: Object.keys(SECTION_PROMPT).filter((s) => SECTION_PROMPT[s].test(a.prompt)),
-          bets: /analytics-loop/.test(a.prompt) ? 'analytics' : /feedback-loop/.test(a.prompt) ? 'life2film' : null
+          bets: /analytics-loop/.test(a.prompt) ? 'analytics' : /feedback-loop/.test(a.prompt) ? 'life2film' : null,
+          // The file the prompt runs ("Program: <path>"), to read what the loop does.
+          program: /(\/[^\s]+\.md)\b/.exec(a.prompt)?.[1] ?? null
         }))
       }
     } catch {
@@ -462,7 +464,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       return (Array.isArray(d.result) ? d.result : (d.result.runs ?? [])).map((x) => ({
         status: x.status,
         at: x.startedAt ?? x.createdAt,
-        output: x.outputSnapshot?.content?.slice(0, 1500) ?? '',
+        output: x.outputSnapshot?.content?.slice(0, 8000) ?? '',
         sessionId: x.usage?.providerSessionId ?? null,
         workspaceId: x.workspaceId ?? null,
         cost: x.usage?.estimatedCostUsd ?? null

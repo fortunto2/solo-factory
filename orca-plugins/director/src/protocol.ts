@@ -285,6 +285,7 @@ export type ViewLoop = {
   sections: string[]
   /** The ledger of bets this loop keeps, as `director analytics` names its source. */
   bets: string | null
+  program: string | null
   last?: LastRun
   runs?: LastRun[]
 }
