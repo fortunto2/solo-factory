@@ -1189,6 +1189,23 @@
         render()
         void loadMail()
       })
+      // The text only: no style sheets an HTML mail left in its plain part, no quoted earlier messages,
+      // no bare tracking links (Rustam, 2026-12-12: "the text should be visible at once").
+      function cleanMail(body) {
+        const out = []
+        for (const raw of (body || '').split('\n')) {
+          const l = raw.trim()
+          if (/^(On .+wrote:|.+ (yazdı|написал\(а\)):|-{3,} ?(Original|Forwarded) Message|From: .+@)/i.test(l)) break
+          if (/^(TM and )?©|^copyright |^(to )?unsubscribe|^you (are )?receiv/i.test(l)) break // the footer
+          if (l.startsWith('>') || /^[-_=*]{5,}$/.test(l)) continue
+          if (/[{}]/.test(l) || /^[@.#\w\-\[\]="':, ]+:\s*[^;]*;\s*$/.test(l) || /^@media|^<!--|-->$/.test(l)) continue
+          out.push(l.replace(/https?:\/\/([^\/\s]+)\S{40,}/g, '$1/…'))
+        }
+        return out
+          .join('\n')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim()
+      }
       async function showMail(m) {
         cardFor = m.id
         cardHeld = true
@@ -1205,9 +1222,12 @@
           `<div class="meta">${esc(m.account)}${m.why?.length ? ' · ' + esc(m.why.join(', ')) : ''}</div>` +
           (t.error ? `<div>${esc(t.error)}</div>` : '') +
           t.messages
+            // Repeats (a reminder sent four times) show once, newest; an empty cleaned body shows its first line.
+            .map((x) => ({ ...x, text: cleanMail(x.body) || (x.body || '').trim().split('\n')[0] }))
+            .filter((x, k, all) => !all.slice(k + 1).some((y) => y.text === x.text))
             .map(
               (x) =>
-                `<div class="msg"><b>${esc(who(x.from))}</b> <small>${esc(x.date)}</small><pre>${esc((x.body || '').trim().slice(0, 4000))}</pre></div>`
+                `<div class="msg"><b>${esc(who(x.from))}</b> <small>${esc(x.date)}</small><pre>${esc(x.text.slice(0, 4000))}</pre></div>`
             )
             .join('') +
           `<div class="acts"><button data-a="chat" title="A chat in 6-crm that reads the thread and drafts the reply; again opens the same chat">Reply in chat</button><button data-a="archive" title="Out of the inbox; solomail undo brings it back">Archive</button><button data-a="web">Open in Gmail</button></div>`
