@@ -255,6 +255,8 @@ export type MailRow = {
   snippet?: string
   why?: string[]
   score?: number
+  /** How many messages this row stands for: the same sender and subject, folded. */
+  count?: number
   colour?: number
 }
 /** The rest of the inbox, by kind, with what solomail suggests doing. */

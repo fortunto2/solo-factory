@@ -448,7 +448,19 @@ export default function activate(orca: OrcaWorkerApi): void {
   // ~5 s, so it is kept for five minutes; a search over the index answers in milliseconds.
   const SOLOGRAPH = `${homedir()}/.solo/bin/solograph`
   let inbox: { at: number; data: MailList } | null = null
-  const mailRows = async (rows: MailRow[]): Promise<MailRow[]> => {
+  const mailRows = async (all: MailRow[]): Promise<MailRow[]> => {
+    // Reminders repeat: the same sender and subject in one box is one row, newest first, with a count.
+    const seen = new Map<string, MailRow>()
+    for (const m of all) {
+      const k = `${m.account}|${m.from}|${m.subject.replace(/^((re|fwd?|ynt|ilt):\s*)+/i, '')}`
+      const had = seen.get(k)
+      if (!had) seen.set(k, { ...m, count: 1 })
+      else {
+        had.count = (had.count ?? 1) + 1
+        if (m.date > had.date) Object.assign(had, { ...m, count: had.count })
+      }
+    }
+    const rows = [...seen.values()]
     const nums = await colours(rows.map((m) => `mail:${m.account}`))
     return rows.map((m) => ({ ...m, colour: nums[`mail:${m.account}`] }))
   }

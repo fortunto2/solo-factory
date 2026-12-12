@@ -1146,8 +1146,14 @@
         $('status').textContent = mail
           ? mail.query
             ? `${mail.mail.length} found`
-            : `${mail.fresh} new in 3 days · ${mail.mail.length} matter`
+            : mailAll
+              ? `${mail.mail.length} new in 3 days`
+              : `${mail.fresh} new in 3 days · ${mail.mail.length} matter`
           : 'Reading…'
+        // Which box, and what matters or everything new: the choice stays between visits.
+        $('mailbar').innerHTML =
+          `<span class="scopes">${['', ...(mail?.boxes || [])].map((b) => `<button class="${b === mailBox ? 'on' : ''}" data-box="${b}">${b || 'All'}</button>`).join('')}</span>` +
+          `<span class="scopes"><button class="${mailAll ? '' : 'on'}" data-all="0">Matters</button><button class="${mailAll ? 'on' : ''}" data-all="1">All new</button></span>`
         const sig = JSON.stringify(mail)
         if (sig === mailDrawn) return
         mailDrawn = sig
@@ -1160,7 +1166,7 @@
           el.style.boxShadow = `inset 6px 0 ${paint(m.colour)}`
           el.title = (m.why || []).join(' · ')
           el.innerHTML =
-            `<span class="main"><span class="t">${esc(m.subject || '(no subject)')}</span>` +
+            `<span class="main"><span class="t">${esc(m.subject || '(no subject)')}${m.count > 1 ? ` <small>×${m.count}</small>` : ''}</span>` +
             `<span class="sub">${esc(who(m.from))}${m.snippet ? ' · ' + esc(m.snippet.replace(/\s+/g, ' ').replace(/[\[\]]/g, '')) : ''}</span></span>` +
             `<span class="kind" style="background:${paint(m.colour)}">${esc(m.account)}</span>` +
             `<span class="ago">${ago(Date.parse(m.date.replace(' ', 'T')))}</span>`
