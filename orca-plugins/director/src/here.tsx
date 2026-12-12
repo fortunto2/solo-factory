@@ -204,7 +204,7 @@ export function HereTab() {
             where={where}
             list={list}
             current={list.some((s) => s.workspaceId === h?.workspaceId)}
-            above={list.some((s) => h?.above.includes(s.workspaceId ?? ''))}
+            above={list.some((s) => h?.above?.includes(s.workspaceId ?? ''))}
             home={h?.where?.split(' · ')[0] ?? ''}
           />
         ))}

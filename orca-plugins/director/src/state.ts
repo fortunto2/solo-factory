@@ -85,12 +85,14 @@ async function act(p: Promise<{ ok: boolean; error?: string }>, done?: string): 
 
 export function openSession(s: Pick<Session, 'sessionId' | 'agent' | 'workspaceId' | 'terminalId'>): void {
   if (!s.workspaceId) return say('session has no workspace')
+  // A pin knows no tab: take it from the list on screen, or the worker searches every workspace (slow).
+  const terminalId = s.terminalId ?? read(here)?.sessions.find((x) => x.sessionId === s.sessionId)?.terminalId
   void act(
     plugin.request('session.open', {
       sessionId: s.sessionId,
       agent: s.agent,
       workspaceId: s.workspaceId,
-      ...(s.terminalId ? { terminalId: s.terminalId } : {})
+      ...(terminalId ? { terminalId } : {})
     })
   )
 }
