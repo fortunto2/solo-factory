@@ -309,11 +309,14 @@
         'wheel',
         (e) => {
           e.preventDefault()
+          if (Date.now() - lastWheel > 300) acc = 0 // a new gesture starts from rest
           lastWheel = Date.now()
+          // Every event, momentum included, pushes the opening back: it fires once the wheel is still.
           clearTimeout(timer)
+          if (cursor) timer = setTimeout(() => open(byKey.get(cursor)), STOP_MS)
           acc += e.deltaY
           if (Math.abs(acc) < NOTCH || Date.now() - lastStep < STEP_MS) return
-          const dir = Math.sign(acc)
+          const dir = -Math.sign(acc) // natural: the finger pulls the list (Rustam, 2026-12-12)
           acc = 0
           lastStep = Date.now()
           const keys = [...document.querySelectorAll('.row[data-k]')].map((el) => el.dataset.k)
@@ -323,6 +326,7 @@
           if (next === cursor) return
           setCursor(next)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
           tick()
+          clearTimeout(timer)
           timer = setTimeout(() => open(byKey.get(next)), STOP_MS)
         },
         { passive: false }
