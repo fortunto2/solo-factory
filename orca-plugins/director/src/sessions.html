@@ -251,6 +251,24 @@
       .row.topic.live {
         box-shadow: inset 3px 0 var(--work);
       }
+      #toast {
+        position: fixed;
+        left: 10px;
+        right: 10px;
+        bottom: 10px;
+        z-index: 6;
+        padding: 7px 10px;
+        border-radius: 8px;
+        font-size: 12px;
+        color: #fff;
+        background: rgba(30, 30, 30, 0.86);
+        pointer-events: none;
+      }
+      #status {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
       #veil {
         position: fixed;
         inset: 0;
@@ -397,6 +415,7 @@
     </div>
     <div id="reading" hidden></div>
     <div id="notes" hidden></div>
+    <div id="toast" hidden></div>
     <div id="veil" hidden></div>
     <div id="card" hidden></div>
     <script>
@@ -561,10 +580,16 @@
 
       // --- data -----------------------------------------------------------------------------------
       let note = null
+      // Messages float over the bottom of the panel and fade: a line that came and went at the top
+      // pushed the whole list down and back (Rustam, 2026-12-12).
+      let toastTimer
+      let shownErr = null
       function say(t) {
-        note = t
-        render()
-        setTimeout(() => ((note = null), render()), 3000)
+        const el = $('toast')
+        el.textContent = t
+        el.hidden = false
+        clearTimeout(toastTimer)
+        toastTimer = setTimeout(() => (el.hidden = true), 4000)
       }
       let busy = null
       async function load() {
@@ -692,7 +717,7 @@
           wt = worktree(h?.where)
         $('plate').style.background = paint(h?.colour)
         $('plate').innerHTML = `<b>${esc(h?.where ? p : 'No workspace')}</b><span>${esc(wt)}</span>`
-        $('status').textContent = note || (busy ? 'Refreshing…' : h ? `${(h.sessions || []).length} open chats` : 'Reading…')
+        $('status').textContent = h ? `${(h.sessions || []).length} open chats` : 'Reading…'
         $('scopes').innerHTML = SCOPES.map((s) => `<button class="${s === scope ? 'on' : ''}" data-s="${s}">${s}</button>`).join('')
         const sessions = (h?.sessions || []).filter((s) => fits([s.title, s.where, s.automation], [s.folder]))
         // Rebuild the list only when what it shows changed (ages once a minute): each rebuild flashed
@@ -835,14 +860,14 @@
       function renderBacklog() {
         const topics = (backlog?.topics || []).filter((t) => fits([t.title, t.id, t.project], [t.next, t.why]))
         const mine = topics.filter((t) => t.yours).length
-        $('status').textContent = note || (backlog ? `${topics.length} topics · ${mine} your move` : 'Reading…')
+        $('status').textContent = backlog ? `${topics.length} topics · ${mine} your move` : 'Reading…'
         const sig = JSON.stringify([backlog, [...unfolded], pinnedProjects, here?.where, note, query])
         if (sig === backlogDrawn) return
         backlogDrawn = sig
         const y = scrollY
         const box = $('backlog')
         box.textContent = ''
-        if (backlog?.error) box.insertAdjacentHTML('beforeend', `<div class="err">${esc(backlog.error)}</div>`)
+        if (backlog?.error && backlog.error !== shownErr) say((shownErr = backlog.error))
         const groups = new Map()
         for (const t of [...topics].sort(cmp)) {
           if (!groups.has(t.project)) groups.set(t.project, [])
@@ -1000,13 +1025,13 @@
       function renderNotes() {
         const got = notes[view]
         const list = got?.notes || []
-        $('status').textContent = note || (got ? `${list.length} ${got.query ? 'found' : 'latest'}` : 'Reading…')
+        $('status').textContent = got ? `${list.length} ${got.query ? 'found' : 'latest'}` : 'Reading…'
         const sig = JSON.stringify([view, got])
         if (sig === notesDrawn) return
         notesDrawn = sig
         const box = $('notes')
         box.textContent = ''
-        if (got?.error) box.insertAdjacentHTML('beforeend', `<div class="err">${esc(got.error)}</div>`)
+        if (got?.error && got.error !== shownErr) say((shownErr = got.error))
         const g = document.createElement('div')
         g.className = 'group'
         {
