@@ -7,6 +7,11 @@ import type {
   Backlog,
   Board,
   Links,
+  ViewLoop,
+  Analytics,
+  RawViewLoop,
+  RawRun,
+  LastRun,
   MailGroup,
   MailList,
   MailMessage,
@@ -411,6 +416,124 @@ function markRuns(list: Session[], board: Board | null, byId: Map<string, Ws & {
 const cli = async (...args: string[]): Promise<Done> => done(await run('orca', [...args, '--json']))
 
 export default function activate(orca: OrcaWorkerApi): void {
+  // --- sections: each view's own chats and loops -------------------------------------------------
+  // A chat belongs to a view when the panel started it there (tagged by its tab) or an automation of that
+  // view ran it; a loop belongs by what its prompt names (Rustam, 2026-12-12: "the open chats of the wiki,
+  // brain, mail and analytics, and their loop's last run, on top of each").
+  const SECTION_PROMPT: Record<string, RegExp> = {
+    Wiki: /\bwiki\b/i,
+    Brain: /dream\.md|retro\.md|\bbrain\b/i,
+    Mail: /mailroom|dkim|inbox-sweep|solomail/i,
+    Analytics: /analytics|feedback-loop/i
+  }
+  const tagTab = async (terminalId: string, section: string): Promise<void> => {
+    const tags = ((await orca.storage.get('section.tabs')) as Record<string, string> | undefined) ?? {}
+    await orca.storage.set('section.tabs', { ...tags, [terminalId]: section })
+  }
+  let loops: { at: number; list: ViewLoop[] } = { at: 0, list: [] }
+  const allLoops = async (): Promise<ViewLoop[]> => {
+    if (Date.now() - loops.at < 60_000) return loops.list
+    const r = await run('orca', ['automations', 'list', '--json'])
+    try {
+      const d = JSON.parse(r.out) as { result: { automations?: RawViewLoop[] } | RawViewLoop[] }
+      const raw = Array.isArray(d.result) ? d.result : (d.result.automations ?? [])
+      loops = {
+        at: Date.now(),
+        list: raw.map((a) => ({
+          id: a.id,
+          name: a.name,
+          enabled: a.enabled,
+          lastRunAt: a.lastRunAt ?? null,
+          nextRunAt: a.nextRunAt ?? null,
+          sections: Object.keys(SECTION_PROMPT).filter((s) => SECTION_PROMPT[s].test(a.prompt))
+        }))
+      }
+    } catch {
+      /* keep the last */
+    }
+    return loops.list
+  }
+  orca.panels.handle('section.get', async ({ section }) => {
+    try {
+      const found = (await allLoops()).filter((l) => l.sections.includes(section))
+      // Each loop's last run: what it said, what it cost, and its Claude session to open.
+      const mine = await Promise.all(
+        found.map(async (l) => {
+          const r = await run('orca', ['automations', 'runs', '--id', l.id, '--limit', '1', '--json'])
+          try {
+            const d = JSON.parse(r.out) as { result: { runs?: RawRun[] } | RawRun[] }
+            const x = (Array.isArray(d.result) ? d.result : (d.result.runs ?? []))[0]
+            if (!x) return l
+            const last: LastRun = {
+              status: x.status,
+              at: x.startedAt ?? x.createdAt,
+              output: x.outputSnapshot?.content?.slice(0, 1500) ?? '',
+              sessionId: x.usage?.providerSessionId ?? null,
+              workspaceId: x.workspaceId ?? null,
+              cost: x.usage?.estimatedCostUsd ?? null
+            }
+            return { ...l, last }
+          } catch {
+            return l
+          }
+        })
+      )
+      const names = new Set(mine.map((l) => l.name))
+      const runIds = new Set(mine.map((l) => l.last?.sessionId).filter(Boolean))
+      const tags = ((await orca.storage.get('section.tabs')) as Record<string, string> | undefined) ?? {}
+      const h = await here(orca, 'All')
+      const chats = h.sessions.filter(
+        (s) =>
+          runIds.has(s.sessionId) || (!!s.terminalId && ((!!s.automation && names.has(s.automation)) || tags[s.terminalId] === section))
+      )
+      return { loops: mine, chats, error: null }
+    } catch (e) {
+      return { loops: [], chats: [], error: message(e) }
+    }
+  })
+  // Analytics: the loop's own summary (director analytics), read at most every two minutes.
+  let analyticsCache: { at: number; value: Analytics | null } = { at: 0, value: null }
+  orca.panels.handle('analytics.get', async () => {
+    if (analyticsCache.value && Date.now() - analyticsCache.at < 120_000) return analyticsCache.value
+    const r = await director(orca, 'analytics')
+    try {
+      if (r.code === 0) analyticsCache = { at: Date.now(), value: JSON.parse(r.out) as Analytics }
+    } catch {
+      /* keep the last */
+    }
+    return analyticsCache.value
+  })
+  // One product, dug into by a chat with the analytics-dig skill, in the centre where the loop lives.
+  orca.panels.handle('analytics.dig', async ({ product }) => {
+    try {
+      const cli = await centrePath(orca)
+      const w = cli ? await holder(cli) : undefined
+      if (!w) return { ok: false, error: 'no workspace holds the centre' }
+      const prompt =
+        `Load the analytics-dig skill and dig into ${product}: read _work/analytics-loop/latest.json and its open hypotheses ` +
+        '(python harness/analytics-loop/loop.py list), say in five lines what moved, why, and the one change with the biggest lever, then wait.'
+      const q = (x: string): string => `'${x.replace(/'/g, `'\\''`)}'`
+      const { terminalId } = await orca.host.call('terminal.create', {
+        workspaceId: w.id,
+        title: `Analytics: ${product}`,
+        command: `claude ${q(prompt)}`
+      })
+      await tagTab(terminalId, 'Analytics')
+      await orca.host.call('workspace.open', { workspaceId: w.id }).catch(() => undefined)
+      await orca.host.call('terminal.focus', { terminalId }).catch(() => undefined)
+      return { ok: true }
+    } catch (e) {
+      return fail(e)
+    }
+  })
+  orca.panels.handle('loop.run', async ({ id }) => {
+    loops.at = 0
+    return cli('automations', 'run', id)
+  })
+  orca.panels.handle('url.open', async ({ url }) => {
+    if (!/^https:\/\//.test(url)) return { ok: false, error: 'https only' }
+    return done(await run('open', [url]))
+  })
   orca.panels.handle('board.cached', () => cached(orca))
   orca.panels.handle('board.refresh', () => refresh(orca))
   orca.panels.handle('here.get', ({ scope }) => here(orca, scope))
@@ -530,6 +653,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         title: `Reply: ${subject}`.slice(0, 60),
         command: `${rel ? `cd ${rel} && ` : ''}claude ${q(prompt)}`
       })
+      await tagTab(terminalId, 'Mail')
       await orca.storage.set('mail.chats', { ...chats, [id]: terminalId })
       await orca.host.call('workspace.open', { workspaceId: w.id }).catch(() => undefined)
       await orca.host.call('terminal.focus', { terminalId }).catch(() => undefined)
@@ -566,6 +690,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         title: `Unsubscribe: ${email}`.slice(0, 60),
         command: `claude ${q(prompt)}`
       })
+      await tagTab(terminalId, 'Mail')
       await orca.host.call('workspace.open', { workspaceId: w.id }).catch(() => undefined)
       await orca.host.call('terminal.focus', { terminalId }).catch(() => undefined)
       return { ok: true, how: 'chat' as const }
@@ -670,6 +795,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         title: kind === 'wiki' ? 'New wiki page' : 'New brain note',
         command: `claude ${q(prompt)}`
       })
+      await tagTab(terminalId, kind === 'wiki' ? 'Wiki' : 'Brain')
       await orca.host.call('workspace.open', { workspaceId: w.id }).catch(() => undefined)
       await orca.host.call('terminal.focus', { terminalId }).catch(() => undefined)
       return { ok: true }
@@ -685,6 +811,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       const prompt = `We are working on ${rel} ("${title}"). Read it, and for a wiki page the rules in .claude/rules/wiki-blog.md; then say in three lines what it holds and wait for what I want changed.`
       const q = (x: string): string => `'${x.replace(/'/g, `'\\''`)}'`
       const { terminalId } = await orca.host.call('terminal.create', { workspaceId: w.id, title, command: `claude ${q(prompt)}` })
+      await tagTab(terminalId, path.includes('/wiki/') ? 'Wiki' : 'Brain')
       await orca.host.call('terminal.focus', { terminalId }).catch(() => undefined)
       return { ok: true }
     } catch (e) {

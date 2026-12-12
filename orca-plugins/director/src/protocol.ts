@@ -14,6 +14,11 @@ declare module 'orca' {
     'stats.get': { input: void; output: Stats | null }
     'notes.get': { input: { kind: 'wiki' | 'brain'; query: string }; output: { notes: Note[]; error: string | null } }
     'note.read': { input: { path: string }; output: Done }
+    'section.get': { input: { section: string }; output: { loops: ViewLoop[]; chats: Session[]; error: string | null } }
+    'analytics.get': { input: void; output: Analytics | null }
+    'analytics.dig': { input: { product: string }; output: Done }
+    'loop.run': { input: { id: string }; output: Done }
+    'url.open': { input: { url: string }; output: Done }
     'mail.get': { input: { query: string; box: string; all: boolean }; output: MailList }
     'mail.thread': { input: { id: string; account: string }; output: { thread_id?: string; messages: MailMessage[]; error: string | null } }
     'mail.chat': { input: { id: string; account: string; subject: string }; output: Done }
@@ -268,3 +273,56 @@ export type MailRow = {
 export type MailGroup = { group: string; action: string; messages: number }
 export type MailList = { mail: MailRow[]; groups: MailGroup[]; fresh: number; boxes: string[] | null; error: string | null }
 export type MailMessage = { id: string; date: string; from: string; to: string; subject: string; body: string }
+
+/** An Orca automation as a view shows it; `sections` are the views its prompt belongs to. */
+export type ViewLoop = {
+  id: string
+  name: string
+  enabled: boolean
+  lastRunAt: number | null
+  nextRunAt: number | null
+  sections: string[]
+  last?: LastRun
+}
+export type RawViewLoop = { id: string; name: string; prompt: string; enabled: boolean; lastRunAt?: number; nextRunAt?: number }
+/** A loop's last run: its status, when, what it answered, its Claude session and cost. */
+export type LastRun = {
+  status: string
+  at: number
+  output: string
+  sessionId: string | null
+  workspaceId: string | null
+  cost: number | null
+}
+export type RawRun = {
+  status: string
+  startedAt?: number
+  createdAt: number
+  outputSnapshot?: { content?: string }
+  workspaceId?: string
+  usage?: { providerSessionId?: string; estimatedCostUsd?: number }
+}
+/** `director analytics`: the analytics loop's products, open hypotheses, hit rate and latest journal. */
+export type Analytics = {
+  date: string | null
+  products: { name: string; term: string; now: number | null; ref: number | null; ref_is: string; better: boolean | null }[]
+  open: LoopBet[]
+  closed: LoopBet[]
+  score: Record<string, { hit: number; miss: number; unknown: number }>
+  meta: { open?: number; closed?: number; confirmed?: number; wrong?: number; hit_rate?: number }
+  failed: string[]
+  alerts: string[]
+  journal: string | null
+}
+/** A loop's bet: what was claimed for which metric, by when, and how it ended. */
+export type LoopBet = {
+  source: string
+  id: string
+  product: string
+  claim: string
+  metric: string
+  deadline: string | null
+  closed: string | null
+  status: 'open' | 'hit' | 'miss' | 'unknown'
+  note: string
+}
