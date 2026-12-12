@@ -106,9 +106,12 @@
         color: var(--muted);
         font-size: 11px;
         white-space: nowrap;
-        max-width: 35%;
+        max-width: 38%;
         overflow: hidden;
         text-overflow: ellipsis;
+        border: 1px dashed var(--muted);
+        border-radius: 6px;
+        padding: 0 5px;
       }
       .row .ago {
         color: var(--muted);
@@ -297,6 +300,7 @@
         if (Date.now() - lastWheel < 400) return // rows sliding under a still pointer are not a choice
         clearTimeout(timer)
         timer = setTimeout(() => {
+          if (key !== cursor) tick() // the same detent as the wheel, once per new chat
           setCursor(key)
           open(byKey.get(key))
         }, DWELL_MS)
@@ -417,7 +421,8 @@
         el.title = s.folder ? `${s.title}\n${s.folder}` : s.title
         el.innerHTML =
           `<span class="t">${esc(s.title || s.sessionId.slice(0, 8))}</span>` +
-          (worktree(s.where) ? `<span class="wt">${esc(worktree(s.where))}</span>` : '') +
+          // A worktree is temporary (a branch for one task); the project's own checkout gets no mark.
+          (worktree(s.where) ? `<span class="wt" title="worktree: a temporary branch">⎇ ${esc(worktree(s.where))}</span>` : '') +
           (m ? `<span class="pill ${m[0]}">${m[1]}</span>` : '') +
           (s.updatedAt ? `<span class="ago">${ago(s.updatedAt)}</span>` : '') +
           `<button class="star ${pinned(s.sessionId) ? 'on' : ''}" title="Pin">${pinned(s.sessionId) ? '★' : '☆'}</button>`
