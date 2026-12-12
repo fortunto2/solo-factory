@@ -402,11 +402,24 @@ export default function activate(orca: OrcaWorkerApi): void {
   // happen in the workspace whose folder holds the file (the centre's own checkout).
   orca.panels.handle('notes.get', async ({ kind, query }) => {
     const r = await director(orca, 'notes', kind, ...query.split(/\s+/).filter(Boolean))
+    let notes: Note[]
     try {
-      return { notes: r.code === 0 ? (JSON.parse(r.out) as Note[]) : [], error: r.code === 0 ? null : (done(r).error ?? 'failed') }
+      if (r.code !== 0) return { notes: [], error: done(r).error ?? 'failed' }
+      notes = JSON.parse(r.out) as Note[]
     } catch (e) {
       return { notes: [], error: message(e) }
     }
+    // Colour: the project a tag names (a folder of its checkout path, or the start of one:
+    // life2film -> .../life2film/video-analyzer), else the first tag itself; one file decides both.
+    const known = Object.keys(await colours([]))
+    const project = (tag: string) =>
+      known.find((k) => k.split('/').includes(tag)) ?? known.find((k) => k.split('/').some((x) => x.startsWith(tag) && tag.length > 3))
+    const placed = notes.map((n) => {
+      const hit = n.tags.map((x) => ({ x, k: project(x) })).find((p) => p.k)
+      return { n, group: hit?.x ?? n.tags[0] ?? n.type, key: hit?.k ?? `tag:${n.tags[0] ?? n.type}` }
+    })
+    const nums = await colours(placed.map((p) => p.key))
+    return { notes: placed.map(({ n, group, key }) => ({ ...n, group, colour: nums[key] })), error: null }
   })
   const holder = async (path: string) => {
     const { workspaces } = await orca.host.call('workspace.list', {})

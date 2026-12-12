@@ -213,4 +213,16 @@ export type BacklogTopic = RawTopic & {
 export type Backlog = { topics: BacklogTopic[]; error: string | null }
 
 /** A wiki page or brain note, as `director notes` prints it. */
-export type Note = { path: string; title: string; type: string; text: string; at?: number }
+export type Note = {
+  path: string
+  title: string
+  type: string
+  text: string
+  tags: string[]
+  at?: number
+  /** The hit that links to this page, when the search added it through the graph. */
+  via?: string
+  /** Added by the worker: the group it is listed under and that group's colour number. */
+  group?: string
+  colour?: number
+}
