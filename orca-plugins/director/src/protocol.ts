@@ -168,7 +168,15 @@ export type Here = {
 
 /** A chat's load: score 1-10, its context in tokens, output tokens in the last ten minutes (its own
  *  and its subagents'), and how many subagents wrote in that window. */
-export type Weight = { score: number; own: number; ctx: number; out10m: number; agents: number }
+export type Weight = {
+  score: number
+  own: number
+  ctx: number
+  out10m: number
+  agents: number
+  /** The session's /goal, read from Claude Code's goal_status lines in the transcript's tail. */
+  goal?: { condition: string; met: boolean; since: string | null; durationMs: number | null }
+}
 
 /** One open topic of the registry, as `director backlog` prints it. */
 export type RawTopic = {

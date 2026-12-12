@@ -160,6 +160,10 @@
         padding: 0 6px;
         cursor: pointer;
       }
+      .row .goal {
+        font-size: 11px;
+        white-space: nowrap;
+      }
       .row .due {
         font-size: 11px;
         color: var(--wait);
@@ -523,6 +527,10 @@
           `</span>` +
           // Working shows as the blue bar alone; only "your move" keeps a word.
           (m && m[0] !== 'working' ? `<span class="pill ${m[0]}">${m[1]}</span>` : '') +
+          // A running /goal: a target and how long it has been chased; met goals show nothing.
+          (s.weight?.goal && !s.weight.goal.met
+            ? `<span class="goal" title="Goal: ${esc(s.weight.goal.condition)}">🎯${s.weight.goal.since ? ago(Date.parse(s.weight.goal.since)) : ''}</span>`
+            : '') +
           // Load: the chat's score plus each working subagent's, so three busy subagents add up.
           (s.weight
             ? `<span class="load" style="--w:${Math.min(10, s.weight.score)}" title="load ${s.weight.score}: chat ${s.weight.own}${s.weight.agents ? ` + ${s.weight.agents} subagents ${s.weight.score - s.weight.own}` : ''}; context ${Math.round(s.weight.ctx / 1000)}k tokens, ${(s.weight.out10m / 1000).toFixed(1)}k written in 10 min">${s.weight.score}</span>`
@@ -575,7 +583,7 @@
           pinnedProjects,
           [...unfolded],
           order.names,
-          sessions.map((s) => [s.sessionId, s.state, s.where, s.title, s.automation, s.weight?.score]),
+          sessions.map((s) => [s.sessionId, s.state, s.where, s.title, s.automation, s.weight?.score, s.weight?.goal?.met]),
           Math.floor(Date.now() / 60000)
         ])
         if (sig === drawn) return
