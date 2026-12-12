@@ -340,6 +340,14 @@
         font-size: 10px;
         line-height: 1.25;
       }
+      .tile b.up,
+      table.mt td.up {
+        color: hsl(140 50% 32%);
+      }
+      .tile b.down,
+      table.mt td.down {
+        color: hsl(0 60% 42%);
+      }
       .tile span.up {
         color: hsl(140 50% 32%);
         font-weight: 600;
@@ -1625,6 +1633,8 @@
           return `<td class="d ${up === (good === 'up') ? 'up' : 'down'}">${pct}</td>`
         }
         // A change as an arrow the way the number went, green when that is good for this metric, red when not.
+        const tone = (now, ref, good) =>
+          typeof now === 'number' && typeof ref === 'number' && now !== ref ? (now > ref === (good === 'up') ? 'up' : 'down') : ''
         const verdictOf = (now, ref, good) => {
           if (typeof now !== 'number' || typeof ref !== 'number' || now === ref) return '='
           const better = now > ref === (good === 'up')
@@ -1636,26 +1646,42 @@
           .filter(([, list]) => list.length > 1)
           .slice(0, 3)
           .map(([term, list]) => {
-            const now = sum(list, 'now'),
-              ref = sum(list, 'ref')
-            return `<div class="tile"><small>${esc(term)}</small><b>${num(now)}</b><span>was ${num(ref)} · ${verdictOf(now, ref, 'up')}</span></div>`
+            const web = list.some((p) => 'week' in p)
+            const now = sum(list, web ? 'week' : 'now'),
+              ref = sum(list, web ? 'week_ref' : 'ref')
+            return `<div class="tile"><small>${web ? 'site people a day, week vs week' : esc(term)}</small><b class="${tone(now, ref, 'up')}">${num(now)}</b><span>was ${num(ref)} · ${verdictOf(now, ref, 'up')}</span></div>`
           })
         const own = a.products.find((p) => /loss/.test(p.term) && (anKind === 'All' || anKind === 'Loop'))
         if (own)
           tiles.push(
-            `<div class="tile" title="The loop's distance from its targets (installs, trials, failures, money): 0 means every target is met"><small>${esc(own.title || own.name)} loss</small><b>${num(own.now)}</b><span>was ${num(own.ref)} · ${verdictOf(own.now, own.ref, 'down')}</span></div>`
+            `<div class="tile" title="The loop's distance from its targets (installs, trials, failures, money): 0 means every target is met"><small>${esc(own.title || own.name)} loss</small><b class="${tone(own.now, own.ref, 'down')}">${num(own.now)}</b><span>was ${num(own.ref)} · ${verdictOf(own.now, own.ref, 'down')}</span></div>`
           )
         box.insertAdjacentHTML('beforeend', `<div class="tiles">${tiles.join('')}</div>`)
+        // One cell: the number in the colour of its change (green good, red bad), and the arrow with the size.
+        const cell = (now, ref, good = 'up') => {
+          if (typeof now !== 'number' || typeof ref !== 'number' || now === ref) return `<td class="n">${num(now)}</td>`
+          const better = now > ref === (good === 'up')
+          const pct = ref ? `${Math.abs(Math.round(((now - ref) / ref) * 100))}%` : 'new'
+          return `<td class="n ${better ? 'up' : 'down'}" title="before: ${num(ref)}">${num(now)} <small>${now > ref ? '↑' : '↓'}${pct}</small></td>`
+        }
         for (const [term, list] of kinds) {
           if (/loss/.test(term)) continue
+          const web = list.some((p) => 'week' in p)
+          const head = web
+            ? `<th>sites, people</th><th class="n">yesterday</th><th class="n">a day, this week</th>`
+            : `<th>${esc(term)}</th><th class="n">now</th><th class="n">${esc(list[0].ref_is)}</th>`
           box.insertAdjacentHTML(
             'beforeend',
-            `<table class="mt" style="box-shadow:inset 4px 0 ${KIND_PAINT[kindOf(term)]}"><tr><th>${esc(term)}</th><th class="n">now</th><th class="n">${esc(list[0].ref_is)}</th><th class="n">Δ</th></tr>` +
+            `<table class="mt" style="box-shadow:inset 4px 0 ${KIND_PAINT[kindOf(term)]}"><tr>${head}</tr>` +
               list
-                .sort((x, y) => (y.now ?? 0) - (x.now ?? 0))
+                .sort((x, y) => (y.week ?? y.now ?? 0) - (x.week ?? x.now ?? 0))
                 .map(
                   (p) =>
-                    `<tr data-product="${esc(p.name)}|${esc(p.term)}"><td>${esc(p.title || p.name)}</td><td class="n">${num(p.now)}</td><td class="n">${num(p.ref)}</td>${delta(p.now, p.ref, p.better === null ? 'up' : p.now > p.ref === p.better ? 'up' : 'down')}</tr>`
+                    `<tr data-product="${esc(p.name)}|${esc(p.term)}"><td>${esc(p.title || p.name)}</td>` +
+                    (web
+                      ? cell(p.day, p.day_ref) + cell(p.week, p.week_ref)
+                      : cell(p.now, p.ref, p.good) + `<td class="n">${num(p.ref)}</td>`) +
+                    `</tr>`
                 )
                 .join('') +
               `</table>`
