@@ -20,7 +20,7 @@ import {
 } from 'orca'
 import type { Here, Pin, Scope, Session } from './protocol'
 import { going, here, openRuns, openSession, openTopic, pin, pins, scope, setScope, unpin } from './state'
-import { clip, groupBy, plural, Section, tint } from './ui'
+import { clip, groupBy, plural, Section, dot } from './ui'
 
 /** What an open tab's agent is doing, as a word: the colour alone took a second look. Finished: nothing. */
 const STATE: Record<NonNullable<Session['state']>, [Tone, string] | null> = {
@@ -138,11 +138,11 @@ function Group({ where, list, current, above, home }: { where: string; list: Ses
   const [p, wt] = where.split(' · ')
   const [project, worktree] = p === home && wt ? [wt, ''] : [p, wt]
   return (
-    <Box background={tint(p)} border={current ? 'accent' : true} radius="sm" padding="xs" direction="column" gap="none">
+    <Box border={current ? 'accent' : true} radius="sm" padding="xs" direction="column" gap="none">
       <Row justify="between" gap="xs">
         <Row gap="xs">
           <Text size="sm" weight="semibold">
-            {project || 'no workspace'}
+            {project ? `${dot(p)} ${project}` : 'no workspace'}
           </Text>
           {worktree ? (
             <Text size="sm" muted truncate>

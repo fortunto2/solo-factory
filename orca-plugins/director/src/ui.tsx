@@ -1,5 +1,5 @@
 // Small pieces every tab uses.
-import { Row, Text, type BoxProps } from 'orca'
+import { Row, Text } from 'orca'
 import type { Metric } from './protocol'
 
 export const clip = (t: string, n: number): string => (t.length > n ? t.slice(0, n - 1) + '…' : t)
@@ -7,13 +7,13 @@ const fmt = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(
 
 export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
 
-/** A project's own pale background, the same wherever it shows (plate, groups), so a glance says
- *  whose a row is. Orca offers tints, not colours: five that read as calm, red left for errors. */
-const TINTS: NonNullable<BoxProps['background']>[] = ['accent', 'success', 'warning', 'muted', 'card']
-export function tint(project: string): NonNullable<BoxProps['background']> {
-  let h = 0
-  for (const c of project) h = (h * 31 + c.charCodeAt(0)) >>> 0
-  return TINTS[h % TINTS.length]
+/** A project's own colour dot, the same wherever it shows (plate, groups), so a glance says whose a
+ *  row is. An emoji, because a theme recolours Orca's tones (a warm theme made all five brown). */
+const DOTS = ['🔵', '🟢', '🟡', '🟠', '🟣', '🔴', '🟤']
+export function dot(project: string): string {
+  let h = 2166136261 // FNV-1a: h * 31 sent every name here to one colour
+  for (const c of project) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+  return DOTS[(h >>> 0) % DOTS.length]
 }
 
 /** Groups in the order their first member appears. */
