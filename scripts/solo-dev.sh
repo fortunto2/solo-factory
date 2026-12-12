@@ -503,6 +503,11 @@ for ITERATION in $(seq 1 "$MAX_ITERATIONS"); do
 
   # All stages complete — retro + archive + cycle to next plan
   if [[ $CURRENT_STAGE -lt 0 ]]; then
+    SKIPPED=$(skipped_stages | tr '\n' ' ')
+    if [[ -n "$SKIPPED" ]]; then
+      log_entry "DONE" "Stopped: skipped stages (${SKIPPED% }) are not done; plan stays active"
+      break
+    fi
     run_plan_retro
     if cycle_next_plan; then
       REDO_COUNT=0  # reset redo counter for new plan
@@ -810,6 +815,9 @@ if [[ "$ALL_COMPLETE" == "true" ]]; then
     echo "Pipeline complete! All stages done."
     log_entry "DONE" "Pipeline complete!"
   fi
+elif [[ -n "$(skipped_stages)" ]]; then
+  echo ""
+  echo "Pipeline stopped: skipped stages ($(skipped_stages | tr '\n' ' ')) are not done; the plan stays active."
 else
   echo ""
   echo "Pipeline reached max iterations ($MAX_ITERATIONS) without completing all stages."

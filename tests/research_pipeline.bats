@@ -190,3 +190,23 @@ EOF2
   find_next_stage
   [ "$CURRENT_STAGE" -eq -1 ]
 }
+
+@test "a Skipped marker lets the loop move on but does not count as a finished pipeline" {
+  D="$BATS_TEST_TMPDIR/s"; mkdir -p "$D"
+  STAGE_IDS=(build deploy review)
+  STAGE_CHECKS=("$D/build" "$D/deploy" "$D/review")
+  echo "Skipped: 2026-12-12T05:00:00Z" > "$D/build"
+  echo "Completed: 2026-12-12T05:10:00Z" > "$D/deploy"
+  echo "Completed: 2026-12-12T05:20:00Z" > "$D/review"
+  find_next_stage
+  [ "$CURRENT_STAGE" -eq -1 ]
+  run skipped_stages
+  [ "$output" == "build" ]
+  run all_stages_done
+  [ "$status" -ne 0 ]
+  echo "Completed: 2026-12-12T05:30:00Z" > "$D/build"
+  run skipped_stages
+  [ -z "$output" ]
+  run all_stages_done
+  [ "$status" -eq 0 ]
+}

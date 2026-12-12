@@ -257,14 +257,28 @@ find_next_stage() {
   done
 }
 
-# Returns: 0 every stage's check is done, 1 otherwise
+# Prints the IDs of stages whose marker says Skipped (written by the `skip` control), one per line.
+# find_next_stage still moves past them; only a finished pipeline must not count them as done.
+# Uses: STAGE_IDS, STAGE_CHECKS
+skipped_stages() {
+  local idx check
+  for idx in "${!STAGE_IDS[@]}"; do
+    check="${STAGE_CHECKS[$idx]}"
+    if [[ "$check" != *"*"* && -f "$check" ]] && head -1 "$check" | grep -q '^Skipped:'; then
+      echo "${STAGE_IDS[$idx]}"
+    fi
+  done
+  return 0
+}
+
+# Returns: 0 every stage's check is done and none was skipped, 1 otherwise
 # Uses: STAGE_IDS, STAGE_CHECKS
 all_stages_done() {
   local idx
   for idx in "${!STAGE_IDS[@]}"; do
     stage_check_done "${STAGE_CHECKS[$idx]}" || return 1
   done
-  return 0
+  [[ -z "$(skipped_stages)" ]]
 }
 
 # --- Duration ---
