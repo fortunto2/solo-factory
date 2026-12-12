@@ -1578,7 +1578,12 @@
         // people with people, never across), then one table per kind (Rustam, 2026-12-12: "a table reads better").
         const kinds = new Map()
         for (const p of a.products)
-          if ((anKind === 'All' || kindOf(p.term) === anKind) && fits([p.name]))
+          if (
+            (anKind === 'All' || kindOf(p.term) === anKind) &&
+            fits([p.name, p.title]) &&
+            (query || (p.now ?? 0) >= 1 || (p.ref ?? 0) >= 1)
+          )
+            // a product under one a day on both sides shows only when searched
             (kinds.get(p.term) || kinds.set(p.term, []).get(p.term)).push(p)
         box.insertAdjacentHTML(
           'beforeend',
