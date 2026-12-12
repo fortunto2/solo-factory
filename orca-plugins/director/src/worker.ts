@@ -1,7 +1,7 @@
 // Runs harness/bin/director (the single source of every number and every action on the board) and
 // asks Orca for what only Orca knows: the focused workspace, its sessions, and their tabs.
 import { execFile } from 'node:child_process'
-import { appendFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type {
@@ -17,6 +17,7 @@ import type {
   MailList,
   MailMessage,
   MailRow,
+  Mailroom,
   Note,
   Stats,
   Done,
@@ -563,6 +564,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     analyticsCache = { at: 0, value: null }
     stats = { at: 0, value: null }
     inbox = null
+    boxes = null
+    mailroomCache = { at: 0, value: null }
     soloCache = { at: 0, value: null }
     return { ok: true }
   })
@@ -650,6 +653,10 @@ export default function activate(orca: OrcaWorkerApi): void {
   // Mail comes from solomail (solograph's local Gmail index, read-only here). The inbox view takes
   // ~5 s, so it is kept for five minutes; a search over the index answers in milliseconds.
   const SOLOGRAPH = `${homedir()}/.solo/bin/solograph`
+  // The standalone solomail first: solograph bundles an older one, and 0.23.12 refused the whole
+  // accounts.toml once it gained a Mailroom account (2026-12-13), which emptied the box buttons.
+  const SOLOMAIL = `${homedir()}/.local/bin/solomail`
+  const mailCli = (args: string[]) => (existsSync(SOLOMAIL) ? run(SOLOMAIL, args) : mailCli([...args]))
   let inbox: { at: number; data: MailList } | null = null
   const mailRows = async (all: MailRow[]): Promise<MailRow[]> => {
     // Reminders repeat: the same sender and subject in one box is one row, newest first, with a count.
@@ -673,19 +680,19 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('mail.get', async ({ query, box, all }) => {
     try {
       if (!boxes) {
-        const s = await run(SOLOGRAPH, ['mail', 'status', '--json'])
+        const s = await mailCli(['status', '--json'])
         boxes = s.code === 0 ? (JSON.parse(s.out) as { account: string }[]).map((a) => a.account) : []
       }
       const only = box ? ` account:${box}` : ''
       if (query.trim() || all) {
         const q = query.trim() ? query.trim() + only : `in:inbox newer_than:3d${only}`
-        const r = await run(SOLOGRAPH, ['mail', 'search', q, '--json', '-n', all && !query.trim() ? '300' : '60'])
+        const r = await mailCli(['search', q, '--json', '-n', all && !query.trim() ? '300' : '60'])
         if (r.code !== 0) return { mail: [], groups: [], fresh: 0, boxes, error: r.err.trim() || 'mail search failed' }
         const rows = (JSON.parse(r.out) as MailRow[]).sort((x, y) => y.date.localeCompare(x.date))
         return { mail: await mailRows(rows), groups: [], fresh: rows.length, boxes, error: null }
       }
       if (!inbox || Date.now() - inbox.at > 300_000) {
-        const r = await run(SOLOGRAPH, ['mail', '--json', '-n', '30'])
+        const r = await mailCli(['--json', '-n', '30'])
         if (r.code !== 0) return { mail: [], groups: [], fresh: 0, boxes, error: r.err.trim() || 'solomail failed' }
         const d = JSON.parse(r.out) as { new_in_inbox: number; important: MailRow[]; groups: MailGroup[] }
         inbox = { at: Date.now(), data: { mail: await mailRows(d.important), groups: d.groups, fresh: d.new_in_inbox, boxes, error: null } }
@@ -696,8 +703,20 @@ export default function activate(orca: OrcaWorkerApi): void {
       return { mail: [], groups: [], fresh: 0, boxes: [], error: message(e) }
     }
   })
+  // Mailroom: lists, sign-ups, sends and replies of the week, read live (a few seconds) and kept 5 minutes.
+  let mailroomCache: { at: number; value: Mailroom | null } = { at: 0, value: null }
+  orca.panels.handle('mailroom.get', async () => {
+    if (mailroomCache.value && Date.now() - mailroomCache.at < 300_000) return mailroomCache.value
+    const r = await director(orca, 'mailroom')
+    try {
+      if (r.code === 0) mailroomCache = { at: Date.now(), value: JSON.parse(r.out) as Mailroom }
+    } catch {
+      // keep the last good copy
+    }
+    return mailroomCache.value
+  })
   orca.panels.handle('mail.thread', async ({ id, account }) => {
-    const r = await run(SOLOGRAPH, ['mail', 'thread', id, '--account', account, '--json'])
+    const r = await mailCli(['thread', id, '--account', account, '--json'])
     try {
       if (r.code !== 0) return { messages: [], error: r.err.trim() || 'no thread' }
       return { ...(JSON.parse(r.out) as { thread_id: string; messages: MailMessage[] }), error: null }
@@ -750,11 +769,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('mail.unsubscribe', async ({ id, account, from, subject }) => {
     try {
       const email = /<([^>]+)>/.exec(from)?.[1] ?? from.trim()
-      const dry = await run(SOLOGRAPH, ['mail', 'unsubscribe', email])
+      const dry = await mailCli(['unsubscribe', email])
       if (/one-click unsubscribe available/.test(dry.out + dry.err)) {
-        const r = await run(SOLOGRAPH, ['mail', 'unsubscribe', email, '--yes'])
+        const r = await mailCli(['unsubscribe', email, '--yes'])
         if (r.code !== 0) return { ok: false, error: r.err.trim() || 'unsubscribe failed' }
-        await run(SOLOGRAPH, ['mail', 'archive', `thread:${id} account:${account}`, '--yes'])
+        await mailCli(['archive', `thread:${id} account:${account}`, '--yes'])
         inbox = null
         return { ok: true, how: 'one-click' as const }
       }
@@ -783,21 +802,21 @@ export default function activate(orca: OrcaWorkerApi): void {
   // Spam: everything from this sender in this box goes to Gmail's trash (30 days; `solomail undo`).
   orca.panels.handle('mail.spam', async ({ account, from }) => {
     const email = /<([^>]+)>/.exec(from)?.[1] ?? from.trim()
-    const r = await run(SOLOGRAPH, ['mail', 'trash', `from:${email} account:${account}`, '--yes'])
+    const r = await mailCli(['trash', `from:${email} account:${account}`, '--yes'])
     if (r.code !== 0) return { ok: false, error: r.err.trim() || 'trash failed' }
     inbox = null
     return { ok: true }
   })
   // Archive takes the whole thread out of the inbox; `solomail undo` brings it back.
   orca.panels.handle('mail.archive', async ({ id, account }) => {
-    const r = await run(SOLOGRAPH, ['mail', 'archive', `thread:${id} account:${account}`, '--yes'])
+    const r = await mailCli(['archive', `thread:${id} account:${account}`, '--yes'])
     if (r.code !== 0) return { ok: false, error: r.err.trim() || 'archive failed' }
     inbox = null // the next look asks solomail again
     return { ok: true }
   })
   // Gmail in the browser, signed in as the box the message came from (iCloud has no web link by id).
   orca.panels.handle('mail.web', async ({ id, account }) => {
-    const r = await run(SOLOGRAPH, ['mail', 'status', '--json'])
+    const r = await mailCli(['status', '--json'])
     try {
       const box = (JSON.parse(r.out) as { account: string; imap: string | null; index: { email: string } }[]).find(
         (a) => a.account === account

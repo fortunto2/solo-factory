@@ -12,6 +12,7 @@ declare module 'node:os' {
   export function homedir(): string
 }
 declare module 'node:fs' {
+  export function existsSync(path: string): boolean
   export function appendFileSync(path: string, data: string): void
   export function mkdirSync(path: string, options: { recursive: boolean }): void
 }

@@ -1436,9 +1436,12 @@
         const ask = JSON.stringify([query, mailBox, mailAll])
         mailAsked = ask
         try {
-          const r = await orca.plugin.request('mail.get', { query, box: mailBox, all: mailAll }, { timeoutMs: 60000 })
+          const [r, room] = await Promise.all([
+            orca.plugin.request('mail.get', { query, box: mailBox, all: mailAll }, { timeoutMs: 60000 }),
+            mailBox === 'mailroom' ? orca.plugin.request('mailroom.get', undefined, { timeoutMs: 60000 }).catch(() => null) : null
+          ])
           if (mailAsked !== ask) return
-          mail = { ...r, query }
+          mail = { ...r, query, room }
         } catch (e) {
           say(`Mail: ${e.message}`)
         }
@@ -1456,7 +1459,7 @@
           : 'Reading…'
         // Which box, and what matters or everything new: the choice stays between visits.
         $('mailbar').innerHTML =
-          `<span class="scopes">${['', ...(mail?.boxes || [])].map((b) => `<button class="${b === mailBox ? 'on' : ''}" data-box="${b}">${b || 'All'}</button>`).join('')}</span>` +
+          `<span class="scopes">${['', ...new Set([...(mail?.boxes || []), 'mailroom'])].map((b) => `<button class="${b === mailBox ? 'on' : ''}" data-box="${b}">${b || 'All'}</button>`).join('')}</span>` +
           `<span class="scopes"><button class="${mailAll ? '' : 'on'}" data-all="0">Matters</button><button class="${mailAll ? 'on' : ''}" data-all="1">All new</button></span>`
         const sig = JSON.stringify(mail)
         if (sig === mailDrawn) return
@@ -1464,6 +1467,7 @@
         const box = $('mail')
         box.textContent = ''
         if (mail?.error && mail.error !== shownErr) say((shownErr = mail.error))
+        if (mailBox === 'mailroom') box.insertAdjacentHTML('beforeend', mailroomHtml(mail?.room))
         for (const m of mail?.mail || []) {
           const el = document.createElement('div')
           el.className = 'row note'
@@ -1482,6 +1486,42 @@
             'beforeend',
             `<div class="groups">The rest: ${mail.groups.map((g) => `${g.messages} ${esc(g.group)} (${esc(g.action.split(';')[0])})`).join(' · ')}</div>`
           )
+      }
+      // Mailroom, our own sending app (Rustam, 2026-12-13: "how many, what, where", briefly): the lists and
+      // their size, the week's sign-ups, what went out and how it landed; the replies follow as mail rows.
+      function mailroomHtml(r) {
+        if (!r) return `<div class="groups">Mailroom: reading…</div>`
+        const t = r.totals || {}
+        const rate = (n) => (t.delivered ? ` <small>${Math.round((n / t.delivered) * 100)}%</small>` : '')
+        const bad = (t.bounced || 0) + (t.complained || 0)
+        const tiles =
+          `<div class="tiles">` +
+          `<div class="tile"><small>on lists</small><b>${r.lists.reduce((n, l) => n + l.contacts, 0)}</b><span>${r.lists.length} lists</span></div>` +
+          `<div class="tile"><small>signed up, 7 days</small><b>${r.signups.reduce((n, x) => n + x.new, 0)}</b><span>${r.signups.reduce((n, x) => n + x.confirmed, 0)} confirmed</span></div>` +
+          `<div class="tile"><small>sent, 7 days</small><b>${t.sent ?? '—'}</b><span>opened ${t.opened ?? 0}${rate(t.opened)} · clicked ${t.clicked ?? 0}${rate(t.clicked)}</span></div>` +
+          `</div>`
+        const lists =
+          `<table class="mt"><tr><th>list</th><th>brand</th><th class="n">people</th></tr>` +
+          r.lists.map((l) => `<tr><td>${esc(l.name)}</td><td>${esc(l.brand)}</td><td class="n">${l.contacts}</td></tr>`).join('') +
+          `</table>`
+        const signups = r.signups.length
+          ? `<table class="mt"><tr><th>signed up to</th><th class="n">new</th><th class="n">confirmed</th></tr>` +
+            r.signups.map((x) => `<tr><td>${esc(x.list)}</td><td class="n">${x.new}</td><td class="n ${x.confirmed < x.new ? 'down' : ''}">${x.confirmed}</td></tr>`).join('') +
+            `</table>`
+          : ''
+        const sent = r.broadcasts.length
+          ? r.broadcasts.map((b) => `${esc(b.name)} <small>${esc(b.sent_at)}${b.queued ? ` · ${b.queued}` : ''}</small>`).join(' · ')
+          : 'no broadcast this week'
+        const brands = Object.entries(r.brands || {})
+          .map(([b, v]) => `${esc(b)} ${v.sent_7d ?? 0}`)
+          .join(' · ')
+        const line =
+          `<div class="groups">${sent} · delivered ${t.delivered ?? 0}/${t.sent ?? 0}${brands ? ` (${brands})` : ''} · ` +
+          `<span class="${bad ? 'down' : ''}">bounced ${t.bounced ?? 0}, complaints ${t.complained ?? 0}</span> · ` +
+          `${r.received.length ? `${r.received.length} replies from outside` : 'no replies from outside'}` +
+          `${r.live ? '' : ' · <small>saved copy: ' + esc(r.error || '') + '</small>'}</div>`
+        const alerts = r.alerts.length ? `<div class="groups down">⚠ ${esc(r.alerts.join(' · '))}</div>` : ''
+        return alerts + tiles + lists + signups + line
       }
       $('mailbar').addEventListener('click', (e) => {
         const b = e.target.dataset

@@ -21,6 +21,7 @@ declare module 'orca' {
     'loop.run': { input: { id: string }; output: Done }
     'url.open': { input: { url: string }; output: Done }
     'mail.get': { input: { query: string; box: string; all: boolean }; output: MailList }
+    'mailroom.get': { input: void; output: Mailroom | null }
     'mail.thread': { input: { id: string; account: string }; output: { thread_id?: string; messages: MailMessage[]; error: string | null } }
     'mail.chat': { input: { id: string; account: string; subject: string }; output: Done }
     'mail.archive': { input: { id: string; account: string }; output: Done }
@@ -350,3 +351,17 @@ export type LoopBet = {
 
 /** solo's last word for the panel (`director say`): a few words, and the things that need him. */
 export type SoloSaid = { at: string; line: string; flags: string[] }
+
+/** Mailroom (our own sending app) at a glance: `director mailroom`, read live through the analytics loop. */
+export type Mailroom = {
+  live: boolean
+  error: string | null
+  lists: { brand: string; name: string; contacts: number }[]
+  signups: { list: string; new: number; confirmed: number }[]
+  broadcasts: { name: string; sent_at: string; queued: number | null }[]
+  received: { at: string; to: string[] | null; subject: string }[]
+  totals: Record<string, number>
+  brands: Record<string, Record<string, number | null>>
+  health: Record<string, string | null>
+  alerts: string[]
+}
