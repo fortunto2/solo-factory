@@ -477,8 +477,9 @@ export default function activate(orca: OrcaWorkerApi): void {
   let loopsCache: { at: number; value: ViewLoop[] } = { at: 0, value: [] }
   orca.panels.handle('loops.get', async () => {
     if (loopsCache.value.length && Date.now() - loopsCache.at < 60_000) return loopsCache.value
-    const all = await allLoops()
-    const value = await Promise.all(all.map(async (l) => ({ ...l, runs: await runsOf(l.id, 5) })))
+    const [all, snap] = await Promise.all([allLoops(), refresh(orca)])
+    const tabs = new Map((snap.board?.runs ?? []).map((g) => [g.automation_id, g]))
+    const value = await Promise.all(all.map(async (l) => ({ ...l, runs: await runsOf(l.id, 5), open: tabs.get(l.id) ?? null })))
     loopsCache = { at: Date.now(), value }
     return value
   })
@@ -541,6 +542,15 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('url.open', async ({ url }) => {
     if (!/^https:\/\//.test(url)) return { ok: false, error: 'https only' }
     return done(await run('open', [url]))
+  })
+  // The panel's ↻: forget every cache so the next reads go to Orca and the CLI again.
+  orca.panels.handle('caches.reset', async () => {
+    loops = { at: 0, list: [] }
+    loopsCache = { at: 0, value: [] }
+    analyticsCache = { at: 0, value: null }
+    stats = { at: 0, value: null }
+    inbox = null
+    return { ok: true }
   })
   orca.panels.handle('board.cached', () => cached(orca))
   orca.panels.handle('board.refresh', () => refresh(orca))

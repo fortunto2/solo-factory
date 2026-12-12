@@ -37,6 +37,7 @@ declare module 'orca' {
     'note.chat': { input: { path: string; title: string }; output: Done }
     'backlog.close': { input: { id: string; how: 'done' | 'drop' }; output: Done }
     /** Shows a session's tab, resuming it when its tab was closed. */
+    'caches.reset': { input: void; output: Done }
     'session.open': {
       input: {
         sessionId: string
@@ -288,6 +289,8 @@ export type ViewLoop = {
   program: string | null
   last?: LastRun
   runs?: LastRun[]
+  /** Its run tabs still open in Orca, from the board, and how many of them are finished. */
+  open?: RunGroup | null
 }
 export type RawViewLoop = { id: string; name: string; prompt: string; enabled: boolean; lastRunAt?: number; nextRunAt?: number }
 /** A loop's last run: its status, when, what it answered, its Claude session and cost. */

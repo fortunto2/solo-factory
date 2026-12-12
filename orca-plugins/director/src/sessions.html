@@ -197,6 +197,44 @@
         border-radius: 2px;
         background: color-mix(in srgb, var(--work) calc(var(--l) * 22%), var(--line));
       }
+      .tabs-n {
+        flex: none;
+        min-width: 18px;
+        padding: 0 6px;
+        border-radius: 9px;
+        background: hsl(30 90% 55%);
+        color: #fff;
+        font-weight: 700;
+        font-size: 11px;
+        line-height: 18px;
+        text-align: center;
+        margin-right: 6px;
+      }
+      .tabs-n.busy {
+        background: hsl(140 55% 40%);
+      }
+      #reload {
+        position: absolute;
+        top: 13px;
+        right: 38px;
+        z-index: 3;
+        font-size: 15px;
+        border: none;
+        background: none;
+        cursor: pointer;
+        opacity: 0.55;
+      }
+      #reload:hover {
+        opacity: 1;
+      }
+      #reload.spin {
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
       #dev {
         position: absolute;
         top: 14px;
@@ -564,6 +602,7 @@
   </head>
   <body>
     <div class="plate" id="plate"><b>…</b><span></span></div>
+    <button id="reload" title="Read everything again: chats, loops, numbers, mail">↻</button>
     <button id="dev" title="The chat where this panel is built: open it, or resume or start one">🛠</button>
     <input id="q" type="search" placeholder="Search · #tag in Wiki and Brain · from: in Mail" autocomplete="off" spellcheck="false" />
     <div class="bar"><span class="scopes" id="views"></span></div>
@@ -1774,7 +1813,9 @@
             ]
           )
         )
-        $('status').textContent = loops ? `${list.length} loops · ${list.filter((l) => l.enabled).length} on` : 'Reading…'
+        $('status').textContent = loops
+          ? `${list.length} loops · ${list.filter((l) => l.enabled).length} on · ${list.reduce((n, l) => n + (l.open?.tabs.length || 0), 0)} chats open`
+          : 'Reading…'
         const sig = JSON.stringify([list, [...openLoops], loopBets, !!analytics, query])
         if (sig === loopsDrawn) return
         loopsDrawn = sig
@@ -1788,6 +1829,9 @@
           const first = (last?.output || '').split('\n').find(said) || (last ? last.status : 'not run yet')
           el.innerHTML =
             `<span class="main"><span class="t">${openLoops.has(l.id) ? '▾' : '▸'} ${esc(l.name)}${l.enabled ? '' : ' <small>off</small>'}</span><span class="sub">${esc(first)}</span></span>` +
+            (l.open?.tabs.length
+              ? `<span class="tabs-n${l.open.working ? ' busy' : ''}" title="Its chats open in Orca now${l.open.working ? `, ${l.open.working} working` : ''}">${l.open.tabs.length}</span>`
+              : '') +
             (last ? `<span class="ago">${ago(last.at)}</span>` : '') +
             `<button class="star" data-run title="Run now">▶</button>`
           el.addEventListener('click', (e) => {
@@ -1799,6 +1843,38 @@
           if (!openLoops.has(l.id)) continue
           const inner = document.createElement('div')
           inner.style.marginLeft = '14px'
+          if (l.open?.tabs.length) {
+            // Its chats open in Orca now: newest first, a press goes to the tab; finished ones close in one go.
+            const bar = document.createElement('div')
+            bar.className = 'head'
+            bar.innerHTML =
+              `<span>open chats · ${l.open.tabs.length}</span>` +
+              (l.open.closable
+                ? `<button data-close title="Close its finished run tabs; working ones stay">Close ${l.open.closable} finished</button>`
+                : '')
+            bar.addEventListener('click', (e) => {
+              if (!e.target.closest('[data-close]')) return
+              void orca.plugin.request('runs.collect', { automationId: l.id }, { timeoutMs: 60000 }).then(async (r) => {
+                say(r?.ok ? `Closed ${r.closed}` : r?.error || 'failed')
+                await orca.plugin.request('caches.reset', undefined).catch(() => undefined)
+                void loadLoops()
+              })
+            })
+            inner.append(bar)
+            for (const t of [...l.open.tabs].sort((a, b) => b.started - a.started)) {
+              const x = document.createElement('div')
+              x.className = 'row note'
+              x.innerHTML =
+                `<span class="main"><span class="t">${esc(t.title || `run ${t.run}`)}</span><span class="sub">${esc(t.status)}</span></span>` +
+                `<span class="ago">${ago(t.started)}</span>`
+              x.addEventListener('click', () => void orca.plugin.request('runs.show', { handle: t.handle }))
+              inner.append(x)
+            }
+            const runsHead = document.createElement('div')
+            runsHead.className = 'head'
+            runsHead.innerHTML = '<span>last runs</span>'
+            inner.append(runsHead)
+          }
           for (const r of l.runs || []) {
             const x = document.createElement('div')
             x.className = 'row note'
@@ -1859,6 +1935,28 @@
           .join('')
       }
 
+      $('reload').addEventListener('click', async () => {
+        const b = $('reload')
+        if (b.classList.contains('spin')) return
+        b.classList.add('spin')
+        try {
+          await orca.plugin.request('caches.reset', {}).catch(() => undefined)
+          await Promise.allSettled([
+            loadPins(),
+            load(),
+            loadStats(),
+            view === 'Backlog' && loadBacklog(),
+            (view === 'Wiki' || view === 'Brain') && loadNotes(),
+            view === 'Mail' && loadMail(),
+            (view === 'Analytics' || view === 'Loops') && loadAnalytics(),
+            view === 'Loops' && loadLoops(),
+            SECTIONS.includes(view) && loadSection(view)
+          ])
+          say('Read again')
+        } finally {
+          b.classList.remove('spin')
+        }
+      })
       $('dev').addEventListener('click', () =>
         orca.plugin
           .request('dev.open', undefined, { timeoutMs: 120000 })
