@@ -1,0 +1,60 @@
+# Hexagon (hexagonmath.org): preprints in mathematics and theoretical CS
+
+A repository run by the Hexagon Mathematics Foundation (public beta since late 2026),
+made for the period when AI changed mathematical research. Use it for mathematics and
+theoretical CS when arXiv is blocked on endorsement, or next to arXiv: a work may be on both.
+Not for applied security, systems or ML papers (off topic; use arXiv cs.*).
+
+## What it is and is not
+
+- No peer review. Moderation (about 48 h, weekdays) checks that the source compiles, the work is
+  scholarly mathematics / theoretical CS, and it is not abusive. Acceptance is not a judgment of
+  correctness or novelty. Counts as a preprint, like arXiv, not as a publication.
+- AI systems cannot be contributors, and AI-written work is accepted only with an honest
+  declaration (below). Rivals and AI-assisted researchers already post records here: include
+  `hexagonmath.org` (search, `/api/v1`, `/feeds`) in every priority check.
+- Each version gets a permanent id `hexagon:YYMM.NNNNN` (DOIs planned). Withdrawing keeps the
+  record and history public and removes the files.
+
+## Account (once per author)
+
+1. Sign in with ORCID (Hexagon receives only the iD). The display name comes from ORCID.
+2. Verify a contact email on `/account` (a link valid for 1 hour). Submissions are blocked
+   until then. Use the address printed in the paper.
+3. A new account may submit **one deposit per UTC day**; the limit grows later.
+
+## Source
+
+- **pdfLaTeX only**, TeX Live 2025. A project built with tectonic (XeTeX) usually works if it
+  has no `fontspec`/`unicode-math` and no non-ASCII that pdfLaTeX cannot map. Check:
+  `python3 -c "print({c for c in open('main.tex').read() if ord(c)>127})"`.
+- One ZIP (main `.tex`, figures as PDF/PNG, `.bbl` or inline bibliography). Scripts and data
+  may go in `anc/` (.py .json .csv .log …), posted as is. Lean or other formal code is not
+  accepted: link it in the Formalization section instead.
+- The form runs a private **compile preview** (20 a day): open its PDF before the final step.
+
+## The form (fields worth preparing)
+
+| Field | Notes |
+|---|---|
+| Three responsibilities | believe it correct, of interest, prior work cited in good faith |
+| Title, abstract | plain text with `$…$` math; your TeX macros are not available. Same text as the paper |
+| Author comments | public: say which other version it equals (Zenodo DOI, arXiv id) and where the code is |
+| Primary subject, cross-lists | arXiv-style (math.CO, cs.DM, …) |
+| MSC2020 | at least one five-character code, chosen from the autocomplete |
+| Contributors | names as printed in the paper, in citation order; affiliation as in the paper |
+| Text origin | primarily human / mix / primarily AI-generated |
+| Human understanding | all / some / none of the parts checked and understood by a human. **The author answers this personally**; an agent never picks it for them |
+| Provenance statement | how the work was produced: tools, what the human did, how claims are backed (code, data, independent reruns), reviews done |
+| Tools used | system and tool (e.g. Anthropic → Claude Code), version free text |
+| AI provenance files | optional prompts, transcripts, cost logs |
+| License | CC BY 4.0 to match code/data; HEX NOAI forbids AI training |
+
+After **Final submission** the page shows the id, the source SHA-256 and the processing
+status (screening → compilation → moderation). Do not resubmit; corrections before first
+publication go through *Pause and correct* and keep the same id.
+
+## After acceptance
+
+Add the record to the paper's README/CITATION, ORCID (works), Scholar (manual entry) and the
+project's records, as in the *Every new work* table of `after-publication.md`.

@@ -1,10 +1,10 @@
 ---
 name: solo-paper
-description: Turn a research result (math, algorithms, video/audio, systems, measurements, datasets) into a solid preprint or conference paper, LaTeX (amsart/article) built locally with tectonic, written from the project's research journal, with figures and tables that carry the main claim, references verified against databases, every number traced to data, reviewed by a separate agent for errors and overclaims, privacy-linted, code and data with a DOI, then submitted to arXiv (endorsement, category, license, AI-use disclosure). Use when the user says "напиши статью", "препринт", "на архив", "arXiv", "оформи результат", "статья на конференцию", "куда подать статью", "paper draft", "write this up", "проверь числа в статье", "графики для статьи", or a result is ready to be published, or it needs ORCID/Scholar/OpenReview, a DOI or promotion after publishing. Do NOT use for publishing datasets alone (use /open-dataset), for printable PDFs from markdown (use /pdf-print), or for blog posts (use /content-gen).
+description: Turn a research result (math, algorithms, video/audio, systems, measurements, datasets) into a solid preprint or conference paper, LaTeX (amsart/article) built locally with tectonic, written from the project's research journal, with figures and tables that carry the main claim, references verified against databases, every number traced to data, reviewed by a separate agent for errors and overclaims, privacy-linted, code and data with a DOI, then submitted to arXiv (endorsement, category, license, AI-use disclosure) or Hexagon (hexagonmath.org). Use when the user says "напиши статью", "препринт", "на архив", "arXiv", "оформи результат", "статья на конференцию", "куда подать статью", "хексагон", "Hexagon", "paper draft", "write this up", "проверь числа в статье", "графики для статьи", or a result is ready to be published, or it needs ORCID/Scholar/OpenReview, a DOI or promotion after publishing. Do NOT use for publishing datasets alone (use /open-dataset), for printable PDFs from markdown (use /pdf-print), or for blog posts (use /content-gen).
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.3.0"
+  version: "1.4.0"
   openclaw:
     emoji: "📄"
 ---
@@ -28,7 +28,7 @@ Then write the claim as one sentence. If you cannot, there is no paper yet.
 
 | Result | First stop | Peer-reviewed target |
 |---|---|---|
-| Mathematics (lemma, classification, construction) | arXiv math.* | combinatorics journals (e.g. Electron. J. Combin., Discrete Math.) |
+| Mathematics (lemma, classification, construction) | arXiv math.*; Hexagon (no endorsement, AI use declared: `references/hexagon.md`) | combinatorics journals (e.g. Electron. J. Combin., Discrete Math.) |
 | Algorithms, systems, video/audio/vision | arXiv cs.* / eess.* (cs.CV, cs.MM, eess.IV, eess.AS) | conference **workshops** first (CVPR/ICCV/ECCV, ACM MM, ICASSP, ICIP, NeurIPS): shorter, faster, higher acceptance; then main tracks or journals |
 | Security, networking, internet measurement | arXiv cs.CR / cs.NI | measurement and security workshops, then IMC / USENIX Security style venues |
 | Astronomy, sky/sensor measurements | arXiv astro-ph.IM / astro-ph.EP; Research Notes of the AAS (short, fast) | PASP, MNRAS instrumentation papers, citizen-science journals |

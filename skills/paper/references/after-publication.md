@@ -39,6 +39,8 @@ traps listed are the ones that cost time.
 
 ## Venues and endorsement
 
+- **No arXiv endorser yet, mathematics or theoretical CS → Hexagon** the same day (ORCID
+  sign-in, no endorsement, honest AI declaration): `hexagon.md`. It is a preprint, not a review.
 - **No arXiv endorser yet → submit to a journal directly.** Journals need no endorsement;
   an accepted paper also makes arXiv easier. Do not wait on endorsers for weeks.
 - **TMLR** (rolling, on OpenReview) counts as an "accepted paper" for ICML/NeurIPS reviewer
