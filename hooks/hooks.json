@@ -133,6 +133,17 @@
           }
         ]
       }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/sensor-subagent-stop.sh",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

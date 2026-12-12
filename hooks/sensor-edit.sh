@@ -21,12 +21,24 @@ FILE=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // .tool_input.notebo
 # work and not a parallel session's half-finished files in the same tree (measured: three
 # turns blocked in a row on another session's uncommitted files). One line per write,
 # in the repository's git dir, keyed by session id; sensor-stop.sh reads it.
+# A background subagent's writes go to its own list (<sid>.agent-<id>): its files are
+# half-written while it runs, and the parent's Stop gate blamed the parent for them every
+# turn (measured 12 Dec 2026: five red turns in one session on a running agent's Rust
+# files). sensor-subagent-stop.sh hands the list to the parent when the agent finishes,
+# so the parent's next Stop checks the delivered work.
 SID=$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null)
+AID=$(printf '%s' "$INPUT" | jq -r '.agent_id // empty' 2>/dev/null)
 if [[ -n "$SID" ]]; then
   GD=$(git -C "$(dirname "$FILE")" rev-parse --absolute-git-dir 2>/dev/null) && {
+    LIST="$GD/solo-sensor-touched/${SID//[^A-Za-z0-9_-]/}"
+    if [[ -n "$AID" ]]; then
+      LIST="$LIST.agent-${AID//[^A-Za-z0-9_-]/}"
+      IDX="${TMPDIR:-/tmp}/solo-sensor-agents"
+      mkdir -p "$IDX" 2>/dev/null &&
+        printf '%s\n' "$LIST" >> "$IDX/${SID//[^A-Za-z0-9_-]/}.${AID//[^A-Za-z0-9_-]/}" 2>/dev/null
+    fi
     mkdir -p "$GD/solo-sensor-touched" 2>/dev/null &&
-      printf '%s\n' "$(cd "$(dirname "$FILE")" && pwd -P)/$(basename "$FILE")" \
-        >> "$GD/solo-sensor-touched/${SID//[^A-Za-z0-9_-]/}" 2>/dev/null
+      printf '%s\n' "$(cd "$(dirname "$FILE")" && pwd -P)/$(basename "$FILE")" >> "$LIST" 2>/dev/null
   }
 fi
 
