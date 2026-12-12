@@ -1189,8 +1189,8 @@
         render()
         void loadMail()
       })
-      // The text only: no style sheets an HTML mail left in its plain part, no quoted earlier messages,
-      // no bare tracking links (Rustam, 2026-12-12: "the text should be visible at once").
+      // solomail already turns markup into text; here the reading is trimmed: no quoted earlier messages,
+      // no footer, no long tracking links (Rustam, 2026-12-12: "the text should be visible at once").
       function cleanMail(body) {
         const out = []
         for (const raw of (body || '').split('\n')) {
@@ -1198,7 +1198,6 @@
           if (/^(On .+wrote:|.+ (yazdı|написал\(а\)):|-{3,} ?(Original|Forwarded) Message|From: .+@)/i.test(l)) break
           if (/^(TM and )?©|^copyright |^(to )?unsubscribe|^you (are )?receiv/i.test(l)) break // the footer
           if (l.startsWith('>') || /^[-_=*]{5,}$/.test(l)) continue
-          if (/[{}]/.test(l) || /^[@.#\w\-\[\]="':, ]+:\s*[^;]*;\s*$/.test(l) || /^@media|^<!--|-->$/.test(l)) continue
           out.push(l.replace(/https?:\/\/([^\/\s]+)\S{40,}/g, '$1/…'))
         }
         return out
@@ -1227,7 +1226,13 @@
             .filter((x, k, all) => !all.slice(k + 1).some((y) => y.text === x.text))
             .map(
               (x) =>
-                `<div class="msg"><b>${esc(who(x.from))}</b> <small>${esc(x.date)}</small><pre>${esc(x.text.slice(0, 4000))}</pre></div>`
+                `<div class="msg"><b>${esc(who(x.from))}</b> <small>${esc(x.date)}</small><pre>${esc(x.text.slice(0, 4000))}</pre>${[]
+                  .concat(x.attachments || [])
+                  .join(', ')
+                  .split(/,\s*/)
+                  .filter((f) => f && !/^image\d+\.(png|jpe?g|gif)$/i.test(f))
+                  .map((f) => `<small>📎 ${esc(f)}</small> `)
+                  .join('')}</div>`
             )
             .join('') +
           `<div class="acts"><button data-a="chat" title="A chat in 6-crm that reads the thread and drafts the reply; again opens the same chat">Reply in chat</button><button data-a="archive" title="Out of the inbox; solomail undo brings it back">Archive</button><button data-a="unsub" title="One click when the sender offers it, else a chat finds the way; the thread is archived">Unsubscribe</button><button data-a="spam" title="Everything from this sender in this box to the trash; solomail undo brings it back">Spam</button><button data-a="web">Open in Gmail</button></div>`
