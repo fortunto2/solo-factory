@@ -45,6 +45,17 @@
         "type": "string",
         "default": "director-panel"
       }
+    ],
+    "customEditors": [
+      {
+        "id": "reader",
+        "title": "Markdown reader",
+        "extensions": [
+          ".md"
+        ],
+        "entry": "editor/reader.ts",
+        "frame": "isolated"
+      }
     ]
   },
   "capabilities": [

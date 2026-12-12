@@ -3,7 +3,24 @@
 import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { Backlog, Board, Links, Note, Stats, Done, Here, RawTopic, Scope, Session, Snapshot, Weight } from './protocol'
+import type {
+  Backlog,
+  Board,
+  Links,
+  MailGroup,
+  MailList,
+  MailMessage,
+  MailRow,
+  Note,
+  Stats,
+  Done,
+  Here,
+  RawTopic,
+  Scope,
+  Session,
+  Snapshot,
+  Weight
+} from './protocol'
 
 const KEY = 'board'
 
@@ -427,6 +444,55 @@ export default function activate(orca: OrcaWorkerApi): void {
     const nums = await colours(placed.map((p) => p.key))
     return { notes: placed.map(({ n, group, key }) => ({ ...n, group, colour: nums[key] })), error: null }
   })
+  // Mail comes from solomail (solograph's local Gmail index, read-only here). The inbox view takes
+  // ~5 s, so it is kept for five minutes; a search over the index answers in milliseconds.
+  const SOLOGRAPH = `${homedir()}/.solo/bin/solograph`
+  let inbox: { at: number; data: MailList } | null = null
+  const mailRows = async (rows: MailRow[]): Promise<MailRow[]> => {
+    const nums = await colours(rows.map((m) => `mail:${m.account}`))
+    return rows.map((m) => ({ ...m, colour: nums[`mail:${m.account}`] }))
+  }
+  orca.panels.handle('mail.get', async ({ query }) => {
+    try {
+      if (query.trim()) {
+        const r = await run(SOLOGRAPH, ['mail', 'search', query, '--json', '-n', '40'])
+        if (r.code !== 0) return { mail: [], groups: [], fresh: 0, error: r.err.trim() || 'mail search failed' }
+        return { mail: await mailRows(JSON.parse(r.out) as MailRow[]), groups: [], fresh: 0, error: null }
+      }
+      if (!inbox || Date.now() - inbox.at > 300_000) {
+        const r = await run(SOLOGRAPH, ['mail', '--json', '-n', '30'])
+        if (r.code !== 0) return { mail: [], groups: [], fresh: 0, error: r.err.trim() || 'solomail failed' }
+        const d = JSON.parse(r.out) as { new_in_inbox: number; important: MailRow[]; groups: MailGroup[] }
+        inbox = { at: Date.now(), data: { mail: await mailRows(d.important), groups: d.groups, fresh: d.new_in_inbox, error: null } }
+      }
+      return inbox.data
+    } catch (e) {
+      return { mail: [], groups: [], fresh: 0, error: message(e) }
+    }
+  })
+  orca.panels.handle('mail.thread', async ({ id, account }) => {
+    const r = await run(SOLOGRAPH, ['mail', 'thread', id, '--account', account, '--json'])
+    try {
+      if (r.code !== 0) return { messages: [], error: r.err.trim() || 'no thread' }
+      return { ...(JSON.parse(r.out) as { messages: MailMessage[] }), error: null }
+    } catch (e) {
+      return { messages: [], error: message(e) }
+    }
+  })
+  // Gmail in the browser, signed in as the box the message came from (iCloud has no web link by id).
+  orca.panels.handle('mail.web', async ({ id, account }) => {
+    const r = await run(SOLOGRAPH, ['mail', 'status', '--json'])
+    try {
+      const box = (JSON.parse(r.out) as { account: string; imap: string | null; index: { email: string } }[]).find(
+        (a) => a.account === account
+      )
+      if (!box || box.imap) return { ok: false, error: `no web link for ${account}` }
+      await run('open', [`https://mail.google.com/mail/u/${box.index.email}/#all/${id}`])
+      return { ok: true }
+    } catch (e) {
+      return fail(e)
+    }
+  })
   const holder = async (path: string) => {
     const { workspaces } = await orca.host.call('workspace.list', {})
     return workspaces.filter((w) => under(path, w.path)).sort((a, b) => b.path.length - a.path.length)[0]
@@ -453,6 +519,15 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   }
   orca.panels.handle('note.read', ({ path }) => readNote(path))
+  // The reader's [[link]]: a wiki page by name, in the centre's wiki/ (names are unique there).
+  orca.panels.handle('wiki.open', async ({ name }) => {
+    const cli = await centrePath(orca)
+    const w = cli ? await holder(cli) : undefined
+    if (!w) return { ok: false, error: 'no workspace holds the centre' }
+    const path = `${w.path}/wiki/${name}.md`
+    if ((await run('test', ['-f', path])).code !== 0) return { ok: false, error: `no page ${name}` }
+    return readNote(path)
+  })
   orca.panels.handle('note.links', async ({ path }) => {
     const r = await director(orca, 'links', path)
     try {

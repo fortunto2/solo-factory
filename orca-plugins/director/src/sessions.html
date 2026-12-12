@@ -183,13 +183,17 @@
         border-radius: 6px;
         white-space: nowrap;
       }
+      /* The last 14 days as one thin line under the views: a segment a day, darker = more. */
       .strip {
         display: flex;
-        gap: 2px;
+        gap: 1px;
+        margin: -2px 0 8px;
       }
       .strip i {
-        width: 9px;
-        height: 9px;
+        flex: 1;
+        height: 3px;
+        padding: 3px 0;
+        background-clip: content-box;
         border-radius: 2px;
         background: color-mix(in srgb, var(--work) calc(var(--l) * 22%), var(--line));
       }
@@ -206,6 +210,9 @@
       }
       #dev:hover {
         opacity: 1;
+      }
+      [hidden] {
+        display: none !important;
       }
       .newbar {
         display: flex;
@@ -290,6 +297,23 @@
         background: var(--orca-background, #fff);
         box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
         font-size: 12px;
+      }
+      #card .msg {
+        border-top: 1px solid var(--line);
+        padding-top: 6px;
+        margin-top: 6px;
+      }
+      #card .msg pre {
+        white-space: pre-wrap;
+        font: inherit;
+        margin: 4px 0 0;
+        max-height: 40vh;
+        overflow: auto;
+      }
+      .groups {
+        color: var(--muted);
+        font-size: 11px;
+        margin: 6px 2px;
       }
       #card h3 {
         margin: 0 0 4px;
@@ -400,8 +424,9 @@
   <body>
     <div class="plate" id="plate"><b>…</b><span></span></div>
     <button id="dev" title="The chat where this panel is built: open it, or resume or start one">🛠</button>
-    <input id="q" type="search" placeholder="Search · #tag in Wiki and Brain" autocomplete="off" spellcheck="false" />
-    <div class="bar"><span class="scopes" id="views"></span><span class="strip" id="strip"></span></div>
+    <input id="q" type="search" placeholder="Search · #tag in Wiki and Brain · from: in Mail" autocomplete="off" spellcheck="false" />
+    <div class="bar"><span class="scopes" id="views"></span></div>
+    <div class="strip" id="strip"></div>
     <div class="bar"><span id="status">Reading…</span><span class="scopes" id="scopes"></span></div>
     <div id="chats">
       <div id="pins"></div>
@@ -414,6 +439,7 @@
       <button data-new="file" title="A file from the template, titled with the search text, opened to write">+ Page from template</button>
     </div>
     <div id="notes" hidden></div>
+    <div id="mail" hidden></div>
     <div id="toast" hidden></div>
     <div id="veil" hidden></div>
     <div id="card" hidden></div>
@@ -699,6 +725,11 @@
         $('backlog').hidden = view !== 'Backlog'
         $('notes').hidden = view !== 'Wiki' && view !== 'Brain'
         $('notes-new').hidden = $('notes').hidden
+        $('mail').hidden = view !== 'Mail'
+        // The plate says where you are in every view, not only in Chats.
+        $('plate').style.background = paint(here?.colour)
+        $('plate').innerHTML = `<b>${esc(here?.where ? project(here.where) : 'No workspace')}</b><span>${esc(worktree(here?.where))}</span>`
+        if (view === 'Mail') return renderMail()
         if (view === 'Backlog') return renderBacklog()
         if (view === 'Wiki' || view === 'Brain') return renderNotes()
         // No rebuild under a moving wheel: a refresh landing mid-gesture threw the list about.
@@ -708,10 +739,6 @@
           return
         }
         const h = here
-        const p = project(h?.where),
-          wt = worktree(h?.where)
-        $('plate').style.background = paint(h?.colour)
-        $('plate').innerHTML = `<b>${esc(h?.where ? p : 'No workspace')}</b><span>${esc(wt)}</span>`
         $('status').textContent = h ? `${(h.sessions || []).length} open chats` : 'Reading…'
         $('scopes').innerHTML = SCOPES.map((s) => `<button class="${s === scope ? 'on' : ''}" data-s="${s}">${s}</button>`).join('')
         const sessions = (h?.sessions || []).filter((s) => fits([s.title, s.where, s.automation], [s.folder]))
@@ -827,7 +854,7 @@
       // The registry's open topics (harness/tasks), grouped by project in the same colours as the
       // chats: your move first, then the nearest due date, then the freshest. A topic with an open
       // chat opens it; one without gets Start: a worktree of its project with an agent briefed on it.
-      const VIEWS = ['Chats', 'Backlog', 'Wiki', 'Brain']
+      const VIEWS = ['Chats', 'Backlog', 'Wiki', 'Brain', 'Mail']
       const TOPICS_SHOWN = 3
       let view = 'Chats'
       let backlog = null
@@ -837,7 +864,6 @@
         backlogBusy = true
         try {
           backlog = await orca.plugin.request('backlog.get', undefined, { timeoutMs: 60000 })
-          void orca.storage.set('sessions.backlog', backlog)
         } catch (e) {
           say(`Backlog: ${e.message}`)
         }
@@ -985,6 +1011,10 @@
           clearTimeout(notesTimer)
           notesTimer = setTimeout(loadNotes, 180) // the wiki is searched by solograph, ranked
         }
+        if (view === 'Mail') {
+          clearTimeout(notesTimer)
+          notesTimer = setTimeout(loadMail, 250)
+        }
       })
       $('q').addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
@@ -1089,6 +1119,85 @@
           .then((r) => (r && !r.ok ? say(r.error || 'failed') : how === 'file' && loadNotes()))
           .catch((err) => say(err.message))
       })
+      // --- mail ------------------------------------------------------------------------------------
+      // solomail's view of every box: what matters from the last three days, or a search over the local
+      // index (Gmail operators: from:, older_than:, account:). A click reads the thread in the card.
+      let mail = null
+      let mailAsked = ''
+      async function loadMail() {
+        const ask = query
+        mailAsked = ask
+        try {
+          const r = await orca.plugin.request('mail.get', { query }, { timeoutMs: 60000 })
+          if (mailAsked !== ask) return
+          mail = { ...r, query }
+        } catch (e) {
+          say(`Mail: ${e.message}`)
+        }
+        render()
+      }
+      let mailDrawn = ''
+      const who = (from) => (/^"?([^"<]+?)"?\s*</.exec(from)?.[1] || from).trim()
+      function renderMail() {
+        $('status').textContent = mail
+          ? mail.query
+            ? `${mail.mail.length} found`
+            : `${mail.fresh} new in 3 days · ${mail.mail.length} matter`
+          : 'Reading…'
+        const sig = JSON.stringify(mail)
+        if (sig === mailDrawn) return
+        mailDrawn = sig
+        const box = $('mail')
+        box.textContent = ''
+        if (mail?.error && mail.error !== shownErr) say((shownErr = mail.error))
+        for (const m of mail?.mail || []) {
+          const el = document.createElement('div')
+          el.className = 'row note'
+          el.style.boxShadow = `inset 6px 0 ${paint(m.colour)}`
+          el.title = (m.why || []).join(' · ')
+          el.innerHTML =
+            `<span class="main"><span class="t">${esc(m.subject || '(no subject)')}</span>` +
+            `<span class="sub">${esc(who(m.from))}${m.snippet ? ' · ' + esc(m.snippet.replace(/\s+/g, ' ').replace(/[\[\]]/g, '')) : ''}</span></span>` +
+            `<span class="kind" style="background:${paint(m.colour)}">${esc(m.account)}</span>` +
+            `<span class="ago">${ago(Date.parse(m.date.replace(' ', 'T')))}</span>`
+          el.addEventListener('click', () => void showMail(m))
+          box.append(el)
+        }
+        if (mail?.groups?.length)
+          box.insertAdjacentHTML(
+            'beforeend',
+            `<div class="groups">The rest: ${mail.groups.map((g) => `${g.messages} ${esc(g.group)} (${esc(g.action.split(';')[0])})`).join(' · ')}</div>`
+          )
+      }
+      async function showMail(m) {
+        cardFor = m.id
+        cardHeld = true
+        const c = $('card')
+        c.innerHTML = `<h3>${esc(m.subject || '(no subject)')}</h3><div class="meta">${esc(m.account)} · reading the thread…</div>`
+        c.hidden = false
+        $('veil').hidden = false
+        const t = await orca.plugin
+          .request('mail.thread', { id: m.thread_id || m.id, account: m.account }, { timeoutMs: 30000 })
+          .catch((e) => ({ messages: [], error: e.message }))
+        if (cardFor !== m.id) return
+        c.innerHTML =
+          `<h3>${esc(m.subject || '(no subject)')}</h3>` +
+          `<div class="meta">${esc(m.account)}${m.why?.length ? ' · ' + esc(m.why.join(', ')) : ''}</div>` +
+          (t.error ? `<div>${esc(t.error)}</div>` : '') +
+          t.messages
+            .map(
+              (x) =>
+                `<div class="msg"><b>${esc(who(x.from))}</b> <small>${esc(x.date)}</small><pre>${esc((x.body || '').trim().slice(0, 4000))}</pre></div>`
+            )
+            .join('') +
+          `<div class="acts"><button data-a="web">Open in Gmail</button></div>`
+        c.onclick = (e) => {
+          if (e.target.dataset?.a !== 'web') return
+          void orca.plugin
+            .request('mail.web', { id: m.thread_id || m.id, account: m.account })
+            .then((r) => r && !r.ok && say(r.error || 'failed'))
+        }
+      }
       // --- activity strip ------------------------------------------------------------------------
       // GitHub-style squares, one per day for two weeks, for the open view: chats started, backlog
       // items closed, wiki pages changed, brain notes. Shade by quartile of the row's own days, so one
@@ -1135,6 +1244,7 @@
         render()
         if (v === 'Backlog') void loadBacklog()
         if (v === 'Wiki' || v === 'Brain') void loadNotes()
+        if (v === 'Mail') void loadMail()
       })
 
       // --- life -----------------------------------------------------------------------------------
@@ -1157,9 +1267,10 @@
         order = (await orca.storage.get('sessions.order')) || order
         here = (await orca.storage.get('sessions.last')) || null
         view = (await orca.storage.get('sessions.view')) || 'Chats'
-        backlog = (await orca.storage.get('sessions.backlog')) || null
+        void orca.storage.set('sessions.backlog', null) // was a cache; the backlog outgrew storage's message size
         void loadStats()
         setInterval(loadStats, 600000)
+        if (view === 'Mail') void loadMail()
         await loadPins()
         await load()
         if (view === 'Backlog') await loadBacklog()

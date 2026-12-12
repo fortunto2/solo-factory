@@ -14,6 +14,10 @@ declare module 'orca' {
     'stats.get': { input: void; output: Stats | null }
     'notes.get': { input: { kind: 'wiki' | 'brain'; query: string }; output: { notes: Note[]; error: string | null } }
     'note.read': { input: { path: string }; output: Done }
+    'mail.get': { input: { query: string }; output: MailList }
+    'mail.thread': { input: { id: string; account: string }; output: { messages: MailMessage[]; error: string | null } }
+    'mail.web': { input: { id: string; account: string }; output: Done }
+    'wiki.open': { input: { name: string }; output: Done }
     'note.links': { input: { path: string }; output: Links }
     'note.new': { input: { kind: 'wiki' | 'brain'; title: string }; output: Done }
     'note.skill': { input: { kind: 'wiki' | 'brain'; title: string }; output: Done }
@@ -237,3 +241,21 @@ export type Stats = { days: string[]; chats: number[]; backlog: number[]; wiki: 
 
 /** A wiki page's graph: the pages it links to, in order, and the pages linking to it. */
 export type Links = { out: { path: string; title: string }[]; back: { path: string; title: string }[] }
+
+/** One message as solomail lists it: the inbox's important ones, or search hits. */
+export type MailRow = {
+  account: string
+  id: string
+  thread_id?: string
+  date: string
+  from: string
+  subject: string
+  snippet?: string
+  why?: string[]
+  score?: number
+  colour?: number
+}
+/** The rest of the inbox, by kind, with what solomail suggests doing. */
+export type MailGroup = { group: string; action: string; messages: number }
+export type MailList = { mail: MailRow[]; groups: MailGroup[]; fresh: number; error: string | null }
+export type MailMessage = { id: string; date: string; from: string; to: string; subject: string; body: string }
