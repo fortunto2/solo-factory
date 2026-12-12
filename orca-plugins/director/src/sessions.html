@@ -490,6 +490,7 @@
     <div id="mailbar" class="bar" hidden></div>
     <div id="mail" hidden></div>
     <div id="analytics" hidden></div>
+    <div id="loops" hidden></div>
     <div id="toast" hidden></div>
     <div id="veil" hidden></div>
     <div id="card" hidden></div>
@@ -778,12 +779,14 @@
         $('mail').hidden = view !== 'Mail'
         $('mailbar').hidden = view !== 'Mail'
         $('analytics').hidden = view !== 'Analytics'
+        $('loops').hidden = view !== 'Loops'
         drawSection()
         // The plate says where you are in every view, not only in Chats.
         $('plate').style.background = paint(here?.colour)
         $('plate').innerHTML = `<b>${esc(here?.where ? project(here.where) : 'No workspace')}</b><span>${esc(worktree(here?.where))}</span>`
         if (view === 'Mail') return renderMail()
         if (view === 'Analytics') return renderAnalytics()
+        if (view === 'Loops') return renderLoops()
         if (view === 'Backlog') return renderBacklog()
         if (view === 'Wiki' || view === 'Brain') return renderNotes()
         // No rebuild under a moving wheel: a refresh landing mid-gesture threw the list about.
@@ -908,7 +911,7 @@
       // The registry's open topics (harness/tasks), grouped by project in the same colours as the
       // chats: your move first, then the nearest due date, then the freshest. A topic with an open
       // chat opens it; one without gets Start: a worktree of its project with an agent briefed on it.
-      const VIEWS = ['Chats', 'Backlog', 'Wiki', 'Brain', 'Mail', 'Analytics']
+      const VIEWS = ['Chats', 'Backlog', 'Wiki', 'Brain', 'Mail', 'Analytics', 'Loops']
       const SECTIONS = ['Wiki', 'Brain', 'Mail', 'Analytics']
       const TOPICS_SHOWN = 3
       let view = 'Chats'
@@ -1337,6 +1340,8 @@
       // On top of Wiki, Brain, Mail and Analytics: the loops that work there (last run, what it said, run
       // it now) and the open chats that belong there; a press opens the chat, a loop shows its answer.
       const sections = {}
+      // A run's first real line: a terminal's banner or box drawing is not what it said.
+      const said = (x) => /\p{L}{3}/u.test(x) && !/Claude Code v\d/.test(x)
       async function loadSection(v) {
         try {
           sections[v] = await orca.plugin.request('section.get', { section: v }, { timeoutMs: 60000 })
@@ -1358,10 +1363,10 @@
           const el = document.createElement('div')
           el.className = 'row note'
           el.style.boxShadow = `inset 6px 0 ${l.enabled ? 'var(--work)' : 'var(--line)'}`
-          const said = (l.last?.output || '').split('\n').find((x) => x.trim()) || (l.last ? l.last.status : 'not run yet')
+          const first = (l.last?.output || '').split('\n').find(said) || (l.last ? l.last.status : 'not run yet')
           el.title = l.name
           el.innerHTML =
-            `<span class="main"><span class="t">↻ ${esc(l.name)}</span><span class="sub">${esc(said)}</span></span>` +
+            `<span class="main"><span class="t">↻ ${esc(l.name)}</span><span class="sub">${esc(first)}</span></span>` +
             (l.last?.cost ? `<span class="ago">$${l.last.cost.toFixed(2)}</span>` : '') +
             (l.last ? `<span class="ago">${ago(l.last.at)}</span>` : '') +
             `<button class="star" data-run title="Run now">▶</button>`
@@ -1388,14 +1393,14 @@
           .request('loop.run', { id: l.id }, { timeoutMs: 60000 })
           .then((r) => (r && !r.ok ? say(r.error || 'failed') : setTimeout(() => loadSection(view), 5000)))
       }
-      function showLoop(l) {
+      function showLoop(l, run = run) {
         cardFor = l.id
         cardHeld = true
         const c = $('card')
         c.innerHTML =
-          `<h3>${esc(l.name)}</h3><div class="meta">${l.last ? `${esc(l.last.status)} · ${ago(l.last.at)} ago${l.last.cost ? ` · $${l.last.cost.toFixed(2)}` : ''}` : 'not run yet'}${l.enabled ? '' : ' · off'}</div>` +
-          (l.last?.output ? `<div class="msg"><pre>${esc(l.last.output)}</pre></div>` : '') +
-          `<div class="acts">${l.last?.sessionId ? '<button data-a="chat">Open its chat</button>' : ''}<button data-a="run">Run now</button></div>`
+          `<h3>${esc(l.name)}</h3><div class="meta">${run ? `${esc(run.status)} · ${ago(run.at)} ago${run.cost ? ` · $${run.cost.toFixed(2)}` : ''}` : 'not run yet'}${l.enabled ? '' : ' · off'}</div>` +
+          (run?.output ? `<div class="msg"><pre>${esc(run.output)}</pre></div>` : '') +
+          `<div class="acts">${run?.sessionId ? '<button data-a="chat">Open its chat</button>' : ''}<button data-a="run">Run now</button></div>`
         c.hidden = false
         $('veil').hidden = false
         c.onclick = (e) => {
@@ -1404,13 +1409,14 @@
           hideCard()
           if (a === 'run') return runLoop(l)
           lastOpened = null
-          open({ sessionId: l.last.sessionId, agent: 'claude', workspaceId: l.last.workspaceId })
+          open({ sessionId: run.sessionId, agent: 'claude', workspaceId: run.workspaceId })
         }
       }
       // --- analytics ---------------------------------------------------------------------------------
       // The analytics loop's own view: each product now against its reference (better or worse), the bets
       // the loops made and how they ended, the full dashboard and the day's journal one press away.
       let analytics = null
+      let anTab = 'Products'
       async function loadAnalytics() {
         try {
           analytics = await orca.plugin.request('analytics.get', undefined, { timeoutMs: 60000 })
@@ -1427,7 +1433,9 @@
         el.innerHTML =
           `<span class="main"><span class="t">${esc(b.claim.replace(/^[A-ZА-Я ]+:\s*/u, ''))}</span><span class="sub">${esc(b.product)} · ${esc(b.metric)}</span></span>` +
           (b.status === 'open'
-            ? `<span class="ago">by ${esc((b.deadline || '').slice(5))}</span>`
+            ? b.deadline
+              ? `<span class="ago">by ${esc(b.deadline.slice(5))}</span>`
+              : '<span class="ago">later</span>'
             : `<span class="verdict ${b.status}">${b.status}</span>`)
         el.addEventListener('click', () => {
           cardFor = b.id
@@ -1446,13 +1454,31 @@
       function renderAnalytics() {
         const a = analytics
         $('status').textContent = a ? `analytics of ${a.date || '?'} · ${a.products.length} products` : 'Reading…'
-        const sig = JSON.stringify(a)
+        const sig = JSON.stringify([a, anTab, query])
         if (sig === analyticsDrawn) return
         analyticsDrawn = sig
         const box = $('analytics')
         box.textContent = ''
         if (!a) return
         const head = (text, buttons = '') => box.insertAdjacentHTML('beforeend', `<div class="head"><span>${text}</span>${buttons}</div>`)
+        const tabs = ['Products', 'Open bets', 'Closed bets']
+        box.insertAdjacentHTML(
+          'beforeend',
+          `<div class="bar"><span class="scopes">${tabs.map((t) => `<button class="${t === anTab ? 'on' : ''}" data-tab="${t}">${t === 'Open bets' ? `Open bets ${a.open.length}` : t === 'Closed bets' ? `Closed ${a.closed.length}` : t}</button>`).join('')}</span></div>`
+        )
+        const score = Object.entries(a.score)
+          .map(([k, v]) => `${k} ${v.hit} hit · ${v.miss} miss${v.unknown ? ` · ${v.unknown} ?` : ''}`)
+          .join('  |  ')
+        if (anTab === 'Open bets') {
+          head(`soonest first · ${esc(score)}`)
+          for (const b of a.open.filter((b) => fits([b.claim, b.product, b.metric]))) box.append(betRow(b))
+          return
+        }
+        if (anTab === 'Closed bets') {
+          head(esc(score))
+          for (const b of a.closed.filter((b) => fits([b.claim, b.product, b.metric]))) box.append(betRow(b))
+          return
+        }
         head(
           a.alerts.length
             ? `⚠ ${esc(a.alerts.join(' · '))}`
@@ -1479,19 +1505,101 @@
           )
           box.append(el)
         }
-        const score = Object.entries(a.score)
-          .map(([k, v]) => `${k} ${v.hit} hit · ${v.miss} miss${v.unknown ? ` · ${v.unknown} ?` : ''}`)
-          .join('  |  ')
-        head(`bets closed lately · ${esc(score)}`)
-        for (const b of a.closed) box.append(betRow(b))
-        head(`open bets · ${a.open.length}, soonest first`)
-        for (const b of a.open.slice(0, 20)) box.append(betRow(b))
       }
       $('analytics').addEventListener('click', (e) => {
+        const t = e.target.closest('[data-tab]')
+        if (t) {
+          anTab = t.dataset.tab
+          void orca.storage.set('analytics.tab', anTab)
+          analyticsDrawn = ''
+          return render()
+        }
         const u = e.target.closest('[data-url]')
         if (u) return void orca.plugin.request('url.open', { url: u.dataset.url })
         if (e.target.closest('[data-journal]') && analytics?.journal) void readPage(analytics.journal)
       })
+      // --- loops -------------------------------------------------------------------------------------
+      // Every automation, one row each; a press opens it: its last runs (what each said, its chat) and
+      // the bets it keeps, open or closed. The search above filters by name, answers and bets.
+      let loops = null
+      const openLoops = new Set()
+      const loopBets = {}
+      async function loadLoops() {
+        try {
+          loops = await orca.plugin.request('loops.get', undefined, { timeoutMs: 90000 })
+        } catch (e) {
+          return say(`Loops: ${e.message}`)
+        }
+        render()
+      }
+      let loopsDrawn = ''
+      function renderLoops() {
+        const list = (loops || []).filter((l) =>
+          fits(
+            [l.name],
+            [
+              ...(l.runs || []).map((r) => r.output),
+              ...(analytics?.open || [])
+                .concat(analytics?.closed || [])
+                .filter((b) => b.source === l.bets)
+                .map((b) => b.claim)
+            ]
+          )
+        )
+        $('status').textContent = loops ? `${list.length} loops · ${list.filter((l) => l.enabled).length} on` : 'Reading…'
+        const sig = JSON.stringify([list, [...openLoops], loopBets, !!analytics, query])
+        if (sig === loopsDrawn) return
+        loopsDrawn = sig
+        const box = $('loops')
+        box.textContent = ''
+        for (const l of list) {
+          const last = l.runs?.[0]
+          const el = document.createElement('div')
+          el.className = 'row note'
+          el.style.boxShadow = `inset 6px 0 ${l.enabled ? 'var(--work)' : 'var(--line)'}`
+          const first = (last?.output || '').split('\n').find(said) || (last ? last.status : 'not run yet')
+          el.innerHTML =
+            `<span class="main"><span class="t">${openLoops.has(l.id) ? '▾' : '▸'} ${esc(l.name)}${l.enabled ? '' : ' <small>off</small>'}</span><span class="sub">${esc(first)}</span></span>` +
+            (last ? `<span class="ago">${ago(last.at)}</span>` : '') +
+            `<button class="star" data-run title="Run now">▶</button>`
+          el.addEventListener('click', (e) => {
+            if (e.target.closest('[data-run]')) return runLoop(l)
+            openLoops.has(l.id) ? openLoops.delete(l.id) : openLoops.add(l.id)
+            render()
+          })
+          box.append(el)
+          if (!openLoops.has(l.id)) continue
+          const inner = document.createElement('div')
+          inner.style.marginLeft = '14px'
+          for (const r of l.runs || []) {
+            const x = document.createElement('div')
+            x.className = 'row note'
+            x.innerHTML =
+              `<span class="main"><span class="t">${esc((r.output || '').split('\n').find(said) || r.status)}</span><span class="sub">${esc(r.status)}${r.cost ? ` · $${r.cost.toFixed(2)}` : ''}</span></span>` +
+              `<span class="ago">${ago(r.at)}</span>`
+            x.addEventListener('click', () => showLoop(l, r))
+            inner.append(x)
+          }
+          if (l.bets && analytics) {
+            const tab = loopBets[l.id] || 'Open'
+            const bets = tab === 'Open' ? analytics.open : analytics.closed
+            const mine = bets.filter((b) => b.source === l.bets && fits([b.claim, b.product, b.metric]))
+            const s = analytics.score[l.bets]
+            const bar = document.createElement('div')
+            bar.className = 'head'
+            bar.innerHTML =
+              `<span>bets${s ? ` · ${s.hit} hit, ${s.miss} miss` : ''}</span>` +
+              ['Open', 'Closed'].map((t) => `<button data-bt="${t}" style="${t === tab ? 'font-weight:600' : ''}">${t}</button>`).join('')
+            bar.addEventListener('click', (e) => {
+              const t = e.target.dataset?.bt
+              if (t) ((loopBets[l.id] = t), render())
+            })
+            inner.append(bar)
+            for (const b of mine.slice(0, 30)) inner.append(betRow(b))
+          }
+          box.append(inner)
+        }
+      }
       // --- activity strip ------------------------------------------------------------------------
       // GitHub-style squares, one per day for two weeks, for the open view: chats started, backlog
       // items closed, wiki pages changed, brain notes. Shade by quartile of the row's own days, so one
@@ -1539,7 +1647,8 @@
         if (v === 'Backlog') void loadBacklog()
         if (v === 'Wiki' || v === 'Brain') void loadNotes()
         if (v === 'Mail') void loadMail()
-        if (v === 'Analytics') void loadAnalytics()
+        if (v === 'Analytics' || v === 'Loops') void loadAnalytics()
+        if (v === 'Loops') void loadLoops()
         if (SECTIONS.includes(v)) void loadSection(v)
       })
 
@@ -1566,9 +1675,11 @@
         void orca.storage.set('sessions.backlog', null) // was a cache; the backlog outgrew storage's message size
         void loadStats()
         setInterval(loadStats, 600000)
+        anTab = (await orca.storage.get('analytics.tab')) || 'Products'
         ;({ box: mailBox = '', all: mailAll = false } = (await orca.storage.get('mail.view')) || {})
         if (view === 'Mail') void loadMail()
-        if (view === 'Analytics') void loadAnalytics()
+        if (view === 'Analytics' || view === 'Loops') void loadAnalytics()
+        if (view === 'Loops') void loadLoops()
         if (SECTIONS.includes(view)) void loadSection(view)
         setInterval(() => SECTIONS.includes(view) && loadSection(view), 60000)
         await loadPins()

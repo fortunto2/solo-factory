@@ -17,6 +17,7 @@ declare module 'orca' {
     'section.get': { input: { section: string }; output: { loops: ViewLoop[]; chats: Session[]; error: string | null } }
     'analytics.get': { input: void; output: Analytics | null }
     'analytics.dig': { input: { product: string }; output: Done }
+    'loops.get': { input: void; output: ViewLoop[] }
     'loop.run': { input: { id: string }; output: Done }
     'url.open': { input: { url: string }; output: Done }
     'mail.get': { input: { query: string; box: string; all: boolean }; output: MailList }
@@ -282,7 +283,10 @@ export type ViewLoop = {
   lastRunAt: number | null
   nextRunAt: number | null
   sections: string[]
+  /** The ledger of bets this loop keeps, as `director analytics` names its source. */
+  bets: string | null
   last?: LastRun
+  runs?: LastRun[]
 }
 export type RawViewLoop = { id: string; name: string; prompt: string; enabled: boolean; lastRunAt?: number; nextRunAt?: number }
 /** A loop's last run: its status, when, what it answered, its Claude session and cost. */
