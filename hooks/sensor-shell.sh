@@ -28,6 +28,13 @@ DIR=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
 CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null)
 [[ -z "$SID" || -z "$DIR" || ! -d "$DIR" ]] && exit 0
 KEY=${SID//[^A-Za-z0-9_-]/}
+# A subagent's shell writes go to its own list, like sensor-edit.sh does for Edit/Write, so a
+# running background agent's half-done files never block the parent's Stop gate;
+# sensor-subagent-stop.sh hands the list over when the agent ends.
+AID=$(printf '%s' "$INPUT" | jq -r '.agent_id // empty' 2>/dev/null)
+if [[ -n "$AID" && -n "$KEY" ]]; then
+  KEY="$KEY.agent-${AID//[^A-Za-z0-9_-]/}"
+fi
 MAX_S=${SOLO_SHELL_ATTRIB_MAX_S:-15}
 ROOTS_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/solo/sensor-roots"
 HOME_ROOT=$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null)
@@ -123,6 +130,10 @@ case "${1:-}" in
       [[ -s "$GD/solo-sensor-touched/$KEY" && "$r" != "$HOME_ROOT" ]] \
         && mkdir -p "$ROOTS_DIR" && { grep -qxF "$REAL" "$ROOTS_DIR/$KEY" 2>/dev/null || printf '%s\n' "$REAL" >> "$ROOTS_DIR/$KEY"; }
       [[ -s "$GD/solo-sensor-touched/$KEY" ]] || rm -f "$GD/solo-sensor-touched/$KEY"
+      if [[ -n "$AID" && -s "$GD/solo-sensor-touched/$KEY" ]]; then
+        IDX="${TMPDIR:-/tmp}/solo-sensor-agents"; mkdir -p "$IDX" 2>/dev/null &&
+          printf '%s\n' "$GD/solo-sensor-touched/$KEY" >> "$IDX/${KEY/.agent-/.}"
+      fi
     done < "$SNAPS/repos"
     rm -rf "$SNAPS"
     ;;
