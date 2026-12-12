@@ -538,6 +538,49 @@ export default function activate(orca: OrcaWorkerApi): void {
       return fail(e)
     }
   })
+  // Unsubscribe without a model when the sender offers RFC 8058 one-click; else a chat finds the way
+  // (the body's link, the sender's settings page in Orca's browser) and does it. Either way the thread
+  // leaves the inbox.
+  orca.panels.handle('mail.unsubscribe', async ({ id, account, from, subject }) => {
+    try {
+      const email = /<([^>]+)>/.exec(from)?.[1] ?? from.trim()
+      const dry = await run(SOLOGRAPH, ['mail', 'unsubscribe', email])
+      if (/one-click unsubscribe available/.test(dry.out + dry.err)) {
+        const r = await run(SOLOGRAPH, ['mail', 'unsubscribe', email, '--yes'])
+        if (r.code !== 0) return { ok: false, error: r.err.trim() || 'unsubscribe failed' }
+        await run(SOLOGRAPH, ['mail', 'archive', `thread:${id} account:${account}`, '--yes'])
+        inbox = null
+        return { ok: true, how: 'one-click' as const }
+      }
+      const cli = await centrePath(orca)
+      const w = cli ? await holder(cli) : undefined
+      if (!w) return { ok: false, error: 'no workspace holds the centre' }
+      const prompt =
+        `Unsubscribe me from ${email} (box ${account}, thread ${id}, "${subject}"); it has no one-click header. ` +
+        `Read the thread (~/.solo/bin/solograph mail thread ${id} --account ${account}), find the unsubscribe link or the ` +
+        "sender's email settings, and do it in Orca's browser (/orca-cli). Never sign in, pay or send mail; if it needs a login, " +
+        `tell me. Then archive it: ~/.solo/bin/solograph mail archive "thread:${id} account:${account}" --yes.`
+      const q = (x: string): string => `'${x.replace(/'/g, `'\\''`)}'`
+      const { terminalId } = await orca.host.call('terminal.create', {
+        workspaceId: w.id,
+        title: `Unsubscribe: ${email}`.slice(0, 60),
+        command: `claude ${q(prompt)}`
+      })
+      await orca.host.call('workspace.open', { workspaceId: w.id }).catch(() => undefined)
+      await orca.host.call('terminal.focus', { terminalId }).catch(() => undefined)
+      return { ok: true, how: 'chat' as const }
+    } catch (e) {
+      return fail(e)
+    }
+  })
+  // Spam: everything from this sender in this box goes to Gmail's trash (30 days; `solomail undo`).
+  orca.panels.handle('mail.spam', async ({ account, from }) => {
+    const email = /<([^>]+)>/.exec(from)?.[1] ?? from.trim()
+    const r = await run(SOLOGRAPH, ['mail', 'trash', `from:${email} account:${account}`, '--yes'])
+    if (r.code !== 0) return { ok: false, error: r.err.trim() || 'trash failed' }
+    inbox = null
+    return { ok: true }
+  })
   // Archive takes the whole thread out of the inbox; `solomail undo` brings it back.
   orca.panels.handle('mail.archive', async ({ id, account }) => {
     const r = await run(SOLOGRAPH, ['mail', 'archive', `thread:${id} account:${account}`, '--yes'])

@@ -1230,7 +1230,7 @@
                 `<div class="msg"><b>${esc(who(x.from))}</b> <small>${esc(x.date)}</small><pre>${esc(x.text.slice(0, 4000))}</pre></div>`
             )
             .join('') +
-          `<div class="acts"><button data-a="chat" title="A chat in 6-crm that reads the thread and drafts the reply; again opens the same chat">Reply in chat</button><button data-a="archive" title="Out of the inbox; solomail undo brings it back">Archive</button><button data-a="web">Open in Gmail</button></div>`
+          `<div class="acts"><button data-a="chat" title="A chat in 6-crm that reads the thread and drafts the reply; again opens the same chat">Reply in chat</button><button data-a="archive" title="Out of the inbox; solomail undo brings it back">Archive</button><button data-a="unsub" title="One click when the sender offers it, else a chat finds the way; the thread is archived">Unsubscribe</button><button data-a="spam" title="Everything from this sender in this box to the trash; solomail undo brings it back">Spam</button><button data-a="web">Open in Gmail</button></div>`
         c.onclick = (e) => {
           const a = e.target.dataset?.a
           if (!a) return
@@ -1244,6 +1244,27 @@
           if (a === 'web')
             return void orca.plugin.request('mail.web', { id, account: m.account }).then((r) => r && !r.ok && say(r.error || 'failed'))
           e.target.disabled = true
+          const gone = (what) => {
+            say(what)
+            const sender = who(m.from)
+            if (mail) mail = { ...mail, mail: mail.mail.filter((x) => (a === 'spam' ? who(x.from) !== sender : x.id !== m.id)) }
+            hideCard()
+            render()
+          }
+          if (a === 'unsub')
+            return void orca.plugin
+              .request('mail.unsubscribe', { id, account: m.account, from: m.from, subject: m.subject || '' }, { timeoutMs: 60000 })
+              .then((r) =>
+                !r?.ok
+                  ? say(r?.error || 'failed')
+                  : r.how === 'chat'
+                    ? (hideCard(), say('No one-click link: a chat is finding the way'))
+                    : gone('Unsubscribed and archived')
+              )
+          if (a === 'spam')
+            return void orca.plugin
+              .request('mail.spam', { account: m.account, from: m.from }, { timeoutMs: 60000 })
+              .then((r) => (!r?.ok ? say(r?.error || 'failed') : gone(`Everything from ${who(m.from)} trashed`)))
           void orca.plugin.request('mail.archive', { id, account: m.account }, { timeoutMs: 60000 }).then((r) => {
             if (!r?.ok) return say(r?.error || 'failed')
             say('Archived')

@@ -18,6 +18,11 @@ declare module 'orca' {
     'mail.thread': { input: { id: string; account: string }; output: { thread_id?: string; messages: MailMessage[]; error: string | null } }
     'mail.chat': { input: { id: string; account: string; subject: string }; output: Done }
     'mail.archive': { input: { id: string; account: string }; output: Done }
+    'mail.unsubscribe': {
+      input: { id: string; account: string; from: string; subject: string }
+      output: { ok: boolean; error?: string; how?: 'one-click' | 'chat' }
+    }
+    'mail.spam': { input: { account: string; from: string }; output: Done }
     'mail.web': { input: { id: string; account: string }; output: Done }
     'wiki.open': { input: { name: string }; output: Done }
     'note.links': { input: { path: string }; output: Links }
