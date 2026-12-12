@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { Backlog, Board, Done, Here, RawTopic, Scope, Session, Snapshot, Weight } from './protocol'
+import type { Backlog, Board, Note, Done, Here, RawTopic, Scope, Session, Snapshot, Weight } from './protocol'
 
 const KEY = 'board'
 
@@ -398,6 +398,44 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('board.refresh', () => refresh(orca))
   orca.panels.handle('here.get', ({ scope }) => here(orca, scope))
   orca.panels.handle('backlog.get', () => backlog(orca))
+  // Wiki pages and brain notes: a search, reading one in an editor tab, or a new chat about it. Both
+  // happen in the workspace whose folder holds the file (the centre's own checkout).
+  orca.panels.handle('notes.get', async ({ kind, query }) => {
+    const r = await director(orca, 'notes', kind, ...query.split(/\s+/).filter(Boolean))
+    try {
+      return { notes: r.code === 0 ? (JSON.parse(r.out) as Note[]) : [], error: r.code === 0 ? null : (done(r).error ?? 'failed') }
+    } catch (e) {
+      return { notes: [], error: message(e) }
+    }
+  })
+  const holder = async (path: string) => {
+    const { workspaces } = await orca.host.call('workspace.list', {})
+    return workspaces.filter((w) => under(path, w.path)).sort((a, b) => b.path.length - a.path.length)[0]
+  }
+  orca.panels.handle('note.read', async ({ path }) => {
+    try {
+      const w = await holder(path)
+      if (!w) return { ok: false, error: 'no workspace holds this file' }
+      await orca.host.call('editor.open', { workspaceId: w.id, path })
+      return { ok: true }
+    } catch (e) {
+      return fail(e)
+    }
+  })
+  orca.panels.handle('note.chat', async ({ path, title }) => {
+    try {
+      const w = await holder(path)
+      if (!w) return { ok: false, error: 'no workspace holds this file' }
+      const rel = path.slice(w.path.length + 1)
+      const prompt = `We are working on ${rel} ("${title}"). Read it, and for a wiki page the rules in .claude/rules/wiki-blog.md; then say in three lines what it holds and wait for what I want changed.`
+      const q = (x: string): string => `'${x.replace(/'/g, `'\\''`)}'`
+      const { terminalId } = await orca.host.call('terminal.create', { workspaceId: w.id, title, command: `claude ${q(prompt)}` })
+      await orca.host.call('terminal.focus', { terminalId }).catch(() => undefined)
+      return { ok: true }
+    } catch (e) {
+      return fail(e)
+    }
+  })
   orca.panels.handle('backlog.close', async ({ id, how }) => {
     const r = await director(orca, 'close', id, how)
     try {

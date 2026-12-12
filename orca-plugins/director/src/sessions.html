@@ -327,6 +327,7 @@
       <div id="rest"></div>
     </div>
     <div id="backlog" hidden></div>
+    <div id="notes" hidden></div>
     <div id="veil" hidden></div>
     <div id="card" hidden></div>
     <script>
@@ -602,7 +603,9 @@
         $('chats').hidden = view !== 'Chats'
         $('scopes').hidden = view !== 'Chats'
         $('backlog').hidden = view !== 'Backlog'
+        $('notes').hidden = view !== 'Wiki' && view !== 'Brain'
         if (view === 'Backlog') return renderBacklog()
+        if (view === 'Wiki' || view === 'Brain') return renderNotes()
         // No rebuild under a moving wheel: a refresh landing mid-gesture threw the list about.
         if (Date.now() - lastWheel < 1200) {
           clearTimeout(deferred)
@@ -729,7 +732,7 @@
       // The registry's open topics (harness/tasks), grouped by project in the same colours as the
       // chats: your move first, then the nearest due date, then the freshest. A topic with an open
       // chat opens it; one without gets Start: a worktree of its project with an agent briefed on it.
-      const VIEWS = ['Chats', 'Backlog']
+      const VIEWS = ['Chats', 'Backlog', 'Wiki', 'Brain']
       const TOPICS_SHOWN = 3
       let view = 'Chats'
       let backlog = null
@@ -883,6 +886,10 @@
       $('q').addEventListener('input', (e) => {
         query = e.target.value.trim()
         render()
+        if (view === 'Wiki' || view === 'Brain') {
+          clearTimeout(notesTimer)
+          notesTimer = setTimeout(loadNotes, 180) // the wiki is searched by solograph, ranked
+        }
       })
       $('q').addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
@@ -895,6 +902,61 @@
           first?.click()
         }
       })
+      // --- wiki and brain ---------------------------------------------------------------------------
+      // The wiki (wiki/) and the brain's notes (3-inbox): the latest, or solograph's ranked search for
+      // what is typed above. A click reads the page in an editor tab; the pencil starts a chat on it.
+      let notes = { Wiki: null, Brain: null }
+      let notesTimer
+      let notesAsked = ''
+      async function loadNotes() {
+        const v = view
+        const ask = `${v}|${query}`
+        notesAsked = ask
+        try {
+          const r = await orca.plugin.request('notes.get', { kind: v === 'Wiki' ? 'wiki' : 'brain', query }, { timeoutMs: 30000 })
+          if (notesAsked !== ask) return // a newer search is on its way
+          notes = { ...notes, [v]: { ...r, query } }
+        } catch (e) {
+          say(`${v}: ${e.message}`)
+        }
+        render()
+      }
+      let notesDrawn = ''
+      function renderNotes() {
+        const got = notes[view]
+        const list = got?.notes || []
+        $('status').textContent = note || (got ? `${list.length} ${got.query ? 'found' : 'latest'}` : 'Reading…')
+        const sig = JSON.stringify([view, got])
+        if (sig === notesDrawn) return
+        notesDrawn = sig
+        const box = $('notes')
+        box.textContent = ''
+        if (got?.error) box.insertAdjacentHTML('beforeend', `<div class="err">${esc(got.error)}</div>`)
+        const g = document.createElement('div')
+        g.className = 'group'
+        for (const n of list) {
+          const el = document.createElement('div')
+          el.className = 'row note'
+          el.title = n.path
+          el.innerHTML =
+            `<span class="main"><span class="t">${esc(n.title)}</span>` +
+            (n.text ? `<span class="sub">${esc(n.text.replace(/\s+/g, ' '))}</span>` : '') +
+            `</span>` +
+            (n.type ? `<span class="ago">${esc(n.type)}</span>` : '') +
+            (n.at ? `<span class="ago">${ago(n.at)}</span>` : '') +
+            `<button class="star" data-chat title="New chat on this page">✎</button>`
+          el.addEventListener('click', (e) => {
+            const chat = e.target.closest('[data-chat]')
+            void orca.plugin
+              .request(chat ? 'note.chat' : 'note.read', chat ? { path: n.path, title: n.title } : { path: n.path })
+              .then((r) => r && !r.ok && say(r.error || 'failed'))
+              .catch((err) => say(err.message))
+          })
+          g.append(el)
+        }
+        if (list.length) box.append(g)
+      }
+
       $('views').addEventListener('click', (e) => {
         const v = e.target.dataset?.v
         if (!v || v === view) return
@@ -903,6 +965,7 @@
         drawn = ''
         render()
         if (v === 'Backlog') void loadBacklog()
+        if (v === 'Wiki' || v === 'Brain') void loadNotes()
       })
 
       // --- life -----------------------------------------------------------------------------------
@@ -929,6 +992,7 @@
         await loadPins()
         await load()
         if (view === 'Backlog') await loadBacklog()
+        if (view === 'Wiki' || view === 'Brain') await loadNotes()
       })()
     </script>
   </body>

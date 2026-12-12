@@ -10,6 +10,9 @@ declare module 'orca' {
     'here.get': { input: { scope: Scope }; output: Here }
     'backlog.get': { input: void; output: Backlog }
     'backlog.start': { input: { id: string; root: string }; output: Done }
+    'notes.get': { input: { kind: 'wiki' | 'brain'; query: string }; output: { notes: Note[]; error: string | null } }
+    'note.read': { input: { path: string }; output: Done }
+    'note.chat': { input: { path: string; title: string }; output: Done }
     'backlog.close': { input: { id: string; how: 'done' | 'drop' }; output: Done }
     /** Shows a session's tab, resuming it when its tab was closed. */
     'session.open': {
@@ -208,3 +211,6 @@ export type BacklogTopic = RawTopic & {
   chat?: { sessionId: string; workspaceId: string; terminalId: string }
 }
 export type Backlog = { topics: BacklogTopic[]; error: string | null }
+
+/** A wiki page or brain note, as `director notes` prints it. */
+export type Note = { path: string; title: string; type: string; text: string; at?: number }
