@@ -433,6 +433,10 @@
       table.mt tr[data-product] {
         cursor: pointer;
       }
+      table.mt tr.cur td {
+        background: var(--fg);
+        color: var(--bg);
+      }
       table.mt tr[data-product]:hover td {
         background: var(--line);
       }
@@ -755,8 +759,23 @@
           open(byKey.get(key))
         }, DWELL_MS)
       }
+      // The chat in front (under the cursor: picked here or followed from Orca's sidebar) is the one
+      // focus every view reads: Loops marks its loop, Backlog its topic, Analytics its product, the strip
+      // above a view its loop. Only real links mark; a view with none for this chat marks nothing.
+      let front = null // the session in front, kept apart from the rows so every view can read it
+      const focus = () => front
+      const slug = (x) => (x || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+      const isFocusLoop = (l) => {
+        const f = focus()
+        return !!f && (l.open?.tabs.some((t) => t.handle === f.terminalId) || (!!f.automation && f.automation === l.name))
+      }
+      const isFocusProduct = (name) => {
+        const parts = (focus()?.root || '').split('/').map(slug)
+        return !!name && parts.includes(slug(name))
+      }
       function setCursor(key) {
         cursor = key
+        if (byKey.has(key)) front = byKey.get(key)
         for (const el of document.querySelectorAll('.row.cur')) el.classList.remove('cur')
         const el = document.querySelector(`.row[data-k="${CSS.escape(key)}"]`)
         if (el) el.classList.add('cur')
@@ -833,16 +852,18 @@
       // anything. A chat already under the cursor in that workspace stays.
       let focusWs = null
       function followFocus() {
-        if (!focusWs || view !== 'Chats') return
-        const cur = byKey.get(cursor)
-        if (cur?.workspaceId === focusWs) return setCursor(cursor)
-        const pick = [...byKey.entries()]
-          .filter(([, s]) => s.workspaceId === focusWs)
-          .sort(([, a], [, b]) => b.running - a.running || (b.updatedAt || 0) - (a.updatedAt || 0))[0]
-        if (pick) {
-          lastOpened = pick[1].sessionId
-          setCursor(pick[0])?.scrollIntoView({ block: 'nearest' })
-        }
+        if (!focusWs) return
+        if (front?.workspaceId === focusWs) return view === 'Chats' && setCursor(cursor)
+        const pick = (here?.sessions || [])
+          .filter((s) => s.workspaceId === focusWs)
+          .sort((a, b) => b.running - a.running || (b.updatedAt || 0) - (a.updatedAt || 0))[0]
+        if (!pick) return
+        front = pick
+        lastOpened = pick.sessionId
+        const key = [...byKey.entries()].find(([, s]) => s.sessionId === pick.sessionId)?.[0]
+        if (key) cursor = key
+        if (view === 'Chats' && key) setCursor(key)?.scrollIntoView({ block: 'nearest' })
+        else render()
       }
       async function loadPins() {
         pins = (await orca.storage.get('pins')) || []
@@ -1100,7 +1121,7 @@
         const topics = (backlog?.topics || []).filter((t) => fits([t.title, t.id, t.project], [t.next, t.why]))
         const mine = topics.filter((t) => t.yours).length
         $('status').textContent = backlog ? `${topics.length} topics · ${mine} your move` : 'Reading…'
-        const sig = JSON.stringify([backlog, [...unfolded], pinnedProjects, here?.where, note, query])
+        const sig = JSON.stringify([backlog, [...unfolded], pinnedProjects, here?.where, note, query, front?.sessionId])
         if (sig === backlogDrawn) return
         backlogDrawn = sig
         const y = scrollY
@@ -1153,7 +1174,7 @@
       let cardHeld = false
       function topicRow(t) {
         const el = document.createElement('div')
-        el.className = `row topic ${t.chat ? 'live' : ''}`
+        el.className = `row topic ${t.chat ? 'live' : ''} ${t.chat && t.chat.sessionId === focus()?.sessionId ? 'cur' : ''}`
         const due = t.due ? new Date(t.due) : null
         el.innerHTML =
           `<span class="main"><span class="t">${esc(t.title)}</span>` +
@@ -1515,13 +1536,13 @@
         const box = $('section')
         box.hidden = !SECTIONS.includes(view)
         const sec = sections[view]
-        const sig = JSON.stringify([view, sec])
+        const sig = JSON.stringify([view, sec, front?.sessionId])
         if (box.hidden || sig === sectionDrawn) return
         sectionDrawn = sig
         box.textContent = ''
         for (const l of sec?.loops || []) {
           const el = document.createElement('div')
-          el.className = 'row note'
+          el.className = `row note ${isFocusLoop(l) ? 'cur' : ''}`
           el.style.boxShadow = `inset 6px 0 ${l.enabled ? 'var(--work)' : 'var(--line)'}`
           const first = (l.last?.output || '').split('\n').find(said) || (l.last ? l.last.status : 'not run yet')
           el.title = l.name
@@ -1643,7 +1664,7 @@
       function renderAnalytics() {
         const a = analytics
         $('status').textContent = a ? `analytics of ${a.date || '?'} · ${a.products.length} products` : 'Reading…'
-        const sig = JSON.stringify([a, anTab, anKind, query])
+        const sig = JSON.stringify([a, anTab, anKind, query, front?.sessionId])
         if (sig === analyticsDrawn) return
         analyticsDrawn = sig
         const box = $('analytics')
@@ -1743,7 +1764,7 @@
                 .sort((x, y) => (y.week ?? y.now ?? 0) - (x.week ?? x.now ?? 0))
                 .map(
                   (p) =>
-                    `<tr data-product="${esc(p.name)}|${esc(p.term)}"><td>${esc(p.title || p.name)}</td>` +
+                    `<tr data-product="${esc(p.name)}|${esc(p.term)}" class="${isFocusProduct(p.name) ? 'cur' : ''}"><td>${esc(p.title || p.name)}</td>` +
                     (web
                       ? cell(p.day, p.day_ref) + cell(p.week, p.week_ref)
                       : cell(p.now, p.ref, p.good) + `<td class="n">${num(p.ref)}</td>`) +
@@ -1843,7 +1864,7 @@
         $('status').textContent = loops
           ? `${list.length} loops · ${list.filter((l) => l.enabled).length} on · ${list.reduce((n, l) => n + (l.open?.tabs.length || 0), 0)} chats open`
           : 'Reading…'
-        const sig = JSON.stringify([list, [...openLoops], loopBets, !!analytics, query])
+        const sig = JSON.stringify([list, [...openLoops], loopBets, !!analytics, query, front?.sessionId])
         if (sig === loopsDrawn) return
         loopsDrawn = sig
         const box = $('loops')
@@ -1851,7 +1872,7 @@
         for (const l of list) {
           const last = l.runs?.[0]
           const el = document.createElement('div')
-          el.className = 'row note'
+          el.className = `row note ${isFocusLoop(l) ? 'cur' : ''}`
           el.style.boxShadow = `inset 6px 0 ${l.enabled ? 'var(--work)' : 'var(--line)'}`
           const first = (last?.output || '').split('\n').find(said) || (last ? last.status : 'not run yet')
           el.innerHTML =
