@@ -70,6 +70,16 @@
         overflow: hidden;
         border: 1px solid var(--line);
       }
+      .flag {
+        margin: 0 10px 6px 20px;
+        padding: 4px 8px;
+        border-radius: 6px;
+        background: hsl(30 90% 55%);
+        color: #fff;
+        font-weight: 600;
+        font-size: 12px;
+        cursor: pointer;
+      }
       .group.solo {
         outline: 2px solid hsl(265 55% 60%);
         outline-offset: -1px;
@@ -835,8 +845,11 @@
       }
       let busy = null
       let solo // undefined until read: no Start button flashes before the answer
+      let soloSaid = null
       async function loadSolo() {
-        solo = await orca.plugin.request('solo.get', undefined, { timeoutMs: 60000 }).catch(() => solo ?? null)
+        const r = await orca.plugin.request('solo.get', undefined, { timeoutMs: 60000 }).catch(() => null)
+        solo = r ? r.session : (solo ?? null)
+        soloSaid = r ? r.said : soloSaid
         drawn = ''
         render()
       }
@@ -1022,9 +1035,29 @@
         if (solo !== undefined) {
           const g = document.createElement('div')
           g.className = 'group solo'
-          g.innerHTML = '<div class="head">◎ solo · orchestrator</div>'
-          if (solo) g.append(row({ ...solo, ...(live.get(solo.sessionId) || {}) }, `o:${solo.sessionId}`))
-          else {
+          g.style.paddingTop = '0'
+          // One line: solo, its last word (`director say`) and when; below it only what needs him.
+          if (solo) {
+            const el = row({ ...solo, ...(live.get(solo.sessionId) || {}) }, `o:${solo.sessionId}`)
+            el.querySelector('.t').textContent = '◎ solo'
+            if (soloSaid)
+              el.querySelector('.main').insertAdjacentHTML(
+                'beforeend',
+                `<span class="sub">${esc(soloSaid.line)} · ${ago(Date.parse(soloSaid.at))}</span>`
+              )
+            g.append(el)
+            for (const f of soloSaid?.flags || []) {
+              const x = document.createElement('div')
+              x.className = 'flag'
+              x.textContent = f
+              x.onclick = () => {
+                void orca.plugin.request('panel.event', { kind: 'flag', flag: f })
+                lastOpened = null
+                open(solo)
+              }
+              g.append(x)
+            }
+          } else {
             const b = document.createElement('div')
             b.className = 'row'
             b.innerHTML =
@@ -2050,6 +2083,7 @@
         if (!v || v === view) return
         view = v
         void orca.storage.set('sessions.view', v)
+        void orca.plugin.request('panel.event', { kind: 'view', view: v })
         drawn = ''
         render()
         if (v === 'Backlog') void loadBacklog()
@@ -2082,6 +2116,7 @@
         here = (await orca.storage.get('sessions.last')) || null
         view = (await orca.storage.get('sessions.view')) || 'Chats'
         void orca.storage.set('sessions.backlog', null) // was a cache; the backlog outgrew storage's message size
+        void loadSolo()
         void loadStats()
         setInterval(loadStats, 600000)
         anTab = (await orca.storage.get('analytics.tab')) || 'Products'

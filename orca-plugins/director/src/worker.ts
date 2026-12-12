@@ -1,6 +1,7 @@
 // Runs harness/bin/director (the single source of every number and every action on the board) and
 // asks Orca for what only Orca knows: the focused workspace, its sessions, and their tabs.
 import { execFile } from 'node:child_process'
+import { appendFileSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type {
@@ -23,6 +24,7 @@ import type {
   RawTopic,
   Scope,
   Session,
+  SoloSaid,
   Snapshot,
   Weight
 } from './protocol'
@@ -71,6 +73,17 @@ const tilde = (p: string): string => (p.startsWith(homedir()) ? '~' + p.slice(ho
  *  own checkout from the home folder. A file, not plugin storage, so a shell status line can paint
  *  the same hue: it is the one place the colours are decided. */
 const COLOURS = `${homedir()}/.local/state/director/colours.json`
+// What he opens and reads in the panel, one line each, for the loop that improves the panel
+// (`director usage` reads it). Never blocks a request: a failed write is dropped.
+const PANEL_LOG = `${homedir()}/.local/state/director/panel.jsonl`
+function logEvent(e: Record<string, unknown>): void {
+  try {
+    mkdirSync(`${homedir()}/.local/state/director`, { recursive: true })
+    appendFileSync(PANEL_LOG, JSON.stringify({ at: new Date().toISOString(), ...e }) + '\n')
+  } catch {
+    // a log line is not worth an error
+  }
+}
 async function colours(roots: string[]): Promise<Record<string, number>> {
   const r = await run('cat', [COLOURS])
   let m: Record<string, number> = {}
@@ -558,11 +571,23 @@ export default function activate(orca: OrcaWorkerApi): void {
   // it above the pins; with none open it offers to start one.
   let soloCache: { at: number; value: Session | null } = { at: 0, value: null }
   orca.panels.handle('solo.get', async () => {
-    if (Date.now() - soloCache.at < 20_000) return soloCache.value
-    const h = await here(orca, 'All')
-    const value = h.sessions.find((x) => /^solo$/i.test((x.title || '').trim())) ?? null
-    soloCache = { at: Date.now(), value }
-    return value
+    if (Date.now() - soloCache.at > 20_000) {
+      const h = await here(orca, 'All')
+      soloCache = { at: Date.now(), value: h.sessions.find((x) => /^solo$/i.test((x.title || '').trim())) ?? null }
+    }
+    // Its line is read every time: solo may have just said something.
+    const r = await director(orca, 'say')
+    let said: SoloSaid | null = null
+    try {
+      said = r.code === 0 ? ((JSON.parse(r.out) as SoloSaid).line ? (JSON.parse(r.out) as SoloSaid) : null) : null
+    } catch {
+      said = null
+    }
+    return { session: soloCache.value, said }
+  })
+  orca.panels.handle('panel.event', async (e) => {
+    logEvent(e)
+    return { ok: true }
   })
   orca.panels.handle('solo.start', async () => {
     try {
@@ -573,7 +598,8 @@ export default function activate(orca: OrcaWorkerApi): void {
         'You are solo, the orchestrator: the entry point for every process (CLAUDE.md, Orchestrator mode). Start with ' +
         '`solo standup`, the inboxes (/inbox-sweep) and the loops (`orca automations list --json`), then say in five lines ' +
         'what needs me today. Keep the threads moving; anything over a few tool calls goes to a subagent or an Orca ' +
-        'worker (/orchestration), and you relay the result.'
+        'worker (/orchestration), and you relay the result. End every report with `director say "<2-5 words>" --flag "<what needs me>"`: ' +
+        'the Director panel shows that line next to you and each flag bright; only decisions that are mine go in a flag.'
       const q = (x: string): string => `'${x.replace(/'/g, `'\\''`)}'`
       const { terminalId } = await orca.host.call('terminal.create', {
         workspaceId: w.id,
@@ -908,6 +934,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   // The chat where this plugin is built (Rustam, 2026-12-12): its worktree's live chat; else its last
   // chat there, resumed; else a new worktree with a brief. The worktree's name is a setting.
   orca.panels.handle('session.open', async ({ sessionId, agent, workspaceId, terminalId }) => {
+    logEvent({ kind: 'open', solo: sessionId === soloCache.value?.sessionId })
     try {
       // A tab that runs the session already: go there. Only a closed one is resumed in a new tab.
       // A pin remembers where the chat was; a resumed chat may live in another workspace's tab now.

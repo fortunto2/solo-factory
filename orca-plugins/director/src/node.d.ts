@@ -11,3 +11,7 @@ declare module 'node:child_process' {
 declare module 'node:os' {
   export function homedir(): string
 }
+declare module 'node:fs' {
+  export function appendFileSync(path: string, data: string): void
+  export function mkdirSync(path: string, options: { recursive: boolean }): void
+}

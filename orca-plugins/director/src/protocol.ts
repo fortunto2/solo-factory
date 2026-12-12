@@ -38,7 +38,8 @@ declare module 'orca' {
     'backlog.close': { input: { id: string; how: 'done' | 'drop' }; output: Done }
     /** Shows a session's tab, resuming it when its tab was closed. */
     'caches.reset': { input: void; output: Done }
-    'solo.get': { input: void; output: Session | null }
+    'solo.get': { input: void; output: { session: Session | null; said: SoloSaid | null } }
+    'panel.event': { input: { kind: string; view?: string; flag?: string }; output: Done }
     'solo.start': { input: void; output: Done }
     'session.open': {
       input: {
@@ -346,3 +347,6 @@ export type LoopBet = {
   status: 'open' | 'hit' | 'miss' | 'unknown'
   note: string
 }
+
+/** solo's last word for the panel (`director say`): a few words, and the things that need him. */
+export type SoloSaid = { at: string; line: string; flags: string[] }
