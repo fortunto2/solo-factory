@@ -452,11 +452,17 @@
         display: block;
         color: var(--muted);
       }
+      /* Actions sit under the title and stay in view while the card scrolls. */
       #card .acts {
         display: flex;
         gap: 6px;
-        margin-top: 8px;
+        margin: 8px 0 4px;
         flex-wrap: wrap;
+        position: sticky;
+        top: -10px;
+        padding: 6px 0;
+        z-index: 1;
+        background: var(--orca-background, #fff);
       }
       #card .acts button {
         font: inherit;
@@ -1094,14 +1100,14 @@
           `<div class="meta">${esc(t.project)} · ${t.yours ? '<b>your move</b>' : `ball: ${esc(t.ball || '—')}`}` +
           (due && !isNaN(due) ? ` · due ${due.toLocaleDateString()}` : '') +
           ` · ${t.open}/${t.items} open</div>` +
-          (t.why ? `<div>${esc(t.why)}</div>` : '') +
-          (t.todo.length
-            ? `<ol>${t.todo.map((i) => `<li value="${i.n}">${esc(i.title)}${i.next ? `<small>next: ${esc(i.next)}</small>` : ''}</li>`).join('')}</ol>`
-            : '') +
           `<div class="acts">` +
           (t.chat ? `<button data-a="chat">Open chat</button>` : `<button data-a="start">Start chat</button>`) +
           `<button data-a="done">Done</button><button data-a="drop" title="Close as dropped: kept in tasks/done, not deleted">Archive</button>` +
-          `<button data-a="show">In terminal</button></div>`
+          `<button data-a="show">In terminal</button></div>` +
+          (t.why ? `<div>${esc(t.why)}</div>` : '') +
+          (t.todo.length
+            ? `<ol>${t.todo.map((i) => `<li value="${i.n}">${esc(i.title)}${i.next ? `<small>next: ${esc(i.next)}</small>` : ''}</li>`).join('')}</ol>`
+            : '')
         c.hidden = false
         $('veil').hidden = false
         c.onclick = (e) => {
@@ -1349,6 +1355,7 @@
         c.innerHTML =
           `<h3>${esc(m.subject || '(no subject)')}</h3>` +
           `<div class="meta">${esc(m.account)}${m.why?.length ? ' · ' + esc(m.why.join(', ')) : ''}</div>` +
+          `<div class="acts"><button data-a="chat" title="A chat in 6-crm that reads the thread and drafts the reply; again opens the same chat">Reply in chat</button><button data-a="archive" title="Out of the inbox; solomail undo brings it back">Archive</button><button data-a="unsub" title="One click when the sender offers it, else a chat finds the way; the thread is archived">Unsubscribe</button><button data-a="spam" title="Everything from this sender in this box to the trash; solomail undo brings it back">Spam</button><button data-a="web">Open in Gmail</button></div>` +
           (t.error ? `<div>${esc(t.error)}</div>` : '') +
           t.messages
             // Repeats (a reminder sent four times) show once, newest; an empty cleaned body shows its first line.
@@ -1364,8 +1371,7 @@
                   .map((f) => `<small>📎 ${esc(f)}</small> `)
                   .join('')}</div>`
             )
-            .join('') +
-          `<div class="acts"><button data-a="chat" title="A chat in 6-crm that reads the thread and drafts the reply; again opens the same chat">Reply in chat</button><button data-a="archive" title="Out of the inbox; solomail undo brings it back">Archive</button><button data-a="unsub" title="One click when the sender offers it, else a chat finds the way; the thread is archived">Unsubscribe</button><button data-a="spam" title="Everything from this sender in this box to the trash; solomail undo brings it back">Spam</button><button data-a="web">Open in Gmail</button></div>`
+            .join('')
         c.onclick = (e) => {
           const a = e.target.dataset?.a
           if (!a) return
