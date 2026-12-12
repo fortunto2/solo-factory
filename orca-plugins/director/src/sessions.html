@@ -1624,12 +1624,12 @@
           const pct = ref ? `${up ? '+' : ''}${Math.round(((now - ref) / ref) * 100)}%` : up ? 'new' : '−'
           return `<td class="d ${up === (good === 'up') ? 'up' : 'down'}">${pct}</td>`
         }
-        // A change in words and colour: "43% better" in green, "13% worse" in red; which way is better is the metric's.
+        // A change as an arrow the way the number went, green when that is good for this metric, red when not.
         const verdictOf = (now, ref, good) => {
-          if (typeof now !== 'number' || typeof ref !== 'number' || now === ref) return 'same'
+          if (typeof now !== 'number' || typeof ref !== 'number' || now === ref) return '='
           const better = now > ref === (good === 'up')
-          const pct = ref ? `${Math.abs(Math.round(((now - ref) / ref) * 100))}% ` : ''
-          return `<span class="${better ? 'up' : 'down'}">${pct}${better ? 'better' : 'worse'}</span>`
+          const pct = ref ? `${Math.abs(Math.round(((now - ref) / ref) * 100))}%` : ''
+          return `<span class="${better ? 'up' : 'down'}">${now > ref ? '↑' : '↓'}${pct}</span>`
         }
         const sum = (list, k) => list.reduce((t, p) => t + (typeof p[k] === 'number' ? p[k] : 0), 0)
         const tiles = [...kinds.entries()]
@@ -1643,7 +1643,7 @@
         const own = a.products.find((p) => /loss/.test(p.term) && (anKind === 'All' || anKind === 'Loop'))
         if (own)
           tiles.push(
-            `<div class="tile" title="The loop's distance from its targets (installs, trials, failures, money): 0 means every target is met"><small>${esc(own.title || own.name)}: off target, less is better</small><b>${num(own.now)}</b><span>was ${num(own.ref)} · ${verdictOf(own.now, own.ref, 'down')}</span></div>`
+            `<div class="tile" title="The loop's distance from its targets (installs, trials, failures, money): 0 means every target is met"><small>${esc(own.title || own.name)} loss</small><b>${num(own.now)}</b><span>was ${num(own.ref)} · ${verdictOf(own.now, own.ref, 'down')}</span></div>`
           )
         box.insertAdjacentHTML('beforeend', `<div class="tiles">${tiles.join('')}</div>`)
         for (const [term, list] of kinds) {
