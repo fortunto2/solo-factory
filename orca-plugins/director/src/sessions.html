@@ -160,6 +160,22 @@
         padding: 0 6px;
         cursor: pointer;
       }
+      #q {
+        width: 100%;
+        box-sizing: border-box;
+        font: inherit;
+        font-size: 12px;
+        padding: 5px 9px;
+        margin: 2px 0 6px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: transparent;
+        color: inherit;
+        outline: none;
+      }
+      #q:focus {
+        border-color: var(--muted);
+      }
       .row .goal {
         font-size: 11px;
         white-space: nowrap;
@@ -294,6 +310,7 @@
   </head>
   <body>
     <div class="plate" id="plate"><b>…</b><span></span></div>
+    <input id="q" type="search" placeholder="Search chats and backlog" autocomplete="off" spellcheck="false" />
     <div class="bar"><span class="scopes" id="views"></span></div>
     <div class="bar"><span id="status">Reading…</span><span class="scopes" id="scopes"></span></div>
     <div id="chats">
@@ -307,6 +324,21 @@
       const DWELL_MS = 100 // the pointer resting this long on a chat opens it (Rustam, 2026-12-12)
       const STOP_MS = 220 // the wheel resting this long opens the chat it stopped on
       const NOTCH = 40 // wheel distance per step; a trackpad sends many small deltas
+      // Fuzzy search: every word of the query must appear in order, letters may be apart (dsg -> design).
+      let query = ''
+      const fold = (x) => (x || '').toLowerCase().replace(/ё/g, 'е')
+      function fits(...fields) {
+        if (!query) return true
+        const hay = fold(fields.filter(Boolean).join(' '))
+        return fold(query)
+          .split(/\s+/)
+          .filter(Boolean)
+          .every((w) => {
+            let i = 0
+            for (const c of w) if ((i = hay.indexOf(c, i) + 1) === 0) return false
+            return true
+          })
+      }
       const RUNS_SHOWN = 3 // periodic runs listed per automation; the older ones behind a press
       const SESSION_MS = 8 * 3600 * 1000 // a working session: project order holds this long
       const SCOPES = ['Workspace', 'Project', 'All']
@@ -569,7 +601,7 @@
         $('plate').innerHTML = `<b>${esc(h?.where ? p : 'No workspace')}</b><span>${esc(wt)}</span>`
         $('status').textContent = note || (busy ? 'Refreshing…' : h ? `${(h.sessions || []).length} open chats` : 'Reading…')
         $('scopes').innerHTML = SCOPES.map((s) => `<button class="${s === scope ? 'on' : ''}" data-s="${s}">${s}</button>`).join('')
-        const sessions = h?.sessions || []
+        const sessions = (h?.sessions || []).filter((s) => fits(s.title, s.where, s.automation, s.folder))
         // Rebuild the list only when what it shows changed (ages once a minute): each rebuild flashed
         // and could throw the scroll back to the top.
         const sig = JSON.stringify([
@@ -584,6 +616,7 @@
           [...unfolded],
           order.names,
           sessions.map((s) => [s.sessionId, s.state, s.where, s.title, s.automation, s.weight?.score, s.weight?.goal?.met]),
+          query,
           Math.floor(Date.now() / 60000)
         ])
         if (sig === drawn) return
@@ -595,11 +628,12 @@
         // Pinned first, always: the chats that run the day. A pin shows its tab's live state.
         const top = $('pins')
         top.textContent = ''
-        if (pins.length) {
+        const shownPins = pins.filter((p) => fits(p.title, p.where))
+        if (shownPins.length) {
           const g = document.createElement('div')
           g.className = 'group'
           g.innerHTML = '<div class="head">★ Pinned</div>'
-          for (const pin of pins) g.append(row({ ...pin, ...(live.get(pin.sessionId) || {}) }, `p:${pin.sessionId}`))
+          for (const pin of shownPins) g.append(row({ ...pin, ...(live.get(pin.sessionId) || {}) }, `p:${pin.sessionId}`))
           top.append(g)
         }
 
@@ -632,13 +666,13 @@
           for (const [auto, all] of runs) {
             const key = `${name}|${auto}`
             const newest = [...all].sort((x, y) => y.updatedAt - x.updatedAt)
-            const shown = unfolded.has(key) ? newest : newest.slice(0, RUNS_SHOWN)
+            const shown = unfolded.has(key) || query ? newest : newest.slice(0, RUNS_SHOWN)
             const r = document.createElement('div')
             r.className = 'auto-head'
             r.textContent = `↻ ${auto}`
             g.append(r)
             for (const s of shown) g.append(row(s, `s:${s.sessionId}`, 'auto'))
-            if (newest.length > RUNS_SHOWN) {
+            if (newest.length > RUNS_SHOWN && !query) {
               const more = document.createElement('div')
               more.className = 'more'
               more.textContent = unfolded.has(key) ? 'show fewer' : `+${newest.length - RUNS_SHOWN} older`
@@ -706,10 +740,10 @@
       }
       let backlogDrawn = ''
       function renderBacklog() {
-        const topics = backlog?.topics || []
+        const topics = (backlog?.topics || []).filter((t) => fits(t.title, t.id, t.next, t.project, t.why))
         const mine = topics.filter((t) => t.yours).length
         $('status').textContent = note || (backlog ? `${topics.length} topics · ${mine} your move` : 'Reading…')
-        const sig = JSON.stringify([backlog, [...unfolded], pinnedProjects, here?.where, note])
+        const sig = JSON.stringify([backlog, [...unfolded], pinnedProjects, here?.where, note, query])
         if (sig === backlogDrawn) return
         backlogDrawn = sig
         const y = scrollY
@@ -740,9 +774,9 @@
           g.className = `group ${name === here_ ? 'here' : ''}`
           g.innerHTML = `<div class="head" style="background:${paint(items[0].colour)}"><span>${esc(name)}</span><small>${items.length}</small></div>`
           const key = `b:${name}`
-          const shown = unfolded.has(key) ? items : items.slice(0, TOPICS_SHOWN)
+          const shown = unfolded.has(key) || query ? items : items.slice(0, TOPICS_SHOWN)
           for (const t of shown) g.append(topicRow(t))
-          if (items.length > TOPICS_SHOWN) {
+          if (items.length > TOPICS_SHOWN && !query) {
             const more = document.createElement('div')
             more.className = 'more'
             more.textContent = unfolded.has(key) ? 'show fewer' : `+${items.length - TOPICS_SHOWN} more`
@@ -849,6 +883,21 @@
       addEventListener('keydown', (e) => e.key === 'Escape' && hideCard())
       addEventListener('mousedown', (e) => cardHeld && !e.target.closest('#card') && !e.target.closest('.row.topic') && hideCard())
       addEventListener('scroll', () => !cardHeld && hideCard(), { passive: true })
+      $('q').addEventListener('input', (e) => {
+        query = e.target.value.trim()
+        render()
+      })
+      $('q').addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.target.value = ''
+          query = ''
+          render()
+        } else if (e.key === 'Enter') {
+          // Enter opens the first match: the first chat, or the first topic's chat or card.
+          const first = document.querySelector(view === 'Chats' ? '.row[data-k]' : '.row.topic')
+          first?.click()
+        }
+      })
       $('views').addEventListener('click', (e) => {
         const v = e.target.dataset?.v
         if (!v || v === view) return
