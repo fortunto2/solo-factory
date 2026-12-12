@@ -3,14 +3,14 @@
 A view from above over many agent tabs in [Orca](https://github.com/stablyai/orca): a right-sidebar
 panel with three tabs, one question each.
 
-- **Here**: the focused project on a plate above the tabs (a colour dot per project, worktree under
-  it); then one keyboard tree: Pinned, and one branch per workspace of the scope (Workspace / Project
-  / All) named by its folder (a nested checkout as outer/inner, a worktree as checkout · name), with
-  the folders above the focused one listed too. Arrow keys walk it and a pause on a chat opens its
-  tab (Enter or a click at once); Space is left alone. Only chats with an open tab are listed, in a
-  fixed order (by name, then start), each marked working or your move; Project and All keep the last
-  day. A workspace seen before shows at once on return. The task behind the focused worktree, when
-  the CLI knows one, sits below.
+- **Sessions** (its own panel, html, as it needs the pointer and real colours): where am I, and which
+  chat next. The focused project on a plate; pinned chats on top, then pinned projects, the centre
+  project (the one holding the director CLI), and the rest by last work, an order frozen for an 8-hour
+  working session so groups do not jump. Each project in its own pastel; inside, the chat started first
+  stays first. Only chats with an open tab are listed, marked working or your move; an automation's
+  periodic runs are marked with a ↻, the newest 3 shown and the older behind one press. Resting the
+  pointer on a chat for 0.1 s opens it; the wheel steps through chats with a soft tick and opens the
+  one it stops on. A workspace seen before, and the last list on open, show at once.
 - **Decide**: what broke, and what waits on me? Red automations with Run now, then the top of your
   asks queue, one line each; a press opens the row (detail, what happens if you do nothing, copy
   the command).

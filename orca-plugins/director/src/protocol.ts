@@ -145,11 +145,10 @@ export type Here = {
   parent: string | null
   /** Workspaces whose folders hold the focused one; their sessions are listed too. */
   above: string[]
+  /** The project holding the director CLI: the centre, listed first. */
+  home: string | null
   topic: Topic | null
   topics: TopicRef[]
   sessions: Session[]
   error?: string
-}
-export type Pin = Pick<Session, 'sessionId' | 'agent' | 'title' | 'where'> & {
-  workspaceId: string
 }

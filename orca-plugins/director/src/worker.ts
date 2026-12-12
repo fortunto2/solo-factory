@@ -27,6 +27,16 @@ async function directorPath(orca: OrcaWorkerApi): Promise<string> {
   return p.startsWith('~/') ? homedir() + p.slice(1) : p
 }
 
+/** The project that holds the director CLI is the centre of the portfolio: it heads every list. */
+let centre: Promise<string | null> | undefined
+function centrePath(orca: OrcaWorkerApi): Promise<string | null> {
+  centre ??= directorPath(orca)
+    .then((p) => run('sh', ['-c', 'realpath "$(command -v "$1")"', 'sh', p]))
+    .then((r) => (r.code === 0 ? r.out.trim() : null))
+    .catch(() => null)
+  return centre
+}
+
 async function director(orca: OrcaWorkerApi, ...args: string[]): Promise<{ out: string; err: string; code: number }> {
   return run(await directorPath(orca), args)
 }
@@ -69,6 +79,7 @@ async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
     where: null,
     parent: null,
     above: [],
+    home: null,
     topic: null,
     topics: [],
     sessions: []
@@ -83,6 +94,14 @@ async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
   const byId = new Map(workspaces.map((w) => [w.id, w]))
   const ws = byId.get(ctx.workspaceId)
   const above = ws ? parents(ws, workspaces, projects) : []
+  const cli = await centrePath(orca)
+  const home =
+    (cli &&
+      workspaces
+        .filter((w) => under(cli, w.path))
+        .sort((a, b) => b.path.length - a.path.length)[0]
+        ?.name.split(' · ')[0]) ||
+    null
   const inScope = [
     ...new Set([
       ...(scope === 'Workspace'
@@ -114,6 +133,7 @@ async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
     worktree: info.worktree ?? ctx.displayName,
     where: ws?.name ?? null,
     above,
+    home,
     sessions,
     ...(r && r.code !== 0 ? { error: lastLine(r.err) } : {})
   }

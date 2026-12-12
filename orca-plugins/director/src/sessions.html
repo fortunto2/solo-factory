@@ -1,8 +1,9 @@
 <!doctype html>
 <!--
-  Sessions: where am I, and which chat next. One group per project in its own pastel, chats with an
-  open tab in a fixed order, so nothing moves under the pointer. Resting the pointer on a chat for a
-  moment opens it; passing over rows (or scrolling) opens nothing. Data: the worker's here.get.
+  Sessions: where am I, and which chat next. One group per project in its own pastel: pinned chats
+  first, then pinned projects, the centre project, and the rest in an order that holds for a working
+  session. Resting the pointer on a chat opens it; the wheel steps through chats with a tick and opens
+  the one it stops on. Data: the worker's here.get.
 -->
 <html>
   <head>
@@ -16,47 +17,203 @@
         --work: #2f7de1;
         --wait: #d9822b;
       }
-      * { box-sizing: border-box; }
-      body { margin: 0; padding: 10px; font: 13px/1.35 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
-      .plate { border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; }
-      .plate b { display: block; font-size: 18px; }
-      .plate span { color: var(--muted); display: block; min-height: 1.35em; }
-      .bar { display: flex; align-items: center; justify-content: space-between; margin: 6px 0 8px; color: var(--muted); font-size: 12px; }
-      .scopes button { font: inherit; border: 0; background: none; color: var(--muted); padding: 2px 8px; border-radius: 6px; cursor: pointer; }
-      .scopes button.on { background: var(--line); color: var(--fg); }
-      .group { border-radius: 10px; margin-bottom: 8px; overflow: hidden; border: 1px solid var(--line); }
-      .group.here { outline: 2px solid var(--fg); outline-offset: -1px; }
-      .head { display: flex; justify-content: space-between; padding: 5px 10px; font-weight: 600; }
-      .head small { font-weight: 400; color: var(--muted); }
-      .row { display: flex; align-items: center; gap: 6px; padding: 5px 10px; cursor: pointer; border-top: 1px solid var(--line); }
-      .row:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); }
-      .row .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .row .wt { color: var(--muted); font-size: 11px; white-space: nowrap; max-width: 35%; overflow: hidden; text-overflow: ellipsis; }
-      .row .ago { color: var(--muted); font-size: 11px; width: 2.6em; text-align: right; }
-      .pill { font-size: 11px; padding: 0 7px; border-radius: 9px; color: #fff; white-space: nowrap; }
-      .pill.working { background: var(--work); }
-      .pill.wait { background: var(--wait); }
-      .row.working { box-shadow: inset 3px 0 var(--work); }
-      .row.wait { box-shadow: inset 3px 0 var(--wait); }
-      .star { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 14px; padding: 0 2px; }
-      .star.on { color: #e0a800; }
-      .runs { color: var(--muted); }
-      .sub .row { padding-left: 22px; }
-      .task { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-top: 10px; }
-      .task h3 { margin: 2px 0 4px; font-size: 14px; }
-      .task button { font: inherit; margin-top: 6px; }
-      .err { color: #c0392b; font-size: 12px; }
-      h4 { margin: 12px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 10px;
+        font:
+          13px/1.35 system-ui,
+          sans-serif;
+        color: var(--fg);
+        background: var(--bg);
+      }
+      .plate {
+        border-radius: 10px;
+        padding: 8px 12px;
+        margin-bottom: 8px;
+      }
+      .plate b {
+        display: block;
+        font-size: 18px;
+      }
+      .plate span {
+        color: var(--muted);
+        display: block;
+        min-height: 1.35em;
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 6px 0 8px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .scopes button {
+        font: inherit;
+        border: 0;
+        background: none;
+        color: var(--muted);
+        padding: 2px 8px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .scopes button.on {
+        background: var(--line);
+        color: var(--fg);
+      }
+      .group {
+        border-radius: 10px;
+        margin-bottom: 8px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+      }
+      .group.here {
+        outline: 2px solid var(--fg);
+        outline-offset: -1px;
+      }
+      .head {
+        display: flex;
+        justify-content: space-between;
+        padding: 5px 10px;
+        font-weight: 600;
+      }
+      .head small {
+        font-weight: 400;
+        color: var(--muted);
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        cursor: pointer;
+        border-top: 1px solid var(--line);
+      }
+      .row:hover {
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+      }
+      .row .t {
+        flex: 1;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row .wt {
+        color: var(--muted);
+        font-size: 11px;
+        white-space: nowrap;
+        max-width: 35%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row .ago {
+        color: var(--muted);
+        font-size: 11px;
+        width: 2.6em;
+        text-align: right;
+      }
+      .pill {
+        font-size: 11px;
+        padding: 0 7px;
+        border-radius: 9px;
+        color: #fff;
+        white-space: nowrap;
+      }
+      .pill.working {
+        background: var(--work);
+      }
+      .pill.wait {
+        background: var(--wait);
+      }
+      .row.working {
+        box-shadow: inset 3px 0 var(--work);
+      }
+      .auto-head {
+        padding: 4px 10px 0;
+        font-size: 11px;
+        color: var(--muted);
+        border-top: 1px solid var(--line);
+      }
+      .row.auto .t {
+        color: var(--muted);
+        font-style: italic;
+      }
+      .row.auto {
+        border-top: 0;
+        padding-left: 20px;
+      }
+      .more {
+        padding: 2px 20px 5px;
+        font-size: 11px;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .row.cur {
+        background: color-mix(in srgb, var(--fg) 12%, transparent);
+      }
+      .row.wait {
+        box-shadow: inset 3px 0 var(--wait);
+      }
+      .star {
+        border: 0;
+        background: none;
+        cursor: pointer;
+        color: var(--muted);
+        font-size: 14px;
+        padding: 0 2px;
+      }
+      .star.on {
+        color: #e0a800;
+      }
+      .runs {
+        color: var(--muted);
+      }
+      .sub .row {
+        padding-left: 22px;
+      }
+      .task {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 8px 10px;
+        margin-top: 10px;
+      }
+      .task h3 {
+        margin: 2px 0 4px;
+        font-size: 14px;
+      }
+      .task button {
+        font: inherit;
+        margin-top: 6px;
+      }
+      .err {
+        color: #c0392b;
+        font-size: 12px;
+      }
+      h4 {
+        margin: 12px 0 4px;
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 600;
+      }
     </style>
   </head>
   <body>
     <div class="plate" id="plate"><b>…</b><span></span></div>
     <div class="bar"><span id="status">Reading…</span><span class="scopes" id="scopes"></span></div>
+    <div id="pins"></div>
     <div id="list"></div>
     <div id="rest"></div>
     <script>
-      const DWELL_MS = 100 // a pause this long on a chat opens it (Rustam, 2026-12-12)
-      const SCROLL_QUIET_MS = 250 // and only once scrolling has stopped: scrolling passes over rows
+      const DWELL_MS = 100 // the pointer resting this long on a chat opens it (Rustam, 2026-12-12)
+      const STOP_MS = 220 // the wheel resting this long opens the chat it stopped on
+      const NOTCH = 40 // wheel distance per step; a trackpad sends many small deltas
+      const STEP_MS = 70 // at most one step this often, so momentum does not race through
+      const RUNS_SHOWN = 3 // periodic runs listed per automation; the older ones behind a press
+      const SESSION_MS = 8 * 3600 * 1000 // a working session: project order holds this long
       const SCOPES = ['Workspace', 'Project', 'All']
       const $ = (id) => document.getElementById(id)
       const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -78,16 +235,46 @@
       let scope = 'Project'
       let here = null
       let pins = []
-      let unfolded = new Set() // automation run groups opened by a click
+      let pinnedProjects = [] // project names, kept on top in this order
+      let order = { at: 0, names: [] } // project order, frozen for a working session
+      const unfolded = new Set() // automation run groups opened by a click
       const seen = new Map() // workspace|scope -> last answer: a return shows it at once
+      const byKey = new Map() // row key -> session, for the wheel
 
-      // --- opening on a dwell ------------------------------------------------------------------
+      // --- a detent, like a camera dial -----------------------------------------------------------
+      let audio
+      function tick() {
+        try {
+          audio ??= new AudioContext()
+          if (audio.state === 'suspended') void audio.resume()
+          const t = audio.currentTime
+          const len = Math.floor(audio.sampleRate * 0.012)
+          const buf = audio.createBuffer(1, len, audio.sampleRate)
+          const d = buf.getChannelData(0)
+          for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 4
+          const src = audio.createBufferSource()
+          const hp = audio.createBiquadFilter()
+          const gain = audio.createGain()
+          src.buffer = buf
+          hp.type = 'highpass'
+          hp.frequency.value = 2500
+          gain.gain.value = 0.25
+          src.connect(hp).connect(gain).connect(audio.destination)
+          src.start(t)
+        } catch {
+          /* no sound is fine */
+        }
+      }
+      addEventListener('pointerdown', () => audio?.state === 'suspended' && audio.resume())
+
+      // --- opening: a rest of the pointer, or the wheel stopping on a chat --------------------------
       let timer
-      let lastScroll = 0
+      let lastWheel = 0
       let lastOpened = null
-      addEventListener('wheel', () => ((lastScroll = Date.now()), clearTimeout(timer)), { passive: true })
-      addEventListener('scroll', () => ((lastScroll = Date.now()), clearTimeout(timer)), { passive: true, capture: true })
+      let cursor = null // the key the wheel stands on
       function open(s) {
+        clearTimeout(timer)
+        if (s.sessionId === lastOpened) return
         lastOpened = s.sessionId
         void orca.plugin
           .request('session.open', {
@@ -96,18 +283,52 @@
             workspaceId: s.workspaceId,
             ...(s.terminalId ? { terminalId: s.terminalId } : {})
           })
-          .then((r) => r && !r.ok && say(r.error || 'failed'), (e) => say(e.message))
+          .then(
+            (r) => r && !r.ok && say(r.error || 'failed'),
+            (e) => say(e.message)
+          )
       }
-      function arm(s) {
+      function arm(key) {
+        if (Date.now() - lastWheel < 400) return // rows sliding under a still pointer are not a choice
         clearTimeout(timer)
-        if (s.sessionId === lastOpened) return
-        timer = setTimeout(function fire() {
-          if (Date.now() - lastScroll < SCROLL_QUIET_MS) return void (timer = setTimeout(fire, SCROLL_QUIET_MS))
-          open(s)
+        timer = setTimeout(() => {
+          setCursor(key)
+          open(byKey.get(key))
         }, DWELL_MS)
       }
+      function setCursor(key) {
+        cursor = key
+        for (const el of document.querySelectorAll('.row.cur')) el.classList.remove('cur')
+        const el = document.querySelector(`.row[data-k="${CSS.escape(key)}"]`)
+        if (el) el.classList.add('cur')
+        return el
+      }
+      let acc = 0
+      let lastStep = 0
+      addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault()
+          lastWheel = Date.now()
+          clearTimeout(timer)
+          acc += e.deltaY
+          if (Math.abs(acc) < NOTCH || Date.now() - lastStep < STEP_MS) return
+          const dir = Math.sign(acc)
+          acc = 0
+          lastStep = Date.now()
+          const keys = [...document.querySelectorAll('.row[data-k]')].map((el) => el.dataset.k)
+          if (!keys.length) return
+          const i = keys.indexOf(cursor)
+          const next = keys[Math.max(0, Math.min(keys.length - 1, i < 0 ? 0 : i + dir))]
+          if (next === cursor) return
+          setCursor(next)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+          tick()
+          timer = setTimeout(() => open(byKey.get(next)), STOP_MS)
+        },
+        { passive: false }
+      )
 
-      // --- data ---------------------------------------------------------------------------------
+      // --- data -----------------------------------------------------------------------------------
       let note = null
       function say(t) {
         note = t
@@ -122,6 +343,7 @@
             const h = await orca.plugin.request('here.get', { scope }, { timeoutMs: 60000 })
             seen.set(`${h.workspaceId}|${scope}`, h)
             here = h
+            void orca.storage.set('sessions.last', h) // the next open draws this at once
           } catch (e) {
             say(`Here: ${e.message}`)
           }
@@ -132,12 +354,18 @@
       }
       async function loadPins() {
         pins = (await orca.storage.get('pins')) || []
+        pinnedProjects = (await orca.storage.get('sessions.projects')) || []
         render()
       }
       function savePins(next) {
         pins = next
         render()
         void orca.storage.set('pins', next)
+      }
+      function toggleProject(name) {
+        pinnedProjects = pinnedProjects.includes(name) ? pinnedProjects.filter((n) => n !== name) : [...pinnedProjects, name]
+        render()
+        void orca.storage.set('sessions.projects', pinnedProjects)
       }
       const pinned = (id) => pins.some((p) => p.sessionId === id)
       function togglePin(s) {
@@ -148,13 +376,35 @@
         )
       }
 
-      // --- view ---------------------------------------------------------------------------------
+      /** Projects by when they were last worked on, frozen for a working session so none jumps;
+       *  a project new to the session joins at the end, and the order is redone after it. */
+      function projectOrder(groups) {
+        const names = [...groups.keys()]
+        const last = (n) => Math.max(...groups.get(n).map((s) => s.updatedAt || 0))
+        if (!order.names.length || Date.now() - order.at > SESSION_MS) {
+          order = { at: Date.now(), names: names.sort((a, b) => last(b) - last(a)) }
+          void orca.storage.set('sessions.order', order)
+        } else {
+          const fresh = names.filter((n) => !order.names.includes(n))
+          if (fresh.length) {
+            order = { ...order, names: [...order.names, ...fresh] }
+            void orca.storage.set('sessions.order', order)
+          }
+        }
+        const home = here?.home
+        const first = [...pinnedProjects, ...(home ? [home] : [])].filter((n, i, a) => groups.has(n) && a.indexOf(n) === i)
+        return [...first, ...order.names.filter((n) => !first.includes(n) && groups.has(n))]
+      }
+
+      // --- view -----------------------------------------------------------------------------------
       const project = (where) => (where || 'no workspace').split(' · ')[0]
       const worktree = (where) => (where || '').split(' · ')[1] || ''
-      function row(s, cls = '') {
+      function row(s, key, kind = '') {
+        byKey.set(key, s)
         const m = s.state && MARK[s.state]
         const el = document.createElement('div')
-        el.className = `row ${m ? m[0] : ''} ${cls}`
+        el.className = `row ${kind} ${m ? m[0] : ''} ${key === cursor ? 'cur' : ''}`
+        el.dataset.k = key
         el.title = s.title
         el.innerHTML =
           `<span class="t">${esc(s.title || s.sessionId.slice(0, 8))}</span>` +
@@ -162,69 +412,86 @@
           (m ? `<span class="pill ${m[0]}">${m[1]}</span>` : '') +
           (s.updatedAt ? `<span class="ago">${ago(s.updatedAt)}</span>` : '') +
           `<button class="star ${pinned(s.sessionId) ? 'on' : ''}" title="Pin">${pinned(s.sessionId) ? '★' : '☆'}</button>`
-        el.addEventListener('mouseenter', () => arm(s))
-        el.addEventListener('mousemove', () => arm(s))
+        el.addEventListener('mouseenter', () => arm(key))
+        el.addEventListener('mousemove', () => arm(key))
         el.addEventListener('mouseleave', () => clearTimeout(timer))
         el.addEventListener('click', (e) => {
-          clearTimeout(timer)
           if (e.target.closest('.star')) return togglePin(s)
+          setCursor(key)
+          lastOpened = null
           open(s)
         })
         return el
       }
       function render() {
         const h = here
-        const p = project(h?.where), wt = worktree(h?.where)
+        byKey.clear()
+        const p = project(h?.where),
+          wt = worktree(h?.where)
         $('plate').style.background = h?.where ? paint(p) : 'var(--line)'
         $('plate').innerHTML = `<b>${esc(h?.where ? p : 'No workspace')}</b><span>${esc(wt)}</span>`
         $('status').textContent = note || (busy ? 'Refreshing…' : h ? `${(h.sessions || []).length} open chats` : 'Reading…')
         $('scopes').innerHTML = SCOPES.map((s) => `<button class="${s === scope ? 'on' : ''}" data-s="${s}">${s}</button>`).join('')
+        const sessions = h?.sessions || []
+        const live = new Map(sessions.map((s) => [s.sessionId, s]))
+
+        // Pinned first, always: the chats that run the day. A pin shows its tab's live state.
+        const top = $('pins')
+        top.textContent = ''
+        if (pins.length) {
+          const g = document.createElement('div')
+          g.className = 'group'
+          g.innerHTML = '<div class="head">★ Pinned</div>'
+          for (const pin of pins) g.append(row({ ...pin, ...(live.get(pin.sessionId) || {}) }, `p:${pin.sessionId}`))
+          top.append(g)
+        }
 
         const list = $('list')
         list.textContent = ''
-        const sessions = [...(h?.sessions || [])].sort(
-          (a, b) => a.where.localeCompare(b.where) || (b.createdAt ?? 0) - (a.createdAt ?? 0) || a.sessionId.localeCompare(b.sessionId)
-        )
         const groups = new Map()
-        for (const s of sessions) groups.set(project(s.where), [...(groups.get(project(s.where)) || []), s])
-        for (const [name, items] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {
+        for (const s of sessions.filter((s) => !pinned(s.sessionId)))
+          groups.set(project(s.where), [...(groups.get(project(s.where)) || []), s])
+        for (const name of projectOrder(groups)) {
+          // Inside a project: the chat started first stays first.
+          const items = groups.get(name).sort((a, b) => (a.createdAt ?? a.updatedAt) - (b.createdAt ?? b.updatedAt))
           const g = document.createElement('div')
           const mine = items.some((s) => s.workspaceId === h?.workspaceId)
           const above = items.some((s) => h?.above?.includes(s.workspaceId))
           g.className = `group ${mine ? 'here' : ''}`
-          g.innerHTML = `<div class="head" style="background:${paint(name)}">${esc(name)}<small>${mine ? 'you are here' : above ? 'folder above' : ''}</small></div>`
-          for (const s of items.filter((s) => !s.automation)) g.append(row(s))
+          const on = pinnedProjects.includes(name)
+          g.innerHTML =
+            `<div class="head" style="background:${paint(name)}"><span>${esc(name)}</span>` +
+            `<small>${mine ? 'you are here' : above ? 'folder above' : ''}` +
+            `<button class="star ${on ? 'on' : ''}" title="Pin project">${on ? '★' : '☆'}</button></small></div>`
+          g.querySelector('.head .star').addEventListener('click', () => toggleProject(name))
+          for (const s of items.filter((s) => !s.automation)) g.append(row(s, `s:${s.sessionId}`))
           const runs = new Map()
           for (const s of items.filter((s) => s.automation)) runs.set(s.automation, [...(runs.get(s.automation) || []), s])
-          for (const [auto, list] of runs) {
+          // Periodic runs (an automation's tabs: wiki, development loops) apart from the chats: marked
+          // with a ↻, newest first, the last few shown and the older behind one press.
+          for (const [auto, all] of runs) {
             const key = `${name}|${auto}`
+            const newest = [...all].sort((x, y) => y.updatedAt - x.updatedAt)
+            const shown = unfolded.has(key) ? newest : newest.slice(0, RUNS_SHOWN)
             const r = document.createElement('div')
-            r.className = 'row runs'
-            r.innerHTML = `<span class="t">${unfolded.has(key) ? '▾' : '▸'} ${esc(auto)}</span><span class="ago">${list.length}</span>`
-            r.addEventListener('click', () => (unfolded.has(key) ? unfolded.delete(key) : unfolded.add(key), render()))
+            r.className = 'auto-head'
+            r.textContent = `↻ ${auto}`
             g.append(r)
-            if (unfolded.has(key)) {
-              const sub = document.createElement('div')
-              sub.className = 'sub'
-              for (const s of list) sub.append(row(s))
-              g.append(sub)
+            for (const s of shown) g.append(row(s, `s:${s.sessionId}`, 'auto'))
+            if (newest.length > RUNS_SHOWN) {
+              const more = document.createElement('div')
+              more.className = 'more'
+              more.textContent = unfolded.has(key) ? 'show fewer' : `+${newest.length - RUNS_SHOWN} older`
+              more.addEventListener('click', () => (unfolded.has(key) ? unfolded.delete(key) : unfolded.add(key), render()))
+              g.append(more)
             }
           }
           list.append(g)
         }
         if (h && !sessions.length) list.innerHTML = '<div class="bar">No open chats in this scope.</div>'
 
-        // Pins not on screen: closed chats, or ones outside the scope. A press resumes them.
         const rest = $('rest')
         rest.textContent = ''
-        const away = pins.filter((p) => !sessions.some((s) => s.sessionId === p.sessionId))
-        if (away.length) {
-          rest.insertAdjacentHTML('beforeend', '<h4>Pinned, not in this list</h4>')
-          const g = document.createElement('div')
-          g.className = 'group'
-          for (const p of away) g.append(row(p))
-          rest.append(g)
-        }
         if (h?.error) rest.insertAdjacentHTML('beforeend', `<div class="err">${esc(h.error)}</div>`)
         const t = h?.topic
         if (t) {
@@ -248,7 +515,7 @@
         void load()
       })
 
-      // --- life ---------------------------------------------------------------------------------
+      // --- life -----------------------------------------------------------------------------------
       let target
       orca.on('workspace.changed', (e) => {
         const ws = e?.context?.workspaceId
@@ -260,11 +527,13 @@
         void load()
       })
       orca.on('theme', () => render())
-      orca.storage.onDidChange((c) => c?.key === 'pins' && loadPins())
+      orca.storage.onDidChange((c) => (c?.key === 'pins' || c?.key === 'sessions.projects') && loadPins())
       setInterval(load, 60000) // tab states change without an event
       setInterval(render, 30000) // ages
       ;(async () => {
         scope = (await orca.storage.get('sessions.scope')) || 'Project'
+        order = (await orca.storage.get('sessions.order')) || order
+        here = (await orca.storage.get('sessions.last')) || null
         await loadPins()
         await load()
       })()

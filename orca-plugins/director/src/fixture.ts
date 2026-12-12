@@ -1,5 +1,5 @@
 // A made-up board in the shape of `director --json`, for check and tests.
-import type { Board, Here } from './protocol'
+import type { Board } from './protocol'
 
 const now = Date.UTC(2026, 11, 11, 9, 0)
 
@@ -111,58 +111,5 @@ export const board: Board = {
       red: false,
       why: ''
     }
-  ]
-}
-
-export const hereLinked: Here = {
-  workspaceId: 'w1',
-  path: '/repo/checkout-redesign',
-  worktree: 'checkout-redesign',
-  parent: 'main',
-  above: [],
-  where: null,
-  topics: [],
-  topic: {
-    id: 'checkout',
-    title: 'Faster checkout on mobile',
-    why: 'Half of the carts are dropped on step 2',
-    ball: 'you',
-    next: 'You: approve the one-page form',
-    links: [{ id: 'payments-eu', title: 'EU payments' }]
-  },
-  sessions: [
-    {
-      sessionId: 's1',
-      agent: 'claude',
-      title: 'One-page form, step 2 merged',
-      workspaceId: 'w1',
-      terminalId: 't9',
-      state: 'working',
-      where: 'checkout-redesign',
-      updatedAt: now,
-      running: true
-    },
-    {
-      sessionId: 's2',
-      agent: 'claude',
-      title: 'Nightly tests: run 24',
-      workspaceId: 'w2',
-      where: 'main',
-      updatedAt: now - 120e3,
-      running: false
-    }
-  ]
-}
-
-export const hereBare: Here = {
-  ...hereLinked,
-  topic: null,
-  worktree: 'docs-site',
-  parent: null,
-  above: [],
-  where: null,
-  topics: [
-    { id: 'docs-search', title: 'Search for the docs' },
-    { id: 'checkout', title: 'Faster checkout on mobile' }
   ]
 }

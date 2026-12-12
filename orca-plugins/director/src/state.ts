@@ -1,18 +1,17 @@
 // Panel state and the actions behind its buttons. Every action is a worker request; the worker runs
-// director or asks Orca. Atoms keyed by name survive a reload; pins live in the plugin's storage.
-import { atom, plugin, read, set, update } from 'orca'
-import type { Decision, Here, Pin, Scope, Session, Snapshot } from './protocol'
+// director or asks Orca. Atoms keyed by name survive a reload.
+import { atom, plugin, read, set } from 'orca'
+import type { Decision, Snapshot } from './protocol'
 
 export const snap = atom<Snapshot>({ board: null, at: null, error: null })
-export const here = atom<Here | null>('here', null, { persist: 'plugin' })
 export const loading = atom(false)
-/** The workspace Here is switching to, while what it shows still belongs to the previous one. */
-export const going = atom<string | null>(null)
 export const flash = atom<string | null>(null)
-export const view = atom('view', 'Here', { persist: 'plugin' })
-export const scope = atom<Scope>('scope', 'Project', { persist: 'plugin' })
+export const view = atom('view', 'Decide', {
+  persist: 'plugin',
+  version: 2,
+  migrate: (v) => (v === 'Here' || typeof v !== 'string' ? 'Decide' : v)
+}) // v1 could hold 'Here'
 export const openRow = atom<string | null>(null)
-export const pins = atom<Pin[]>('pins', [], { persist: 'storage' })
 
 export function say(text: string): void {
   set(flash, text)
@@ -33,55 +32,8 @@ export async function refresh(): Promise<void> {
   }
 }
 
-/** The last answer per workspace and scope: a switch shows it at once, the fresh one replaces it. */
-const seen = new Map<string, Here>()
-const key = (workspaceId: string | null | undefined) => `${workspaceId}|${read(scope)}`
-
-/** Shows what this workspace looked like last time, if it was seen; false when it never was. */
-export function fromCache(workspaceId: string | null | undefined): boolean {
-  const h = seen.get(key(workspaceId))
-  if (h) set(here, h)
-  return !!h
-}
-
-let inFlight: Promise<void> | null = null
-let again = false
-
-/** One here.get at a time; calls made meanwhile collapse into a single rerun after it. */
-export async function loadHere(): Promise<void> {
-  if (inFlight) {
-    again = true
-    return inFlight
-  }
-  inFlight = (async () => {
-    do {
-      again = false
-      try {
-        const h = await plugin.request('here.get', { scope: read(scope) }, { timeoutMs: 60_000 })
-        seen.set(key(h.workspaceId), h)
-        set(here, h)
-      } catch (e) {
-        say(`Here: ${err(e)}`)
-      }
-    } while (again)
-  })()
-  try {
-    await inFlight
-  } finally {
-    inFlight = null
-    set(going, null)
-  }
-}
-
 export function reloadAll(): void {
   void refresh()
-  void loadHere()
-}
-
-export async function setScope(s: Scope): Promise<void> {
-  set(scope, s)
-  fromCache(read(here)?.workspaceId)
-  await loadHere()
 }
 
 async function act(p: Promise<{ ok: boolean; error?: string }>, done?: string): Promise<boolean> {
@@ -94,42 +46,6 @@ async function act(p: Promise<{ ok: boolean; error?: string }>, done?: string): 
     say(err(e))
     return false
   }
-}
-
-export function openSession(s: Pick<Session, 'sessionId' | 'agent' | 'workspaceId' | 'terminalId'>): void {
-  if (!s.workspaceId) return say('session has no workspace')
-  // A pin knows no tab: take it from the list on screen, or the worker searches every workspace (slow).
-  const terminalId = s.terminalId ?? read(here)?.sessions.find((x) => x.sessionId === s.sessionId)?.terminalId
-  void act(
-    plugin.request('session.open', {
-      sessionId: s.sessionId,
-      agent: s.agent,
-      workspaceId: s.workspaceId,
-      ...(terminalId ? { terminalId } : {})
-    })
-  )
-}
-
-export function pin(s: Session): void {
-  if (!s.workspaceId) return
-  update(pins, (p) =>
-    p.some((x) => x.sessionId === s.sessionId)
-      ? p
-      : [
-          ...p,
-          {
-            sessionId: s.sessionId,
-            agent: s.agent,
-            title: s.title,
-            workspaceId: s.workspaceId!,
-            where: s.where
-          }
-        ]
-  )
-}
-
-export function unpin(id: string): void {
-  update(pins, (p) => p.filter((x) => x.sessionId !== id))
 }
 
 export function copy(d: Decision): void {
