@@ -34,6 +34,17 @@ export async function refresh(): Promise<void> {
   }
 }
 
+/** The last answer per workspace and scope: a switch shows it at once, the fresh one replaces it. */
+const seen = new Map<string, Here>()
+const key = (workspaceId: string | null | undefined) => `${workspaceId}|${read(scope)}`
+
+/** Shows what this workspace looked like last time, if it was seen; false when it never was. */
+export function fromCache(workspaceId: string | null | undefined): boolean {
+  const h = seen.get(key(workspaceId))
+  if (h) set(here, h)
+  return !!h
+}
+
 let inFlight: Promise<void> | null = null
 let again = false
 
@@ -47,7 +58,9 @@ export async function loadHere(): Promise<void> {
     do {
       again = false
       try {
-        set(here, await plugin.request('here.get', { scope: read(scope) }, { timeoutMs: 60_000 }))
+        const h = await plugin.request('here.get', { scope: read(scope) }, { timeoutMs: 60_000 })
+        seen.set(key(h.workspaceId), h)
+        set(here, h)
       } catch (e) {
         say(`Here: ${err(e)}`)
       }
@@ -68,6 +81,7 @@ export function reloadAll(): void {
 
 export async function setScope(s: Scope): Promise<void> {
   set(scope, s)
+  fromCache(read(here)?.workspaceId)
   await loadHere()
 }
 

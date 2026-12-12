@@ -21,7 +21,7 @@ import { DecideTab } from './decide'
 import { HereTab } from './here'
 import { dot } from './ui'
 import { MachineTab } from './machine'
-import { flash, going, here, loadHere, loading, refresh, reloadAll, snap, view } from './state'
+import { flash, fromCache, going, here, loadHere, loading, refresh, reloadAll, snap, view } from './state'
 
 const EVERY_MS = 10 * 60 * 1000
 
@@ -35,7 +35,7 @@ export function setup(ctx: PanelContext): void {
       const ws = e.context?.workspaceId
       if (!ws || ws === (target ?? read(here)?.workspaceId)) return // target: the last one asked for
       target = ws
-      set(going, e.context?.displayName || 'the new tab')
+      if (!fromCache(ws)) set(going, e.context?.displayName || 'the new tab') // seen before: shown at once
       void loadHere()
     })
   )

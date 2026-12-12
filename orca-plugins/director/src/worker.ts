@@ -76,7 +76,7 @@ async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
   const ctx = await orca.host.call('workspace.readContext')
   if (!ctx?.workspaceId) return empty
   const [{ workspaces: all }, { projects }] = await Promise.all([
-    orca.host.call('workspace.list'),
+    orca.host.call('workspace.list', { includeStatus: true }),
     orca.host.call('project.list').catch(() => ({ projects: [] }))
   ])
   const workspaces = folderNames(all, projects)
@@ -93,7 +93,11 @@ async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
       ...above
     ])
   ]
-  const live = await liveTabs(orca, inScope)
+  // Only workspaces with a terminal can hold a tab: one agents.list each, not one per workspace.
+  const live = await liveTabs(
+    orca,
+    inScope.filter((id) => (byId.get(id)?.status?.terminalCount ?? 1) > 0)
+  )
   const ids = [...live].filter(([, t]) => t.workspaceId === ctx.workspaceId).map(([id]) => id)
   const [r, list, snap] = await Promise.all([
     ws ? director(orca, 'here', ws.path, '--sessions', ids.join(',')) : null,

@@ -19,7 +19,7 @@ import {
   type Tone
 } from 'orca'
 import type { Here, Pin, Scope, Session } from './protocol'
-import { going, here, openRuns, openSession, openTopic, pin, pins, scope, setScope, unpin } from './state'
+import { here, openRuns, openSession, openTopic, pin, pins, scope, setScope, unpin } from './state'
 import { clip, groupBy, plural, Section, dot } from './ui'
 
 /** What an open tab's agent is doing, as a word: the colour alone took a second look. Finished: nothing. */
@@ -38,7 +38,7 @@ function SessionLine({ s, label, info, action }: { s: Pin | Session; label: stri
     <Row gap="none" align="center">
       <Box grow minWidth={0}>
         <List>
-          <ListItem title={clip(label || s.sessionId.slice(0, 8), 40)} disabled={read(going) !== null} onPress={() => openSession(s)}>
+          <ListItem title={clip(label || s.sessionId.slice(0, 8), 40)} onPress={() => openSession(s)}>
             <Row gap="xs" align="center">
               {mark ? <Badge tone={mark[0]}>{mark[1]}</Badge> : null}
               {info}
@@ -205,7 +205,7 @@ export function HereTab() {
             list={list}
             current={list.some((s) => s.workspaceId === h?.workspaceId)}
             above={list.some((s) => h?.above?.includes(s.workspaceId ?? ''))}
-            home={h?.where?.split(' · ')[0] ?? ''}
+            home={sc === 'All' ? '' : (h?.where?.split(' · ')[0] ?? '')} // All: every name in full, the same wherever you are
           />
         ))}
       </Stack>

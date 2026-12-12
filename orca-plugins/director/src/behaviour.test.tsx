@@ -65,3 +65,29 @@ test('a folded automation opens on press and shows its runs', async () => {
   assert.ok(view.find({ label: 'Nightly run 24' }))
   await view.unmount()
 })
+
+test('a workspace seen before shows at once on return, while its fresh answer loads', async () => {
+  let ws = 'w1'
+  let hold = false
+  let release = () => {}
+  const answer = () => ({ ...hereLinked, workspaceId: ws })
+  const host = mockHost({
+    requests: {
+      'board.cached': () => snap,
+      'board.refresh': () => snap,
+      'here.get': () => (hold ? new Promise((done) => (release = () => done(answer()))) : answer())
+    }
+  })
+  const view = await mount(panel, { host }) // w1 seen
+  ws = 'w2'
+  await view.emit('workspace.changed', ctx('w2')) // w2 seen
+  ws = 'w1'
+  hold = true // w1's fresh answer waits: what shows meanwhile is the cache, with no "Opening"
+  const back = view.emit('workspace.changed', ctx('w1'))
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(view.find({ text: /^Opening/ }), null)
+  assert.ok(view.find({ type: 'ListItem', label: /^One-page form/ }))
+  release()
+  await back
+  await view.unmount()
+})
