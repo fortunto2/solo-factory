@@ -14,6 +14,12 @@
                                                       poll; when .done appears, pull, then stop or destroy
   vastbox.py deadman LABEL HOURS                      (re)arm the dead-man timer on a running box
   vastbox.py log                                      the ledger: every rental with hours and cost
+                                                      (a LIVE row whose instance no longer exists shows "gone")
+  vastbox.py deals [--min-threads 128] [--max 1.0] [--bid]
+                                                      offers under $MAX per 1000 Gold-6138-equivalent thread-hours (on-demand,
+                                                      or the minimum bid of interruptible ones); silent when
+                                                      none, so a scheduler can alert on any output; each
+                                                      run appends the cheapest to prices.jsonl
 
 `up --max-hours H` arms a dead-man timer on the box: it stops itself after H hours through the
 instance's own API key, so a forgotten box cannot burn the credit.
@@ -37,6 +43,7 @@ API = "https://console.vast.ai/api/v0/instances"
 KEY = os.environ.get("VASTBOX_KEY", str(Path.home() / ".ssh" / "vast_ed25519"))
 # Rough per-thread speed relative to a 2017 Xeon Gold; good enough to rank offers.
 GEN = [
+    ("Xeon Phi", 0.25),
     ("EPYC 9", 2.0),
     ("Ryzen 9 7", 2.0),
     ("EPYC 7", 1.4),
@@ -337,11 +344,64 @@ def cmd_watch(a: argparse.Namespace) -> None:
         cmd_stop(a)
 
 
+def cmd_deals(a: argparse.Namespace) -> None:
+    # cpu_ram>=32 drops GPU-less placeholder listings that show 0 GB RAM at $0.01/h.
+    q = (
+        f"verified=true rentable=true cpu_cores_effective>={a.min_threads} cpu_ram>=32 "
+        f"reliability>=0.97 disk_space>=20"
+    )
+    args = [
+        "search",
+        "offers",
+        q,
+        "-o",
+        "min_bid" if a.bid else "dph_total",
+        "--limit",
+        "300",
+    ]
+    rows = vast_list(*args, *(["--type", "bid"] if a.bid else []))
+    price = "min_bid" if a.bid else "dph_total"
+    for o in rows:
+        o["kthr"] = (
+            1000
+            * (o.get(price) or 1e9)
+            / o["cpu_cores_effective"]
+            / speed(o.get("cpu_name"))
+        )
+    rows.sort(key=lambda o: o["kthr"])
+    if rows:
+        best = rows[0]
+        with (STATE / "prices.jsonl").open("a") as f:
+            f.write(
+                json.dumps(
+                    {
+                        "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                        "bid": a.bid,
+                        "kthr": round(best["kthr"], 3),
+                        "id": best["id"],
+                        "cpu": best.get("cpu_name"),
+                        "threads": best["cpu_cores_effective"],
+                    }
+                )
+                + "\n"
+            )
+    for o in rows:
+        if o["kthr"] > a.max:
+            break
+        ram = o["cpu_ram"] * o["cpu_cores_effective"] / max(o["cpu_cores"], 1) / 1000
+        print(
+            f"DEAL {o['id']}  ${o['kthr']:.2f}/1000 thr-h  ${o.get(price):.3f}/h  "
+            f"{int(o['cpu_cores_effective'])} thr  {ram:.0f} GB  {(o.get('cpu_name') or '')[:24]}  "
+            f"{o.get('geolocation')}{'  (interruptible)' if a.bid else ''}"
+        )
+
+
 def cmd_log(_: argparse.Namespace) -> None:
     if not LEDGER.exists():
         sys.exit("no rentals yet")
     rows = [json.loads(x) for x in LEDGER.read_text().splitlines() if x.strip()]
     ups = {r["id"]: r for r in rows if r["event"] == "up"}
+    alive = {o["id"] for o in vast_list("show", "instances")}
     for iid, u in ups.items():
         end = next(
             (r for r in rows if r["id"] == iid and r["event"] in ("down", "stop")), None
@@ -355,7 +415,7 @@ def cmd_log(_: argparse.Namespace) -> None:
         h = (t1 - t0) / 3600
         print(
             f"{u['t'][:16]}  {u['label']:14} {iid:>10}  {u.get('threads') or 0:.0f} thr  ${u['dph'] or 0:.3f}/h  "
-            f"{h:6.2f} h  ~${h * (u['dph'] or 0):6.2f}  {end['event'] if end else 'LIVE'}"
+            f"{h:6.2f} h  ~${h * (u['dph'] or 0):6.2f}  {end['event'] if end else ('LIVE' if iid in alive else 'gone')}"
         )
 
 
@@ -420,6 +480,13 @@ def main() -> None:
     x.add_argument("--every", type=int, default=600)
     x.set_defaults(f=cmd_watch)
     s.add_parser("log").set_defaults(f=cmd_log)
+    x = s.add_parser("deals")
+    x.add_argument("--min-threads", type=int, default=128)
+    x.add_argument("--max", type=float, default=1.0, help="$ per 1000 thread-hours")
+    x.add_argument(
+        "--bid", action="store_true", help="interruptible: price by minimum bid"
+    )
+    x.set_defaults(f=cmd_deals)
     x = s.add_parser("deadman")
     x.add_argument("label")
     x.add_argument("hours", type=float)

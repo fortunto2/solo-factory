@@ -29,8 +29,17 @@ $S ssh job1 'tmux new -d -s run "./prog > run.log 2>&1; echo EXIT \$? >> run.log
 $S ls                               # boxes, $/h, credit
 $S pull job1 /root/w/out ./out      # results home
 $S down job1 --yes                  # destroy (irreversible, pull first)
-$S log                              # ledger: every rental, hours, ~cost, LIVE ones flagged
+$S log                              # ledger: every rental, hours, ~cost, LIVE / gone checked live
+$S deals --bid --max 0.6            # offers under $0.6 per 1000 speed-adjusted thread-hours; silent if none
 ```
+
+**Interruptible is 3-6x cheaper.** `deals --bid` prices offers by their minimum bid. An outbid box
+pauses (bills disk only) and resumes when the price falls back, so it fits work that survives a
+pause: queue workers whose jobs re-lease, checkpointed runs. A long run with no checkpoint stays
+on-demand. Rent one with `vastai create instance ID --bid_price P ...`. Prices are per thread
+scaled by CPU generation (the GEN table), so a 256-thread Xeon Phi at $0.06/h does not top the list.
+Monthly prepay ("reserved") discounts are set per host and are zero on most CPU-heavy offers.
+Listings with 0 GB RAM at $0.01/h are placeholders, not machines; `deals` filters them out.
 
 **On/off without forgetting.** `up --max-hours 12` (or `deadman job1 12` later) arms a
 dead-man timer on the box: it stops itself through the instance's own API key, so a
