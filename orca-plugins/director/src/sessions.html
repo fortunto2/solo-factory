@@ -596,6 +596,18 @@
       .star.on {
         color: #e0a800;
       }
+      .shut {
+        border: 0;
+        background: none;
+        cursor: pointer;
+        color: var(--muted);
+        font-size: 14px;
+        padding: 0 2px;
+        visibility: hidden;
+      }
+      .row:hover .shut {
+        visibility: visible;
+      }
       .runs {
         color: var(--muted);
       }
@@ -959,17 +971,53 @@
             ? `<span class="load" style="--w:${Math.min(10, s.weight.score)}" title="load ${s.weight.score}: chat ${s.weight.own}${s.weight.agents ? ` + ${s.weight.agents} subagents ${s.weight.score - s.weight.own}` : ''}; context ${Math.round(s.weight.ctx / 1000)}k tokens, ${(s.weight.out10m / 1000).toFixed(1)}k written in 10 min">${s.weight.score}</span>`
             : '') +
           (s.updatedAt ? `<span class="ago">${ago(s.updatedAt)}</span>` : '') +
-          `<button class="star ${pinned(s.sessionId) ? 'on' : ''}" title="Pin">${pinned(s.sessionId) ? '★' : '☆'}</button>`
+          `<button class="star ${pinned(s.sessionId) ? 'on' : ''}" title="Pin">${pinned(s.sessionId) ? '★' : '☆'}</button>` +
+          (s.terminalId ? `<button class="shut" title="Close this chat; its worktree goes only when nothing in it can be lost">×</button>` : '')
         el.addEventListener('mouseenter', (e) => arm(key, e))
         el.addEventListener('mousemove', (e) => arm(key, e))
         el.addEventListener('mouseleave', () => clearTimeout(timer))
         el.addEventListener('click', (e) => {
           if (e.target.closest('.star')) return togglePin(s)
+          if (e.target.closest('.shut')) return void showClose(s)
           setCursor(key)
           lastOpened = null
           open(s)
         })
         return el
+      }
+      // Close a chat: one rule for every panel (`director close-chat`). First a dry run says what will
+      // happen to the worktree, then the person confirms; large gitignored files need their own button.
+      async function showClose(s) {
+        cardFor = `close:${s.terminalId}`
+        cardHeld = true
+        const c = $('card')
+        const head = `<h3>Close “${esc(s.title || s.sessionId.slice(0, 8))}”?</h3>`
+        c.innerHTML = head + `<div class="meta">checking its worktree…</div>`
+        c.hidden = false
+        $('veil').hidden = false
+        const r = await orca.plugin
+          .request('chat.close', { target: s.terminalId, dry: true }, { timeoutMs: 300000 })
+          .catch((e) => ({ ok: false, error: e.message }))
+        if (cardFor !== `close:${s.terminalId}`) return
+        if (!r.ok) return void (c.innerHTML = head + `<div class="meta">${esc(r.error || 'failed')}</div>`)
+        c.innerHTML =
+          head +
+          `<div class="meta">${r.branch ? `⎇ ${esc(r.branch)} · ` : ''}${esc(r.reason || 'the chat closes; nothing else changes')}</div>` +
+          `<div class="acts"><button data-a="close">Close chat</button>` +
+          (r.ignored ? `<button data-a="all" title="Deletes the worktree with its gitignored files; the branch stays">Close and delete ${esc(r.ignored)}</button>` : '') +
+          `<button data-a="no">Cancel</button></div>`
+        c.onclick = (e) => {
+          const a = e.target.dataset?.a
+          if (!a) return
+          if (a === 'no') return hideCard()
+          for (const b of c.querySelectorAll('button')) b.disabled = true
+          say('Closing…')
+          void orca.plugin
+            .request('chat.close', { target: s.terminalId, dry: false, allowIgnored: a === 'all' }, { timeoutMs: 300000 })
+            .then((x) => say(x.ok ? (x.reason ? `Closed · ${x.reason}` : 'Closed') : x.error || 'failed'))
+            .catch((err) => say(err.message))
+            .finally(() => (hideCard(), load()))
+        }
       }
       let drawn = ''
       let deferred

@@ -22,6 +22,7 @@ declare module 'orca' {
     'url.open': { input: { url: string }; output: Done }
     'mail.get': { input: { query: string; box: string; all: boolean }; output: MailList }
     'mailroom.get': { input: void; output: Mailroom | null }
+    'chat.close': { input: { target: string; dry: boolean; allowIgnored?: boolean }; output: ChatClose }
     'mail.thread': { input: { id: string; account: string }; output: { thread_id?: string; messages: MailMessage[]; error: string | null } }
     'mail.chat': { input: { id: string; account: string; subject: string }; output: Done }
     'mail.archive': { input: { id: string; account: string }; output: Done }
@@ -364,4 +365,19 @@ export type Mailroom = {
   brands: Record<string, Record<string, number | null>>
   health: Record<string, string | null>
   alerts: string[]
+}
+
+/** `director close-chat`: the one safe close, shared with every panel that offers it (see harness/bin/director_close.py). */
+export type ChatClose = {
+  ok: boolean
+  error?: string
+  dry?: boolean
+  chats?: number
+  worktree?: string | null
+  branch?: string | null
+  removed?: boolean
+  /** One line for the person: what happens to the worktree, or why it stays. Null: nothing to remove. */
+  reason?: string | null
+  /** Size of the gitignored files when they alone keep the worktree; confirming deletes them. */
+  ignored?: string | null
 }

@@ -18,6 +18,7 @@ import type {
   MailMessage,
   MailRow,
   Mailroom,
+  ChatClose,
   Note,
   Stats,
   Done,
@@ -714,6 +715,16 @@ export default function activate(orca: OrcaWorkerApi): void {
       // keep the last good copy
     }
     return mailroomCache.value
+  })
+  // Closing a chat goes through `director close-chat`, the one rule every panel shares: the tab always
+  // closes, the worktree only when nothing in it can be lost (Rustam, 2026-12-13).
+  orca.panels.handle('chat.close', async ({ target, dry, allowIgnored }) => {
+    const r = await director(orca, 'close-chat', target, ...(dry ? ['--dry'] : []), ...(allowIgnored ? ['--allow-ignored'] : []))
+    try {
+      return JSON.parse(r.out) as ChatClose
+    } catch {
+      return { ok: false, error: r.err.trim().split('\n').pop() || 'close-chat failed' }
+    }
   })
   orca.panels.handle('mail.thread', async ({ id, account }) => {
     const r = await mailCli(['thread', id, '--account', account, '--json'])
