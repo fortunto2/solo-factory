@@ -35,6 +35,7 @@ Commands coordinate agents and skills — they don't do work themselves.
 | `ai-comments.md` | All files | AI-NOTE/TODO/ASK/PATTERN comment conventions |
 | `routing.md` | All files | Directory markers → next pipeline stage. Prompt-shape routing is the profile hook, not this file |
 | `skills.md` | All files | Where skills live: source of truth, one route per skill, never copy a SKILL.md |
+| `dev-principles.md` | Source code and manifests (paths:) | The development card: errors, privacy, strings, shape, project files, background work. Full text in `templates/principles/dev-principles.md` |
 | `harness-sensors.md` | Hooks, sensors, `.solo-verify`, pre-commit, settings (paths:) | The sensor contract: placements, published promises, verdicts, bypasses. Reasoning lives in `docs/harness-sensors.md` |
 
 ## Makefile Commands
