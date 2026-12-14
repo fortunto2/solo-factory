@@ -31,6 +31,8 @@ paths:
   server, a honeypot, and a cap per address and per hour on what it sends. A door that can't run a
   captcha (no-JS, API, agent) gets a per-network hourly limit instead. A server that forwards to a
   service skipping that service's own captcha owes its own. Default on, never added after an attack.
+  A build gate enforces it: server code that sends mail without the server-side check fails the build,
+  unless a line in the file names the reason it needs none.
 
 **Privacy and offline** [Privacy-First]
 - Private data stays local (SQLite / SwiftData), not a hosted database.
