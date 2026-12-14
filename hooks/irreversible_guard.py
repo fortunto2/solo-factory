@@ -192,9 +192,34 @@ def project_patterns() -> list[re.Pattern]:
     return out
 
 
+def cwd_steps(command: str, cwd: str) -> list[tuple[list[str], str]]:
+    """Each segment with the directory it runs in. `cd DIR && ...` moves later segments to DIR
+    (the && means they run only if the cd worked); any other cd makes the directory unknown,
+    and an unknown directory is "/", so a relative path after it is never judged throwaway."""
+    parts = re.split(f"({SEPARATORS.pattern})", command)
+    out, here = [], cwd
+    for i in range(0, len(parts), 2):
+        for words in segments(parts[i]):
+            out.append((words, here))
+            if words[0] == "cd":
+                nxt = parts[i + 1] if i + 1 < len(parts) else ""
+                target = words[1] if len(words) == 2 else ""
+                if (
+                    nxt == "&&"
+                    and target
+                    and not re.search(r"[$`*?]", target)
+                    and target != "-"
+                ):
+                    t = os.path.expanduser(target)
+                    here = t if os.path.isabs(t) else os.path.join(here or "/", t)
+                else:
+                    here = "/"
+    return out
+
+
 def match(command: str, cwd: str = "") -> str | None:
-    for words in segments(command):
-        hit = git_rule(words) or rm_rule(words, cwd) or gh_rule(words)
+    for words, here in cwd_steps(command, cwd):
+        hit = git_rule(words) or rm_rule(words, here) or gh_rule(words)
         if hit:
             return hit
     for pat in project_patterns():

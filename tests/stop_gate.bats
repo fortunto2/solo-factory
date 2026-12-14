@@ -8,7 +8,7 @@
 H="${BATS_TEST_DIRNAME}/../hooks/sensor-stop.sh"
 
 setup() {
-  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE SOLO_SENSOR_STOP  # a session that turned the gate off must not turn the tests off
   R="$BATS_TEST_TMPDIR/repo"; mkdir -p "$R"
   ( cd "$R" && git init -q . && git config user.email t@e && git config user.name t
     printf 'x = 1\n' > a.py && git add -A && git commit -q -m base

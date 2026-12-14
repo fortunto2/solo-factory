@@ -70,6 +70,8 @@ project_info(name="{name}")
 
 Its `largest_files` are the files with the most definitions; read only the top 3-5, plus the entry points. For security checks, use Grep with narrow patterns (`sk_live`, `password\s*=`) — not full file reads.
 
+A release, a large feature or a public claim gets more than this pass: the gate rounds in `templates/principles/gate-rounds.md` (two fresh critics, two model families, until both PASS).
+
 ## Review Dimensions
 
 **Makefile convention:** If `Makefile` exists in project root, **always prefer `make` targets** over raw commands. Use `make test` instead of `npm test`, `make lint` instead of `pnpm lint`, `make build` instead of `pnpm build`. Run `make help` (or read Makefile) to discover available targets including integration tests.

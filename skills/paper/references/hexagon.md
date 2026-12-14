@@ -29,8 +29,24 @@ and priority check, and watch it in recurring rival scans.
   `/works?q=&title=&author=&abstract=&tool=&msc=&subject=&tag=` (cursor paging),
   `/works/{id}`, `/works/{id}/source?path=`, `/api/bibtex/{id}`, arXiv-compatible Atom `/api/query`.
   Each work carries `authorshipMode` and `humanUnderstanding`.
-- **RSS** per subject: `/feeds`. Write access (submissions) needs a `submissions:write` bearer token
-  issued by the account; deposits can also be scripted through `/api/v1/submissions`.
+- **RSS** per subject: `/feeds`.
+
+## Deposit through the API (no browser)
+
+A `submissions:write` bearer token is issued on `/account`; keep it in the OS keychain (`solo:secrets`), read it
+into the request at run time, never print it. The flow, all under `/api/v1/submissions`:
+
+1. `POST /api/v1/submissions` creates (or resumes) a draft; keep its `draftId`.
+2. Upload the source zip: `POST /{draftId}/uploads` → `PUT /{draftId}/uploads/{uploadId}/parts/{n}` for each part →
+   `POST /{draftId}/uploads/{uploadId}/complete` (checks contiguous parts and total bytes).
+3. `POST /{draftId}/uploads/{uploadId}/expand` unpacks it; `POST .../entry-point` picks the one main `.tex`.
+4. `POST /{draftId}/preview`, then read `GET /{draftId}/preview/check` (advisory static check) and
+   `GET /{draftId}/preview/log`; open `GET /{draftId}/preview/pdf` and look at it before going on.
+5. `PATCH /{draftId}` sets the metadata (title, abstract, authors, subjects/MSC, licence, AI provenance).
+6. `POST /{draftId}/commit` reserves the permanent identifier and queues screening. Irreversible: it uses the day's
+   deposit. A package found wrong before publication is cancelled with `POST /{draftId}/lifecycle`.
+
+Exact request bodies: `/api/v1/openapi.json`. A revision of a published work goes through `POST /{draftId}/revise`.
 
 ## Account (once per author)
 

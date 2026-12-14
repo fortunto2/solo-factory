@@ -117,3 +117,12 @@ run_guard_cwd() {  # command, cwd -> decision word or "none" (bypassPermissions)
   [ "$(run_guard_cwd "rm -rf _work/tmp" "$W/proj/_work/wt-a")" = none ]
   [ "$(run_guard_cwd "rm -rf _work/wt-a" "$W/proj")" = none ]
 }
+
+@test "cd DIR && rm -r: the path is judged in DIR; an unknown cd never makes a relative path throwaway" {
+  [ "$(run_guard 'cd /private/tmp/claude-501/s/1/scratchpad && rm -rf op && git clone x op')" = none ]
+  [ "$(run_guard 'cd /tmp/w && rm -rf build')" = none ]
+  [ "$(run_guard 'cd /tmp/w; rm -rf data')" = ask ]
+  [ "$(run_guard 'cd $X && rm -rf data')" = ask ]
+  [ "$(run_guard 'cd /tmp/w && cd /Users/x/repo && rm -rf src')" = ask ]
+  [ "$(run_guard 'cd /tmp/w && rm -rf /Users/x/repo')" = ask ]
+}
