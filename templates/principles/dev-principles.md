@@ -133,47 +133,47 @@ Every project must have three documentation files at root.
 
 `CLAUDE.md` is the agent instructions file. The agent reads it first. Contains everything for AI to work autonomously: structure, commands, architectural decisions, constraints.
 
-### AICODE- Comments (Long-Term Agent Memory)
+### AI-NOTE / AI-TODO / AI-ASK Comments (Long-Term Agent Memory)
 
-Single-line comments with `AICODE-` prefix — a memory layer right in the code. AI agents grep for them before working on a file.
+Single-line comments with an `AI-` prefix — a memory layer right in the code. AI agents grep for them before working on a file.
 
 | Prefix | Purpose | Who writes |
 |--------|---------|-----------|
-| `AICODE-NOTE` | Context, complex logic explanation | AI or human |
-| `AICODE-TODO` | Task for next session | AI |
-| `AICODE-ASK` | Question from AI to human | AI |
+| `AI-NOTE` | Context, complex logic explanation | AI or human |
+| `AI-TODO` | Task for next session | AI |
+| `AI-ASK` | Question from AI to human | AI |
 
 **Rules:**
 - Single-line comments only (not block)
 - Always in English (grepable)
-- AI must search for `AICODE-` in a file before working on it
-- `AICODE-ASK` after human answers -> rewrite as `AICODE-NOTE`
-- `AICODE-TODO` after completion -> delete
+- AI must search for `AI-` in a file before working on it
+- `AI-ASK` after human answers -> rewrite as `AI-NOTE`
+- `AI-TODO` after completion -> delete
 - Don't overuse: max 2-3 per file, only where context is truly needed
 
 **Examples:**
 
 ```typescript
-// AICODE-NOTE: OSC sequence parsing splits across WebSocket chunks, handle partial sequences
-// AICODE-TODO: Extract login overlay logic into separate module
-// AICODE-ASK: Should we add timeout for incomplete OSC sequences?
+// AI-NOTE: OSC sequence parsing splits across WebSocket chunks, handle partial sequences
+// AI-TODO: Extract login overlay logic into separate module
+// AI-ASK: Should we add timeout for incomplete OSC sequences?
 ```
 
 ```swift
-// AICODE-NOTE: MLX model loads async on first inference, ~4GB download
-// AICODE-TODO: Add structured JSON parsing for LLM response instead of placeholder
+// AI-NOTE: MLX model loads async on first inference, ~4GB download
+// AI-TODO: Add structured JSON parsing for LLM response instead of placeholder
 ```
 
 ```python
-# AICODE-NOTE: Embedding backend switch triggers full collection rebuild
-# AICODE-ASK: Should we support incremental reindex on backend change?
+# AI-NOTE: Embedding backend switch triggers full collection rebuild
+# AI-ASK: Should we support incremental reindex on backend change?
 ```
 
 ### Two-Step Development (Implementation Plan)
 
 For complex features — a two-step process:
 1. **Plan** — AI explores codebase, writes implementation plan (markdown), gets approval
-2. **Execute** — AI implements per plan, leaving `AICODE-NOTE` on complex areas
+2. **Execute** — AI implements per plan, leaving `AI-NOTE` on complex areas
 
 This stabilizes AI work on complex tasks: the plan captures context, and AICODE comments preserve it between sessions.
 
@@ -189,8 +189,8 @@ After EVERY completed task, the agent must check and update documentation. This 
 | `README.md` | Changed public API, setup, project description |
 | `docs/workflow.md` | Changed TDD policy, commit strategy, workflow |
 | `docs/prd.md` | Changed features, metrics, scope |
-| `AICODE-TODO` in touched files | Completed -> delete, new -> add |
-| `AICODE-NOTE` on complex logic | Wrote non-obvious code -> annotate |
+| `AI-TODO` in touched files | Completed -> delete, new -> add |
+| `AI-NOTE` on complex logic | Wrote non-obvious code -> annotate |
 | Dead code | Remove unused imports, files, exports |
 | Linter + tests | Always — task not done with failing lint/tests |
 
@@ -417,7 +417,7 @@ When an AI agent works on a project, it MUST:
 - **Validate at boundaries** — agent input/output goes through schema validation
 - **Document the domain** — enums, value objects, aggregates as code, not comments
 
-For LLM-powered features with structured output, consider BAML — see the dedicated section below.
+For LLM output, use the schema layer of the stack (Pydantic, zod, serde, `@Generable`). A separate prompt DSL (BAML) was evaluated in early 2026; no `.baml` file or dependency exists in any project, so it was dropped.
 
 ### Connection to DDD
 
@@ -426,126 +426,6 @@ SGR is the technical implementation of DDD:
 - **Aggregate** -> root schema with nested ones
 - **Ubiquitous Language** -> field names and enums = language of business
 - **Value Objects** -> enums and typed wrappers
-
----
-
-## BAML — Structured LLM Output (Schema Engineering)
-
-[BAML](https://github.com/BoundaryML/baml) (Boundary AI Markup Language) — a DSL that turns prompt engineering into schema engineering. Define LLM functions in `.baml` files with typed inputs and outputs. Compiler (Rust) generates Python/TS/Ruby/Go/Java clients.
-
-**When to use:** any project that calls LLMs and needs structured output — classification, extraction, tool calling, agentic workflows.
-
-### Core Idea
-
-One `.baml` file gives you: prompt, schema, streaming parser, retries, and a ready SDK to import. No manual JSON parsing, no hoping the LLM returns valid output.
-
-```baml
-enum Sentiment { POSITIVE  NEGATIVE  NEUTRAL }
-
-function ClassifyReview(text: string) -> Sentiment {
-  client GPT4o
-  prompt #"
-    Classify the sentiment: {{ text }}
-    {{ ctx.output_format }}
-  "#
-}
-```
-
-```python
-from baml_client import b
-result = b.ClassifyReview("Great product!")  # typed: Sentiment
-```
-
-### Why It Matters
-
-- **Auto-fixes broken LLM output** in milliseconds without re-requesting — saves API cost, enables cheaper models
-- **2-4x fewer tokens** than JSON Schema for output format description
-- **Provider-independent** — works with OpenAI, Anthropic, local models (Ollama, llama.cpp)
-- **Typed tool calling** — union types for multi-tool dispatch, streaming out of the box
-
-### BAML vs Pydantic + Structured Output vs Raw OpenAI
-
-| | Raw OpenAI | Pydantic + Structured Output | BAML |
-|---|---|---|---|
-| **Typing** | dict (runtime errors) | typed (Pydantic class) | typed (generated class) |
-| **Validation** | manual | auto (OpenAI only) | auto (any provider) |
-| **Retry on bad JSON** | manual | no | auto |
-| **Prompt location** | in code string | in code string | separate `.baml` file |
-| **Local models** | no | no | yes |
-| **Token efficiency** | baseline | baseline | 2-4x less |
-| **Tool calling** | JSON dict, manual parse | typed but OpenAI-only | typed union, any provider |
-| **Testing** | write yourself | write yourself | built-in playground |
-
-### Decision Guide
-
-| Situation | Approach |
-|-----------|----------|
-| Simple LLM call, OpenAI only | Pydantic + `response_format` is enough |
-| Multiple providers or local models | BAML |
-| Many prompts, need organization | BAML (prompts as files, not strings) |
-| Complex tool calling (10+ tools) | BAML (union types, streaming) |
-| Existing Pydantic/Zod codebase, no LLM layer | Keep Pydantic/Zod for data validation, add BAML for LLM layer |
-
-### Integration
-
-BAML doesn't compete with Pydantic/Zod — it sits above them. Pydantic validates data, BAML validates LLM responses and generates types. In a new project, BAML replaces Pydantic in the LLM layer. In an existing project, they coexist.
-
-### Hybrid Strategy: BAML + SGR Together
-
-Use SGR (constrained decoding) where precision matters, BAML (schema-as-prompt) where reasoning matters:
-
-| Task | Approach | Why |
-|------|----------|-----|
-| Tool routing (`NextStep`) | SGR (`response_format`) | Exact branch selection, no hallucinations |
-| Extraction (documents, receipts) | BAML (SAP) | Free reasoning before parsing → better quality |
-| Classification (tickets, priorities) | SGR | Simple enums, constrained decoding handles well |
-| Complex reasoning (gap analysis, review) | BAML (SAP) | Needs full chain-of-thought |
-| On-device iOS | SGR (`@Generable`) | BAML doesn't support Apple Foundation Models |
-| Prompt iteration/testing | BAML Playground | Valuable even without BAML runtime |
-
-```python
-# SGR — tool dispatch (constrained decoding is optimal)
-completion = client.chat.completions.parse(
-    model="gpt-4o-mini",
-    response_format=NextStep,  # Union[SendEmail, SearchKB, ...]
-    messages=messages,
-)
-```
-
-```
-// BAML — extraction with reasoning (baml_src/extract_invoice.baml)
-function ExtractInvoice(doc: image) -> Invoice {
-  client GPT4o
-  prompt #"
-    Analyze this document carefully.
-    First describe what you see, then extract the data.
-    {{ ctx.output_format }}
-  "#
-}
-
-class Invoice {
-  vendor string
-  total float
-  items InvoiceItem[]
-  confidence float @description("0.0-1.0 extraction confidence")
-}
-```
-
-```python
-# Python call — BAML lets model "think" first, then parses
-from baml_client import baml as b
-invoice = await b.ExtractInvoice(document_image)
-```
-
-**What's useful now** (even without full migration):
-- BAML Playground (VSCode extension) — fast prompt iteration
-- SAP for extraction tasks — noticeable quality boost over constrained decoding
-- Declarative retry/fallback — replaces manual try/except
-- Typed streaming — objects, not tokens (useful for UI agents)
-
-**Risks:** weekly DSL updates may break, no iOS support, small community (~2K stars), `.baml` files are not portable.
-
-Ref: https://docs.boundaryml.com
 
 ---
 
@@ -580,12 +460,7 @@ At system boundaries (UI, API) — show user-friendly messages. Inside — let i
 /solo:plan "Feature X"              # Explore code -> spec + plan (0 questions)
 /solo:build                         # plan execution, tests at seams
 
-# 4. Parallel work (when needed)
-/agent-teams:team-feature           # 2-4 agents on different parts
-/agent-teams:team-review            # Parallel code review
-/agent-teams:team-debug             # Debug complex bugs
-
-# 5. Distribution (Фабрика)
+# 4. Distribution
 /solo:seo-audit <url>               # SEO health check, score 0-100
 /solo:content-gen <project>         # Content pack (video, LinkedIn, Reddit, Twitter)
 /solo:landing-gen <project>         # Landing page content + A/B headlines
@@ -615,44 +490,6 @@ docs/plan/{name}_{date}/
 /solo:build                   # Continue — auto-resume current track
 ```
 
-### Agent Teams — Parallel Work
-
-Multiple agents work simultaneously with file ownership separation.
-
-**Presets:**
-
-| Preset | Agents | When |
-|--------|--------|------|
-| `team-feature` | 2-4 implementer | Parallel feature dev with file ownership |
-| `team-review` | 3-5 reviewer | Code review by dimension (security, perf, arch, testing, a11y) |
-| `team-debug` | 2-4 debugger | Parallel debugging with competing hypotheses |
-| `team-research` | 2-3 researcher | Parallel research (differs from `/deep-research`) |
-
-**Key principles:**
-- **File ownership** — each agent owns its files, no conflicts
-- **Dependency management** — tasks with explicit dependencies (`blockedBy`)
-- **Integration points** — coordination via messaging between agents
-- **Evidence-based debugging** — hypotheses with confidence levels and file:line citations
-- **One writer per repository at a time.** Two agents pushing to one repo race on the
-  ref (`cannot lock ref ... expected <sha>`). Give each repository one writing agent;
-  when that is not possible, `git fetch` and retry the push instead of forcing it.
-- **Resume, don't relaunch.** An agent that stopped on a transient API or network
-  error still holds its context and its half-done edits on disk. Send it a message to
-  continue from where it stopped; a fresh agent re-reads everything and may redo or
-  undo work already in the tree.
-
-**Commands:**
-
-| Command | When |
-|---------|------|
-| `/agent-teams:team-spawn` | Create team (preset or custom composition) |
-| `/agent-teams:team-feature` | Parallel development |
-| `/agent-teams:team-review` | Multi-review |
-| `/agent-teams:team-debug` | Debug with hypotheses |
-| `/agent-teams:team-status` | Team status |
-| `/agent-teams:team-delegate` | Rebalance tasks |
-| `/agent-teams:team-shutdown` | Shut down team |
-
 ### Implementation Principles
 
 - Tests: design first -> code + tests at agreed seams -> verify; test-first when a human owns the test
@@ -667,9 +504,8 @@ Multiple agents work simultaneously with file ownership separation.
 |-----------|------|
 | Simple task (< 30 min) | Just do it, no plan needed |
 | Feature (1-3 days) | `/solo:plan` -> `/solo:build` |
-| Large feature (3+ days) | Plan + Agent Teams (parallel) |
-| Code review | `/agent-teams:team-review` |
-| Complex bug | `/agent-teams:team-debug` |
+| Large feature (3+ days) | Plan, then parallel agents (see Parallel Agents) |
+| Complex bug | `/solo:diagnose` |
 | Refactoring | `/solo:plan` (for tracking) |
 
 ---
@@ -726,14 +562,6 @@ Sources: [Ouroboros](https://github.com/razzant/ouroboros), [OpenAI Harness Engi
 - Iteration without commit = not an iteration
 - Analysis without action = preparation, not progress
 - Each commit = one coherent transformation
-
-### Three-Axis Reflection (after every significant task)
-
-1. **Technical:** did the project grow technically? (code, tools, architecture)
-2. **Cognitive:** did understanding improve? (strategy, decisions, patterns)
-3. **Process:** did the workflow improve? (harness, skills, pipeline, docs)
-
-If only one axis was served — think about what's missing.
 
 ### Harness First
 
@@ -888,72 +716,6 @@ Iterate on one task until it succeeds, then extract into a skill.
 
 ---
 
-## Opus 4.6 Prompting Rules
-
-Rules for writing prompts in skills, CLAUDE.md, and agent configs.
-
-### 1. Prompt Hygiene
-
-**No ALL-CAPS pressure.** Opus 4.6 over-triggers on CRITICAL, MUST, NEVER, ALWAYS, MANDATORY, WARNING. The model follows instructions without shouting — pressure adds nervousness to output, not compliance.
-
-```
-# Bad
-**CRITICAL: You MUST ALWAYS check tests. NEVER skip this step.**
-
-# Good
-Check tests after each change. This catches regressions early.
-```
-
-**Explain WHY, not just WHAT.** The model generalizes better from explanations than bare rules.
-
-```
-# Bad
-Do NOT use --no-verify on commits.
-
-# Good
-Commit with hooks enabled — they catch formatting and lint issues before they reach the repo.
-```
-
-**Positive framing over prohibitions.** "Do X" works better than "Don't do Y". The model sometimes fixates on the forbidden action.
-
-```
-# Bad
-Do NOT search the entire project. Do NOT read all files.
-
-# Good
-Search only the directories relevant to the current task. Load what you need.
-```
-
-**No anti-patterns in examples.** Show only desired behavior. The model may latch onto a "bad" example and reproduce it.
-
-**No "if in doubt, use this tool".** Triggers aggressive tool invocation. Use specific conditions instead.
-
-### 2. Output Calibration
-
-**Tone table (flat vs alive).** Concrete examples calibrate output better than abstract "be concise" instructions.
-
-| Flat (avoid) | Alive (aim for) |
-|---|---|
-| "Done. The file has been updated." | "Done. Cleaned up that config and pushed." |
-| "I found 3 results matching your query." | "Three hits. The second one's interesting." |
-| "I don't have access to that." | "Can't get in. Permissions issue or it doesn't exist." |
-
-**Stock phrase filter.** AI crutch phrases that signal "an LLM wrote this":
-- "it's worth noting", "at the end of the day", "deep dive", "game-changer"
-- "seamless", "revolutionary", "cutting-edge", "leverage" (promotional inflation)
-
-**Em dashes (—) — AI writing tell.** Replace with commas, periods, colons. Opus overloads text with em dashes.
-
-**No sycophancy.** "If you're not actually impressed, don't say you are." Genuine reactions only.
-
-### 3. Agent Behavior
-
-- **Resourcefulness before questions.** Read the file. Check context. Search. Then ask. Come with answers, not questions.
-- **Specificity over volume.** Say something concrete or say less. Empty responses are worse than short ones.
-- **Tone by context.** Serious tasks, errors, bad news — direct and calm. Routine — can add life. Switch, don't get stuck in one mode.
-
----
-
 ## Agent-Readable Content (Markdown for Agents)
 
 All content sites (blogs, landing pages, docs) should serve markdown versions for AI agents. Reduces token usage ~80% and makes content accessible to Claude Code, Cursor, and other agents.
@@ -998,6 +760,146 @@ Every content site should have `/llms.txt` at root — a content map for AI agen
 
 Ref: https://blog.cloudflare.com/markdown-for-agents/
 Ref: https://llmstxt.org/
+
+---
+
+## Parallel Agents
+
+Evidence: one operator, ~20 concurrent sessions on one machine, Oct-Dec 2026.
+
+- **One writer per repository, one worktree per parallel session.** Two agents pushing to one
+  ref race (`cannot lock ref ... expected <sha>`); on a push race, fetch and retry, never force.
+  Hooks that write state must not assume `.git` is a directory: in a worktree it is a file
+  (`NotADirectoryError`); resolve it with `git rev-parse --git-dir`.
+- **Each agent owns its files**; tasks carry explicit dependencies; coordination is by message.
+- **Resume, don't relaunch.** An agent stopped by a transient API or network error still holds
+  its context and half-done edits; a fresh one re-reads everything and may redo or undo work.
+- **A shared simulator, port or database is a shared lock.** A neighbour session's test suite
+  killed a Swift simulator run; give each run its own simulator and delete it after.
+- **Verify what another agent or model reports before it becomes a task.** A read-only role
+  audit on a second model (5 minutes, no Claude quota) returned 8 findings: 2 proven new, 2
+  already known, 4 dropped on checking. Replaying two closed fixes on that model from their
+  parent commits: both passed the held-out tests, one still left the reported symptom in place.
+  Score a comparison by the held-out test AND a read of the diff against the symptom.
+- **A background agent or CLI that waits on stdin hangs forever.** Start it with `</dev/null`.
+
+---
+
+## Lessons From Measured History
+
+Each rule follows a decision and its outcome (reasoning and incidents: `docs/harness-case-log.md`).
+Numbers come from the author's own projects, not from benchmarks.
+
+### Receipts are not state
+
+- **Read the state the action should have changed.** `simctl launch FOO=1` passes `FOO=1` as an
+  argument, not an env var (`SIMCTL_CHILD_FOO=1` works); `simctl privacy grant` exits 0 without
+  granting; a commit wrapper printed "3 files changed" without creating a commit; a push with
+  truncated pre-push output had not reached the remote. After the action: `git log -1`,
+  `git status -sb`, a probe of the live endpoint. A commit hash is a receipt for a repository,
+  not for a running service: a fix announced in the present tense was not deployed and the old
+  code kept serving.
+- **A program prints the value it read at startup** (a flag, a config, a threshold). No line means
+  it is not reading, not that the flag is off.
+- **An automated proof of a deliverable needs one known-bad sample.** A film checker passed
+  reverse-video with the "reverse sound" box empty and a converter demo showing 212 MB vs 1.6 MB;
+  only frame-by-frame review caught them.
+
+### Tests and checks must be able to fail
+
+- **Assert the verdict, not the message.** A test checked for the sentence "could NOT be
+  measured" while the tool printed REPAIR two lines below it.
+- **Delete the guard and watch a test die.** Replacing a circuit breaker's `break` with `:`
+  killed 0 tests: the counter was tested, the action was not. After the fix, ignoring the verdict
+  kills 1 test and an unreachable limit kills 3. Mutation score is the regression metric.
+- **A rule written down is not a mechanism.** Three outcomes of a read-back were labels, not
+  branches: all exited 0. A rule that asks the agent not to take the easier path loses to the
+  easier path; make the check fail instead.
+- **In-place patch tools work on a copy**, or restore from outside the process: `try/finally`
+  survives exceptions and Ctrl-C but not SIGTERM or SIGKILL, and a command timeout is SIGTERM. A
+  mutation run killed that way left `if True:  # mutant` on disk, and the next check matched the
+  comment, not the guard.
+- **Run a bulk rewriter twice on a copy before the real run.** 46 files rewritten in place: the
+  second run changed 0, the first changed 2 that nobody had noticed were missing a block.
+- **A list that is mostly noise gets skimmed, and the real item with it.** 1 of 5 waiting threads
+  needed an answer. Give the list a "seen" mark that a newer event resets.
+
+### Measure before you trust a number
+
+- **Every measurement gets a null test or a known-answer check before it drives a decision.** A
+  sky-photo meter read 2 of 102 dataset shots; a null test on mirrored photos reached the old
+  8-match threshold on 2.7% of guesses, 15 matches on 0.08%, never 18, while real solves had
+  37-71. Threshold moved 8 to 15. A search run whose known-answer check showed 46% error had used
+  the wrong evaluator version.
+- **Reconcile a metric against a second source.** A search metric summed only the listed top
+  queries: ~60 clicks a week against 919 in the per-page table, and three bets were judged on the
+  60. npm showed 683 downloads, 510 of them on the day three versions were published (mirrors and
+  scanners). Check the daily curve before citing a count.
+- **Cross-check a model estimate against an observation.** An air-quality model said PM2.5 130
+  for a city where ten sensors agreed on 6.7 (about 19x). Observations are primary; the model is a
+  fallback whose weight falls as they diverge.
+- **Measure before pruning.** Shelving 24 never-called skills moved the context preamble by 43 of
+  67,900 tokens: noise. One meter run read 57.5k and another 68k; use the median of three.
+
+### Search and ML work
+
+- **Order of controls: uniform, then the exact cheap signal, then the learned model.** On a
+  combinatorial search the exact one-step gain alone found 278 of 288 tight results against the
+  learned proposal's 71 of 160 on the same box; extended to a full-neighbourhood heat bath it found
+  745 in 30 s on one thread where a plain anneal found 1 in 300 s. Adding the net's prior on top
+  lowered the hit rate. If the score counts small certificates, one enumeration gives the exact
+  change for every single move.
+- **Check thread defaults on shared boxes.** A library thread-count default made a search with no
+  model in it look 100x slower for half an hour.
+- **The hot loop goes to Rust.** The same swap search ran 11x faster per thread than Python.
+
+### Agents and tools
+
+- **Fewer tools, batch tools, trust labels.** A CRM agent went from 16 tools to 10 in the prompt
+  plus 5 loaded on demand; one batch-read tool took the hardest task from 48 tool calls to 4
+  (batch pays at 3+ saved round-trips); every read output carried `[path | trusted/untrusted]`; a
+  deterministic pre-classifier blocked obvious attacks before any model call at zero token cost;
+  repairing broken JSON before a write turned ~15% of failed writes into successes.
+- **The architecture does most of the work, the model the margin.** Free open-weight models matched
+  the most expensive one on the 43-task dev set (41/43) and scored 67/104 on the production set; a
+  ~$5 run on a small hosted model scored 81/104.
+- **Unattended paths never block on a prompt.** An interactive question in a deploy skill stalled
+  an unattended pipeline for 7 iterations across 3 projects before it was suppressed.
+- **A hook's output must be seen reaching the model.** A Stop hook that returned
+  `additionalContext` with `continue: true` never reached it; only a top-level `decision: block`
+  with `reason` did.
+
+### Always-loaded text has a budget
+
+- **A rules file states rules; how they were found goes in a doc nobody loads.** User rules were
+  37.7 KB (~9.4K tokens) in every session, one file 76% narrative. After the split: 472 lines to
+  100, total 37.7 to 16 KB. A pointer to a 41 KB reference was opened in 0 of ~3,500 sessions; a
+  rule that loads itself is read when it matters.
+- **A rule with no check is an aphorism.** Four principle files no session had read, and a
+  decision prompt nobody used, became one card of eight rules with the check beside each.
+- **Fix the cause, not the symptom.** A retry, a warning or a suppression added to an automation
+  is a debt; fix the resource, and name any workaround kept on purpose.
+
+### Rented compute
+
+- **Destroy, don't stop, a rented box you no longer want.** A queued `start` fired two days later
+  and idled ~36 h at $0.32/h (~$12.4, paid by auto top-up).
+- **Ship inputs once per box, not per worker slot.** One 5 MB file times 62 slots over a home
+  uplink saturated the coordinator, heartbeats stopped, and the watchdog destroyed the box.
+- **Splitting one stateful run into chunks does not parallelize**; only independent runs do.
+- **An ssh hang may be the local agent.** `-o IdentityAgent=none` isolated a hang that had been
+  blamed on the box; the box was rebooted by mistake and ~11 queued jobs died.
+
+### Privacy, identity, numeric code
+
+- **The store privacy declaration must match what the server keeps.** An audit found a proxy
+  retaining typed user questions for 30 days while the manifest declared only product interaction.
+- **A hash of IP and User-Agent is not an identity.** Two agents behind one egress IP could read
+  each other's notes.
+- **Recursive DSP and filters: sanitise NaN/Inf at the input** (one bad sample poisons state
+  forever); no heap allocation in a realtime callback; a DC blocker before any feedback loop;
+  never `f32::clamp(lo, hi)` with data-dependent bounds (it panics in release when `lo > hi`); a
+  bypassed instrument still drains its note events.
 
 ---
 
