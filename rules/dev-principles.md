@@ -27,6 +27,10 @@ paths:
 - Validate at boundaries only: user input, external API responses, files from outside (pydantic / zod /
   serde types). Inside, trust the types.
 - Friendly message at the UI or API edge; inside, crash with a clear trace.
+- Every public form that stores data or makes us send email has a captcha (Turnstile) verified on the
+  server, a honeypot, and a cap per address and per hour on what it sends. A door that can't run a
+  captcha (no-JS, API, agent) gets a per-network hourly limit instead. A server that forwards to a
+  service skipping that service's own captcha owes its own. Default on, never added after an attack.
 
 **Privacy and offline** [Privacy-First]
 - Private data stays local (SQLite / SwiftData), not a hosted database.
