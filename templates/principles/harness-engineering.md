@@ -318,6 +318,35 @@ Each project gets its own harness: CLAUDE.md, docs/, linters, sensors.
 
 ---
 
+## Lessons from measured runs
+
+### Agents and tools
+
+- **Fewer tools, batch tools, trust labels.** A CRM agent went from 16 tools to 10 in the prompt
+  plus 5 loaded on demand; one batch-read tool took the hardest task from 48 tool calls to 4
+  (batch pays at 3+ saved round-trips); every read output carried `[path | trusted/untrusted]`; a
+  deterministic pre-classifier blocked obvious attacks before any model call at zero token cost;
+  repairing broken JSON before a write turned ~15% of failed writes into successes.
+- **The architecture does most of the work, the model the margin.** Free open-weight models matched
+  the most expensive one on the 43-task dev set (41/43) and scored 67/104 on the production set; a
+  ~$5 run on a small hosted model scored 81/104.
+- **Unattended paths never block on a prompt.** An interactive question in a deploy skill stalled
+  an unattended pipeline for 7 iterations across 3 projects before it was suppressed.
+- **A hook's output must be seen reaching the model.** A Stop hook that returned
+  `additionalContext` with `continue: true` never reached it; only a top-level `decision: block`
+  with `reason` did.
+
+### Always-loaded text has a budget
+
+- **A rules file states rules; how they were found goes in a doc nobody loads.** User rules were
+  37.7 KB (~9.4K tokens) in every session, one file 76% narrative. After the split: 472 lines to
+  100, total 37.7 to 16 KB. A pointer to a 41 KB reference was opened in 0 of ~3,500 sessions; a
+  rule that loads itself is read when it matters.
+- **A rule with no check is an aphorism.** Four principle files no session had read, and a
+  decision prompt nobody used, became one card of eight rules with the check beside each.
+- **Fix the cause, not the symptom.** A retry, a warning or a suppression added to an automation
+  is a debt; fix the resource, and name any workaround kept on purpose.
+
 ## Predictions (Böckeler/Fowler)
 
 1. **Harness as new service templates** — organizations will create harness templates for main stacks

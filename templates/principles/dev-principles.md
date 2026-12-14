@@ -841,65 +841,10 @@ Numbers come from the author's own projects, not from benchmarks.
 - **Measure before pruning.** Shelving 24 never-called skills moved the context preamble by 43 of
   67,900 tokens: noise. One meter run read 57.5k and another 68k; use the median of three.
 
-### Search and ML work
-
-- **Order of controls: uniform, then the exact cheap signal, then the learned model.** On a
-  combinatorial search the exact one-step gain alone found 278 of 288 tight results against the
-  learned proposal's 71 of 160 on the same box; extended to a full-neighbourhood heat bath it found
-  745 in 30 s on one thread where a plain anneal found 1 in 300 s. Adding the net's prior on top
-  lowered the hit rate. If the score counts small certificates, one enumeration gives the exact
-  change for every single move.
-- **Check thread defaults on shared boxes.** A library thread-count default made a search with no
-  model in it look 100x slower for half an hour.
-- **The hot loop goes to Rust.** The same swap search ran 11x faster per thread than Python.
-
-### Agents and tools
-
-- **Fewer tools, batch tools, trust labels.** A CRM agent went from 16 tools to 10 in the prompt
-  plus 5 loaded on demand; one batch-read tool took the hardest task from 48 tool calls to 4
-  (batch pays at 3+ saved round-trips); every read output carried `[path | trusted/untrusted]`; a
-  deterministic pre-classifier blocked obvious attacks before any model call at zero token cost;
-  repairing broken JSON before a write turned ~15% of failed writes into successes.
-- **The architecture does most of the work, the model the margin.** Free open-weight models matched
-  the most expensive one on the 43-task dev set (41/43) and scored 67/104 on the production set; a
-  ~$5 run on a small hosted model scored 81/104.
-- **Unattended paths never block on a prompt.** An interactive question in a deploy skill stalled
-  an unattended pipeline for 7 iterations across 3 projects before it was suppressed.
-- **A hook's output must be seen reaching the model.** A Stop hook that returned
-  `additionalContext` with `continue: true` never reached it; only a top-level `decision: block`
-  with `reason` did.
-
-### Always-loaded text has a budget
-
-- **A rules file states rules; how they were found goes in a doc nobody loads.** User rules were
-  37.7 KB (~9.4K tokens) in every session, one file 76% narrative. After the split: 472 lines to
-  100, total 37.7 to 16 KB. A pointer to a 41 KB reference was opened in 0 of ~3,500 sessions; a
-  rule that loads itself is read when it matters.
-- **A rule with no check is an aphorism.** Four principle files no session had read, and a
-  decision prompt nobody used, became one card of eight rules with the check beside each.
-- **Fix the cause, not the symptom.** A retry, a warning or a suppression added to an automation
-  is a debt; fix the resource, and name any workaround kept on purpose.
-
-### Rented compute
-
-- **Destroy, don't stop, a rented box you no longer want.** A queued `start` fired two days later
-  and idled ~36 h at $0.32/h (~$12.4, paid by auto top-up).
-- **Ship inputs once per box, not per worker slot.** One 5 MB file times 62 slots over a home
-  uplink saturated the coordinator, heartbeats stopped, and the watchdog destroyed the box.
-- **Splitting one stateful run into chunks does not parallelize**; only independent runs do.
-- **An ssh hang may be the local agent.** `-o IdentityAgent=none` isolated a hang that had been
-  blamed on the box; the box was rebooted by mistake and ~11 queued jobs died.
-
-### Privacy, identity, numeric code
+### Privacy
 
 - **The store privacy declaration must match what the server keeps.** An audit found a proxy
   retaining typed user questions for 30 days while the manifest declared only product interaction.
-- **A hash of IP and User-Agent is not an identity.** Two agents behind one egress IP could read
-  each other's notes.
-- **Recursive DSP and filters: sanitise NaN/Inf at the input** (one bad sample poisons state
-  forever); no heap allocation in a realtime callback; a DC blocker before any feedback loop;
-  never `f32::clamp(lo, hi)` with data-dependent bounds (it panics in release when `lo > hi`); a
-  bypassed instrument still drains its note events.
 
 ---
 
