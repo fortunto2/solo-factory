@@ -69,9 +69,7 @@ ENV_RULE = re.compile(
     r"\b([A-Z][A-Z0-9_]*(?:SECRET|TOKEN|API_KEY|APIKEY|PASSWORD|PASSWD|PRIVATE_KEY|ACCESS_KEY)[A-Z0-9_]*)"
     r"(\s*[:=]\s*[\"']?)([^\s\"'`,;)]{12,})"
 )
-DSN_RULE = re.compile(
-    r"\b((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp)://[^\s:/@]+:)([^\s@/]{4,})(@)"
-)
+DSN_RULE = re.compile(r"\b([A-Za-z][A-Za-z0-9+.-]*://[^\s:/@]+:)([^\s@/]{4,})(@)")
 PLACEHOLDER = re.compile(
     r"(?i)x{3,}|\*{3,}|your|example|changeme|placeholder|dummy|redacted|<|>|\$|\{|\.\.\."
 )

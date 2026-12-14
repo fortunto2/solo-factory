@@ -105,6 +105,22 @@ post() {  # tool_response JSON -> hook output
   [ -z "$out" ]
 }
 
+@test "URL userinfo password is masked for any scheme, the user stays" {
+  PW="Zq$(printf '7k%.0s' {1..5})"
+  for u in "https://deploy:$PW@git.example.com/repo.git" "postgres://app:$PW@db.example.com:5432/x" "ftp://bob:$PW@files.example.com/"; do
+    out=$(post "{\"stdout\":\"$u\",\"stderr\":\"\",\"interrupted\":false}")
+    [[ "$out" != *"$PW"* ]]
+    [[ "$out" == *"[REDACTED:"* ]]
+  done
+  out=$(post "{\"stdout\":\"https://deploy:$PW@git.example.com/repo.git\",\"stderr\":\"\",\"interrupted\":false}")
+  [[ "$out" == *"https://deploy:"* ]]
+}
+
+@test "a URL with a user but no password, or a port, is left alone" {
+  out=$(post '{"stdout":"git clone https://deploy@git.example.com/r.git and https://host.example.com:8443/path","stderr":"","interrupted":false}')
+  [ -z "$out" ]
+}
+
 @test "a pasted Cloudflare token blocks the prompt and the reason says to rotate it" {
   CFT="cfut_$(printf 'Kp4x%.0s' {1..10})"
   out=$(python3 -c 'import json,sys; print(json.dumps({"prompt":"token "+sys.argv[1],"cwd":"/tmp/cfproj"}))' "$CFT" \
