@@ -4,7 +4,7 @@ description: Plan or render a product demo, launch film or cinematic 3D promo fr
 license: MIT
 metadata:
   author: fortunto2
-  version: "2.0.0"
+  version: "2.1.0"
   openclaw:
     emoji: "🎥"
 argument-hint: "<project-name>"

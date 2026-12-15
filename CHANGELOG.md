@@ -4,6 +4,10 @@ What changed for the people who install this plugin. Docs describe the current s
 history lives here. One entry per version, newest first; `scripts/check-version`
 refuses a `plugin.json` version with no entry.
 
+## 1.111.1 — 2026-12-15
+
+- `video-promo` 2.1.0 adds camera and particle continuity, phone composition, readable match cuts and a bounded render queue for authorised local workers.
+
 ## 1.111.0 — 2026-12-15
 
 - `video-promo` 2.0.0 supports both storyboard requests and finished films. It reuses the existing brand, render tools and score, with guidance on 3D camera motion, shared playheads and portable projects.
