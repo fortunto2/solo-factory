@@ -4,7 +4,7 @@ description: Make short ad videos and stills for Meta (Facebook, Instagram) and 
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.0.0"
+  version: "1.0.1"
   openclaw:
     emoji: "🎬"
 argument-hint: "<product or brief>"
@@ -115,6 +115,8 @@ never a hard edge or a flat fill. An image model may sharpen or relight your own
 draw the product. [references/stills.md](references/stills.md).
 
 ## 5. Quality gate
+
+For video and audio, use Video Understanding on source material and the actual export when available and permitted. Check the action at phone size with sound off, then listen for the contact sound at the actual impact. Compare each variant with the approved brand master. If unavailable, review locally and state any gaps in picture or audio coverage. The full Solo plugin includes the procedure in `skills/video-promo/references/media-review.md`.
 
 ```bash
 Q=${CLAUDE_PLUGIN_ROOT}/skills/ad-video/scripts/quality.py

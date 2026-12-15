@@ -4,6 +4,11 @@ What changed for the people who install this plugin. Docs describe the current s
 history lives here. One entry per version, newest first; `scripts/check-version`
 refuses a `plugin.json` version with no entry.
 
+## 1.111.0 — 2026-12-15
+
+- `video-promo` 2.0.0 supports both storyboard requests and finished films. It reuses the existing brand, render tools and score, with guidance on 3D camera motion, shared playheads and portable projects.
+- `ad-video`, `video-edit`, `video-reverse`, `music-reels-cut` and `html-video` cover timed picture and audio review, including local fallback and delivery checks.
+
 ## 1.110.0 — 2026-12-12
 
 - `deep-research` 2.1.0: the number of researchers follows how the question splits (1, 3, 4-5, 6+) instead of always three; researchers write notes per key question (takeaway, findings each with a URL, inferences, gaps) under a tool-call cap; at most one gap round; a separate report writer works from the notes alone, answer first, and drops any claim whose note has no URL; one notes folder and report per research title, follow-ups build on earlier notes.

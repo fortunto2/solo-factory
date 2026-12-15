@@ -4,7 +4,7 @@ description: Cut a vertical reels/shorts/TikTok music video from a source video 
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.1.0"
+  version: "1.1.1"
   openclaw:
     emoji: "🎬"
 ---
@@ -21,6 +21,8 @@ song's real beats and phrases, not a guessed BPM.
 - ffmpeg with `-filter_complex_script` (the chain is too long for an inline argument).
 
 ## Workflow
+
+For video and audio, use Video Understanding on source material and the actual export when available and permitted. Compare audible attacks with cuts and the measured tempo map. Confirm the last beat and reverb tail survive the encode. If unavailable, review locally and state any gaps in picture or audio coverage. The full Solo plugin includes the procedure in `skills/video-promo/references/media-review.md`.
 
 1. **Inputs.** Audio file, source video (any aspect), density preset: `chill` (1 s verse / 0.5 s chorus), `medium` (0.5 / 0.25, default), `wild` (0.25 / 0.125, near subliminal). Target length defaults to `min(audio length, 60 s)`. Ask once, in one message.
 2. **Beats.**

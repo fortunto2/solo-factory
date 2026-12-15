@@ -4,7 +4,7 @@ description: Edit real footage into a film with the agent as the editor — read
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.0.5"
+  version: "1.0.6"
   openclaw:
     emoji: "🎬"
 ---
@@ -59,12 +59,14 @@ editing skill, that one holds the commands; this one holds the rules.
 
 ## Eyes — numbers miss what a glance catches
 
+For video and audio, use Video Understanding on source material and the actual export when available and permitted. Follow speech, gestures and source time across the joins. Check the audio tail for a cut word and verify the messenger copy separately. If unavailable, review locally and state any gaps in picture or audio coverage. The full Solo plugin includes the procedure in `skills/video-promo/references/media-review.md`.
+
 - **Read the whole film as text** in order before rendering: does each line make sense to someone
   who did not see the cut material?
 - **A sheet of every cutaway with its line under it.** Measured once: 12 of 54 automatic cutaways
   were off topic (a frame upside down, a car over a line about a garage).
 - **A storyboard grid, one frame per shot.** Catches "same face ten times" that every metric passed.
-- **A critic subagent, two passes minimum.** Pass one finds repeats and sagging scenes, pass two the
+- **Use two passes.** Use an independent critic when requested or authorized. Pass one finds repeats and sagging scenes, pass two the
   lines cut mid-word at joins.
 
 ## Sound

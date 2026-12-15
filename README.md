@@ -151,7 +151,7 @@ What is in the set, and the rules that most often hit real code:
 | `/solo:landing-gen` | Landing page content — hero, features, A/B headlines, CTA, SEO meta |
 | `/solo:content-gen` | Social media pack — LinkedIn post, Reddit draft, Twitter/X thread + release notes |
 | `/solo:community-outreach` | Find Reddit/HN/PH threads, draft value-first responses + launch checklist |
-| `/solo:video-promo` | Promo video plan — 30-45s script, storyboard, Remotion config |
+| `/solo:video-promo` | Product promo from storyboard to reviewed MP4, including 3D motion and original sound |
 | `/solo:ad-video` | Short ad videos and stills for Meta and Google, each scored on measured picture quality before it ships |
 | `/solo:video-edit` | Real footage to a film with the agent as editor — cut as a script, cutaways that match the words, hook by eye, radio cleanup, masters per platform |
 | `/solo:html-video` | Standalone motion graphics from plain HTML rendered to MP4 with HyperFrames — title cards, animated explainers, app-store previews |
@@ -396,7 +396,7 @@ solo-factory/
 │   ├── community-outreach/  # Reddit/HN/PH outreach
 │   ├── customer-finder/     # First-customer prospecting
 │   ├── creator-growth/      # Short-form / UGC growth for apps
-│   ├── video-promo/         # Promo video plan
+│   ├── video-promo/         # Product film planning and rendering
 │   ├── video-edit/          # Footage → film, ffmpeg recipes
 │   ├── html-video/          # Motion graphics from HTML (HyperFrames)
 │   ├── video-reverse/       # Shot-by-shot breakdown of a reference video
