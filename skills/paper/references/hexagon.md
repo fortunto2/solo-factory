@@ -48,6 +48,24 @@ into the request at run time, never print it. The flow, all under `/api/v1/submi
 
 Exact request bodies: `/api/v1/openapi.json`. A revision of a published work goes through `POST /{draftId}/revise`.
 
+## Lessons from real deposits
+
+- **Bibliography inline.** The expand step has rejected a `.bbl` file (422); paste the `.bbl`
+  contents in place of `\bibliography{...}` in the uploaded `main.tex`. Include every `\input`
+  file; compile the exact zip once locally before uploading.
+- **ASCII on the uploaded copy.** If the release PDF is already frozen, fix non-ASCII (a name
+  with an umlaut in a generated table) in the package copy only, and say so in the journal.
+- **Helper labels leak.** A form-file label such as "(the paper's abstract)" ends up in the public
+  abstract unless the deposit script strips exactly that label. After commit, read the stored
+  metadata back and compare title and abstract with the paper.
+- **Corrections need the browser once.** `POST /{draftId}/corrections` pauses a committed,
+  unpublished package (same id), but a token scoped to the submission API gets 403 on `revise`
+  and 409 on `PATCH` until the author opens the revision on the site; after that the API can
+  patch and commit again. Check metadata before commit; a correction costs a human step.
+- **The author's declarations as a template.** The human-understanding level and the four
+  confirmations are the author's own answers. When the author says to reuse earlier answers, keep
+  them in one template file and copy from it, recording who said so and when; never infer them.
+
 ## Account (once per author)
 
 1. Sign in with ORCID (Hexagon receives only the iD). The display name comes from ORCID.

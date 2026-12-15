@@ -4,7 +4,7 @@ description: Turn a research result (math, algorithms, video/audio, systems, mea
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.4.0"
+  version: "1.5.0"
   openclaw:
     emoji: "📄"
 ---
@@ -74,7 +74,11 @@ Then write the claim as one sentence. If you cannot, there is no paper yet.
 7. **Numbers: known-answer, then recompute, then propagate.** Run the number-integrity
    routine in `references/review-checklist.md` whenever data or a method changes.
 8. **Code and data with a DOI** (/open-dataset): public repo, CITATION.cff, release,
-   Zenodo DOI; cite it in the paper. arXiv also accepts small ancillary files (`anc/`).
+   Zenodo DOI; cite it in the paper. arXiv also accepts small ancillary files (`anc/`). The ordered
+   release (companion folder with `verify.sh`, fresh-clone run, tag before PDF, DOIs, preprint
+   server, index): `references/release-pipeline.md`. How to make the result checkable at all
+   (known answer, certificate and independent checker, audited inputs): `references/computational-evidence.md`.
+   Formal proofs (Lean, comparator, registries): `references/formal-proofs.md`.
 9. **Final adversarial review by a separate agent that has the data.** Brief, output
    format (BLOCKER / SHOULD / NIT with line and fix), findings ledger and loop: `references/review-checklist.md`.
    Then a light /humanize pass on prose only, and diff every number before and after: identical.
