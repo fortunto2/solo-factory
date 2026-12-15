@@ -1,6 +1,6 @@
 [![GitHub stars](https://img.shields.io/github/stars/fortunto2/solo-factory?style=flat-square)](https://github.com/fortunto2/solo-factory/stargazers)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
-[![Skills: 74](https://img.shields.io/badge/skills-74-blue?style=flat-square)](#skills)
+[![Skills: 75](https://img.shields.io/badge/skills-75-blue?style=flat-square)](#skills)
 [![Agents: 2](https://img.shields.io/badge/agents-2-green?style=flat-square)](#agents)
 [![MCP Tools: 11](https://img.shields.io/badge/MCP_tools-11-purple?style=flat-square)](#mcp-integration)
 [![Stacks: 12](https://img.shields.io/badge/stacks-12-orange?style=flat-square)](#available-stacks)
@@ -9,7 +9,7 @@
 
 **Your own path. Multiple stacks. Ship everything.**
 
-> From shower thought to deployed product — 74 skills, 2 agents, and an MCP server that searches every project you've ever built.
+> From shower thought to deployed product — 75 skills, 2 agents, and an MCP server that searches every project you've ever built.
 
 ```
 /solo:research → /solo:validate → /solo:scaffold → /solo:setup → /solo:plan → /solo:build → /solo:deploy → /solo:launch → /solo:review
@@ -178,7 +178,7 @@ What is in the set, and the rules that most often hit real code:
 → Privacy policy (GDPR-ready), Terms of Service, App Store privacy labels
 ```
 
-### Utility (32 skills)
+### Utility (33 skills)
 
 | Command | What it does |
 |---------|-------------|
@@ -186,6 +186,7 @@ What is in the set, and the rules that most often hit real code:
 | `/solo:pipeline dev <name> <stack>` | Automated scaffold → setup → plan → build → deploy → review |
 | `/solo:stream <decision>` | STREAM 6-layer decision framework for high-stakes choices |
 | `/solo:mirror` | Weekly reflection: said vs did, repeats with counts, one experiment, cut list; read-only |
+| [`/solo:webmcp-checker`](skills/webmcp-checker/SKILL.md) | Inspect live WebMCP tools, forms, server MCP and machine-readable content |
 | `/solo:mail-auth-check` | A domain's mail authentication from public DNS: weak or shared DKIM keys, SPF, DMARC, and the exact record to change |
 | `/solo:secrets` | Credentials in the OS keystore, rotation dates, plaintext scan and migration |
 | `/solo:init` | One-time founder onboarding — manifest, calibration, stack selection |
@@ -377,7 +378,7 @@ solo-factory/
 ├── .claude-plugin/
 │   ├── plugin.json          # Plugin manifest
 │   └── marketplace.json     # Marketplace manifest
-├── skills/                  # 74 skills
+├── skills/                  # 75 skills
 │   ├── research/            # Scout the market
 │   ├── hackathon/           # Hackathon research, gallery survey, scout mode
 │   ├── validate/            # Score → PRD
@@ -406,6 +407,7 @@ solo-factory/
 │   ├── music-reels-cut/     # Footage + song → beat-synced reel
 │   ├── stem-split/          # Demucs stems
 │   ├── gmail-cli/           # Gmail via gws, several mailboxes
+│   ├── webmcp-checker/      # Live browser and server MCP discovery
 │   ├── mail-auth-check/     # DKIM/SPF/DMARC check from public DNS
 │   ├── youtube-channel/     # YouTube publish + analytics
 │   ├── metrics-track/       # Event funnel + KPIs

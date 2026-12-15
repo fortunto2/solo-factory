@@ -1,0 +1,4 @@
+interface:
+  display_name: "WebMCP Checker"
+  short_description: "Inspect live browser tools and public MCP discovery"
+  default_prompt: "Use $solo-webmcp-checker to audit the public page I provide and explain which actions an agent can discover."

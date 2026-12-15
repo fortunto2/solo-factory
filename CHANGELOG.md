@@ -4,6 +4,10 @@ What changed for the people who install this plugin. Docs describe the current s
 history lives here. One entry per version, newest first; `scripts/check-version`
 refuses a `plugin.json` version with no entry.
 
+## 1.112.0 — 2026-12-16
+
+- `webmcp-checker` 1.0.0 includes a local Lightpanda probe and a read-only audit of browser tools, public MCP discovery and agent-readable pages.
+
 ## 1.111.1 — 2026-12-15
 
 - `video-promo` 2.1.0 adds camera and particle continuity, phone composition, readable match cuts and a bounded render queue for authorised local workers.
