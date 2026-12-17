@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""orca-peer: talk to an agent session running in another Orca instance on this machine.
+
+Several Orca apps can run side by side, one per profile (say, a personal one and one per
+client). Each keeps its own data directory under ~/Library/Application Support/orca*, and
+an agent's own `orca` CLI and SendMessage only see their own instance. The CLI itself works
+against any instance once ORCA_USER_DATA_PATH points at that instance's directory, so this
+script is a thin wrapper over it: find the instances, list their terminals, send a message
+that carries a reply address, read the answer.
+
+Stdlib only; a glue script around one CLI, no hot loop.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+SUPPORT = Path.home() / "Library" / "Application Support"
+APPS = Path("/Applications")
+SELF = Path(__file__).resolve()
+
+
+def instances() -> dict[str, Path]:
+    """Instance name -> data dir. 'orca' is 'default'; 'orca-acme' is 'acme'."""
+    out = {}
+    for d in sorted(SUPPORT.glob("orca*")):
+        if not (
+            d / "agent-hooks"
+        ).is_dir():  # every Orca data dir has one; other orca* dirs do not
+            continue
+        name = "default" if d.name == "orca" else d.name.removeprefix("orca-")
+        out[name] = d
+    return out
+
+
+def cli() -> str:
+    """Any Orca app's bundled CLI works against any instance's data dir."""
+    own = os.environ.get("ORCA_CLI_BIN_DIR")
+    if own and (Path(own) / "orca").exists():
+        return str(Path(own) / "orca")
+    for app in sorted(APPS.glob("Orca*.app")):
+        b = app / "Contents" / "Resources" / "bin" / "orca"
+        if b.exists():
+            return str(b)
+    sys.exit("orca-peer: no Orca app with a bundled CLI in /Applications")
+
+
+def me() -> tuple[str, str]:
+    """(instance name, terminal handle) of the calling session, if it runs inside Orca."""
+    data = os.environ.get("ORCA_USER_DATA_PATH", "")
+    name = next((n for n, d in instances().items() if str(d) == data.rstrip("/")), "")
+    return name, os.environ.get("ORCA_TERMINAL_HANDLE", "")
+
+
+def orca(instance: str, *args: str) -> dict:
+    inst = instances()
+    if instance not in inst:
+        sys.exit(f"orca-peer: no instance '{instance}'; have: {', '.join(inst)}")
+    # a clean env: the caller's own ORCA_* variables would point the CLI back at its own instance
+    env = {
+        "HOME": str(Path.home()),
+        "PATH": "/usr/bin:/bin",
+        "ORCA_USER_DATA_PATH": str(inst[instance]),
+    }
+    r = subprocess.run(
+        [cli(), *args, "--json"], env=env, capture_output=True, text=True
+    )
+    try:
+        return json.loads(r.stdout)
+    except json.JSONDecodeError:
+        sys.exit(f"orca-peer: {r.stderr.strip() or r.stdout.strip()}")
+
+
+def terminals(instance: str) -> list[dict]:
+    res = orca(instance, "terminal", "list")
+    return (res.get("result") or {}).get("terminals", [])
+
+
+def resolve(instance: str, who: str) -> dict:
+    """A handle, or a title (exact, then unique substring, case-insensitive)."""
+    ts = [t for t in terminals(instance) if t.get("connected")]
+    for t in ts:
+        if who in (t["handle"], t.get("title")):
+            return t
+    hits = [t for t in ts if who.lower() in (t.get("title") or "").lower()]
+    if len(hits) == 1:
+        return hits[0]
+    names = ", ".join(repr(t.get("title")) for t in (hits or ts))
+    sys.exit(
+        f"orca-peer: '{who}' matches {len(hits)} live terminals in {instance}: {names}"
+    )
+
+
+def cmd_list(a):
+    inst = instances()
+    mine, handle = me()
+    for name in inst if not a.instance else [a.instance]:
+        print(f"== {name}{'  (this session)' if name == mine else ''}  {inst[name]}")
+        for t in terminals(name):
+            if t.get("connected") or a.all:
+                star = " *" if t["handle"] == handle else ""
+                print(
+                    f"  {t['handle']}  {t.get('title', '')[:60]}  {t.get('worktreePath', '')}{star}"
+                )
+
+
+def cmd_send(a):
+    t = resolve(a.instance, a.to)
+    mine, handle = me()
+    text = a.text if a.text != "-" else sys.stdin.read()
+    if mine and handle and not a.no_reply:
+        text = (
+            f"[orca-peer from {mine}/{handle}] {text.strip()}\n"
+            f'Reply with: python3 {SELF} send {mine} {handle} "<answer>"'
+        )
+    res = orca(
+        a.instance,
+        "terminal",
+        "send",
+        "--terminal",
+        t["handle"],
+        "--text",
+        text,
+        "--enter",
+        "--wait-submit",
+        str(a.wait),
+    )
+    ok = res.get("ok")
+    print(
+        f"{'sent' if ok else 'FAILED'} -> {a.instance}/{t.get('title')} ({t['handle']})"
+    )
+    if not ok:
+        print(json.dumps(res.get("error", res))[:400])
+        sys.exit(1)
+
+
+def cmd_read(a):
+    t = resolve(a.instance, a.to)
+    res = orca(
+        a.instance,
+        "terminal",
+        "read",
+        "--terminal",
+        t["handle"],
+        "--limit",
+        str(a.lines),
+    )
+    tail = ((res.get("result") or {}).get("terminal") or {}).get("tail") or []
+    print("\n".join(tail))
+
+
+def main():
+    p = argparse.ArgumentParser(prog="orca-peer", description=__doc__.splitlines()[0])
+    s = p.add_subparsers(dest="cmd", required=True)
+    x = s.add_parser("list", help="instances and their live terminals")
+    x.add_argument("instance", nargs="?")
+    x.add_argument("--all", action="store_true", help="include disconnected terminals")
+    x.set_defaults(f=cmd_list)
+    x = s.add_parser(
+        "send", help="type a message into a peer session, with a reply address"
+    )
+    x.add_argument("instance")
+    x.add_argument("to", help="terminal handle or title")
+    x.add_argument("text", help="message, or - for stdin")
+    x.add_argument(
+        "--wait", type=int, default=20, help="seconds to wait for the turn to start"
+    )
+    x.add_argument(
+        "--no-reply", action="store_true", help="do not append the reply address"
+    )
+    x.set_defaults(f=cmd_send)
+    x = s.add_parser("read", help="last lines of a peer terminal")
+    x.add_argument("instance")
+    x.add_argument("to")
+    x.add_argument("--lines", type=int, default=40)
+    x.set_defaults(f=cmd_read)
+    a = p.parse_args()
+    a.f(a)
+
+
+if __name__ == "__main__":
+    main()

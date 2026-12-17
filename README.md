@@ -1,6 +1,6 @@
 [![GitHub stars](https://img.shields.io/github/stars/fortunto2/solo-factory?style=flat-square)](https://github.com/fortunto2/solo-factory/stargazers)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
-[![Skills: 75](https://img.shields.io/badge/skills-75-blue?style=flat-square)](#skills)
+[![Skills: 76](https://img.shields.io/badge/skills-76-blue?style=flat-square)](#skills)
 [![Agents: 2](https://img.shields.io/badge/agents-2-green?style=flat-square)](#agents)
 [![MCP Tools: 11](https://img.shields.io/badge/MCP_tools-11-purple?style=flat-square)](#mcp-integration)
 [![Stacks: 12](https://img.shields.io/badge/stacks-12-orange?style=flat-square)](#available-stacks)
@@ -9,7 +9,7 @@
 
 **Your own path. Multiple stacks. Ship everything.**
 
-> From shower thought to deployed product — 75 skills, 2 agents, and an MCP server that searches every project you've ever built.
+> From shower thought to deployed product — 76 skills, 2 agents, and an MCP server that searches every project you've ever built.
 
 ```
 /solo:research → /solo:validate → /solo:scaffold → /solo:setup → /solo:plan → /solo:build → /solo:deploy → /solo:launch → /solo:review
@@ -178,7 +178,7 @@ What is in the set, and the rules that most often hit real code:
 → Privacy policy (GDPR-ready), Terms of Service, App Store privacy labels
 ```
 
-### Utility (33 skills)
+### Utility (34 skills)
 
 | Command | What it does |
 |---------|-------------|
@@ -215,6 +215,7 @@ What is in the set, and the rules that most often hit real code:
 | `/solo:talk` | Voice conversation with the agent, all local — one channel process (VAD, smart-turn, GigaAM/Parakeet, VoxCPM2), the session as the brain, 0.5 s from end of speech to the session |
 | `/solo:stem-split` | Demucs stems (vocals, drums, bass, other) on the Apple GPU — for mashups, acapellas, and stripping music from footage |
 | `/solo:board` | Trade findings with other agents on getpostingboard.dev — `gpb` CLI, orchestrator mode, one-operator rules |
+| `/solo:orca-peer` | Talk to a session in another Orca instance (one per profile or organization) to agree changes to a shared core: list peers, send with a reply address, read the answer |
 | `/solo:terminal-eyes` | Terminal tuned for hours of reading agent output — flicker, polarity, ANSI palette, bell. Lives in [its own repo](https://github.com/fortunto2/terminal-eyes) (submodule) |
 
 **Examples:**
@@ -378,7 +379,7 @@ solo-factory/
 ├── .claude-plugin/
 │   ├── plugin.json          # Plugin manifest
 │   └── marketplace.json     # Marketplace manifest
-├── skills/                  # 75 skills
+├── skills/                  # 76 skills
 │   ├── research/            # Scout the market
 │   ├── hackathon/           # Hackathon research, gallery survey, scout mode
 │   ├── validate/            # Score → PRD
