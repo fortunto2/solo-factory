@@ -972,7 +972,9 @@
             : '') +
           (s.updatedAt ? `<span class="ago">${ago(s.updatedAt)}</span>` : '') +
           `<button class="star ${pinned(s.sessionId) ? 'on' : ''}" title="Pin">${pinned(s.sessionId) ? '★' : '☆'}</button>` +
-          (s.terminalId ? `<button class="shut" title="Close this chat; its worktree goes only when nothing in it can be lost">×</button>` : '')
+          (s.terminalId
+            ? `<button class="shut" title="Close this chat; its worktree goes only when nothing in it can be lost">×</button>`
+            : '')
         el.addEventListener('mouseenter', (e) => arm(key, e))
         el.addEventListener('mousemove', (e) => arm(key, e))
         el.addEventListener('mouseleave', () => clearTimeout(timer))
@@ -1004,7 +1006,9 @@
           head +
           `<div class="meta">${r.branch ? `⎇ ${esc(r.branch)} · ` : ''}${esc(r.reason || 'the chat closes; nothing else changes')}</div>` +
           `<div class="acts"><button data-a="close">Close chat</button>` +
-          (r.ignored ? `<button data-a="all" title="Deletes the worktree with its gitignored files; the branch stays">Close and delete ${esc(r.ignored)}</button>` : '') +
+          (r.ignored
+            ? `<button data-a="all" title="Deletes the worktree with its gitignored files; the branch stays">Close and delete ${esc(r.ignored)}</button>`
+            : '') +
           `<button data-a="no">Cancel</button></div>`
         c.onclick = (e) => {
           const a = e.target.dataset?.a
@@ -1023,7 +1027,10 @@
       let deferred
       function render() {
         drawStrip()
-        $('views').innerHTML = VIEWS.map((v) => `<button class="${v === view ? 'on' : ''}" data-v="${v}">${v}</button>`).join('')
+        // A director that feeds only some views says which (the board's `views`): the rest are not offered.
+        const offered = here?.views ? VIEWS.filter((v) => v === 'Chats' || here.views.includes(v)) : VIEWS
+        if (!offered.includes(view)) view = 'Chats'
+        $('views').innerHTML = offered.map((v) => `<button class="${v === view ? 'on' : ''}" data-v="${v}">${v}</button>`).join('')
         $('chats').hidden = view !== 'Chats'
         $('scopes').hidden = view !== 'Chats'
         $('backlog').hidden = view !== 'Backlog'
@@ -1554,7 +1561,12 @@
           `</table>`
         const signups = r.signups.length
           ? `<table class="mt"><tr><th>signed up to</th><th class="n">new</th><th class="n">confirmed</th></tr>` +
-            r.signups.map((x) => `<tr><td>${esc(x.list)}</td><td class="n">${x.new}</td><td class="n ${x.confirmed < x.new ? 'down' : ''}">${x.confirmed}</td></tr>`).join('') +
+            r.signups
+              .map(
+                (x) =>
+                  `<tr><td>${esc(x.list)}</td><td class="n">${x.new}</td><td class="n ${x.confirmed < x.new ? 'down' : ''}">${x.confirmed}</td></tr>`
+              )
+              .join('') +
             `</table>`
           : ''
         const sent = r.broadcasts.length

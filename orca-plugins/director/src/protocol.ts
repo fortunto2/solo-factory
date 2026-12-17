@@ -128,9 +128,46 @@ export type RunGroup = {
   working: number
   closable: number
 }
+/** One number on the metrics bar: what it is now, its start if it has one, and which way is good.
+ *  `tone` is the CLI's verdict when it has one; the panel only paints it. */
+export type Gauge = {
+  key: string
+  label: string
+  value: number | string | null
+  baseline?: number | null
+  good?: 'up' | 'down'
+  tone?: 'ok' | 'warn' | 'bad'
+  /** What the number counts, for the tooltip. */
+  note?: string
+}
+/** One scheduled job of an always-on agent (a machine that runs agent jobs on a schedule): its last
+ *  run and what state it is in now. Anything but `ok` is something it is not doing today. */
+export type AgentJob = {
+  id: string
+  title: string
+  area?: string
+  /** The schedule in words, e.g. "weekdays 15:30". */
+  when: string
+  last_run: number | null
+  status: 'ok' | 'red' | 'late' | 'held' | 'never'
+  why: string
+}
+/** An always-on agent, from the files it syncs: its jobs, its open proposals, its limit readings. */
+export type AlwaysOn = {
+  name: string
+  /** When its state was last synced here (ms). */
+  synced_at: number | null
+  /** Its own last status line. */
+  note?: string
+  proposals: { title: string }[]
+  limits?: { side: string; at?: string | null; five_hour?: number; seven_day?: number }[]
+  jobs: AgentJob[]
+}
+/** The board. Every section but the decisions is optional: a section the CLI does not print is not
+ *  drawn, so one panel serves directors with different sources. */
 export type Board = {
   at: string
-  loops: Loop[]
+  loops?: Loop[]
   decisions: Decision[]
   asks_total: number
   brain?: BrainNote[]
@@ -144,8 +181,14 @@ export type Board = {
     from: number
     to: number
   }[]
-  totals: { kept: number; back: number; red?: number; run_tabs?: number }
-  windows: { loops: string; bets: string; brain: string }
+  /** The metrics bar on top of the panel. */
+  metrics?: Gauge[]
+  /** An always-on agent's tab. */
+  box?: AlwaysOn
+  /** The Sessions panel views this director can feed; absent = all of them. */
+  views?: string[]
+  totals: { kept?: number; back?: number; red?: number; run_tabs?: number }
+  windows: { loops?: string; bets?: string; brain?: string }
 }
 
 export type TopicRef = { id: string; title: string }
@@ -194,6 +237,8 @@ export type Here = {
   topic: Topic | null
   topics: TopicRef[]
   sessions: Session[]
+  /** The board's `views`: the Sessions panel shows only these when set. */
+  views?: string[]
   error?: string
 }
 

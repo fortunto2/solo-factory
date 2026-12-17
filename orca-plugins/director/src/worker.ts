@@ -264,6 +264,7 @@ async function here(orca: OrcaWorkerApi, scope: Scope): Promise<Here> {
     home,
     ...(own in nums ? { colour: nums[own] } : {}),
     sessions,
+    ...(snap.board?.views ? { views: snap.board.views } : {}),
     ...(r && r.code !== 0 ? { error: lastLine(r.err) } : {})
   }
 }
@@ -657,7 +658,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   // The standalone solomail first: solograph bundles an older one, and 0.23.12 refused the whole
   // accounts.toml once it gained a Mailroom account (2026-12-13), which emptied the box buttons.
   const SOLOMAIL = `${homedir()}/.local/bin/solomail`
-  const mailCli = (args: string[]) => (existsSync(SOLOMAIL) ? run(SOLOMAIL, args) : mailCli([...args]))
+  const mailCli = (args: string[]) => (existsSync(SOLOMAIL) ? run(SOLOMAIL, args) : run(SOLOGRAPH, ['mail', ...args]))
   let inbox: { at: number; data: MailList } | null = null
   const mailRows = async (all: MailRow[]): Promise<MailRow[]> => {
     // Reminders repeat: the same sender and subject in one box is one row, newest first, with a count.

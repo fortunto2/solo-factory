@@ -23,7 +23,8 @@ function Broken({ b }: { b: Board }) {
         </Row>
       ))}
       <Text size="xs" tone="success">
-        {`${red.length ? 'Other loops fine' : 'Nothing broke'}: ${b.totals.kept} changes kept, ${b.totals.back} rolled back, ${b.windows.loops}`}
+        {(red.length ? 'Other loops fine' : 'Nothing broke') +
+          (b.loops ? `: ${b.totals.kept ?? 0} changes kept, ${b.totals.back ?? 0} rolled back, ${b.windows.loops ?? ''}` : '')}
       </Text>
     </Stack>
   )

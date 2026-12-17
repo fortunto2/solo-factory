@@ -113,3 +113,39 @@ export const board: Board = {
     }
   ]
 }
+
+/** A director with no loops, bets or notes, but a metrics bar and an always-on agent. */
+export const agentBoard: Board = {
+  at: '2026-12-11T12:00+03:00',
+  decisions: board.decisions,
+  asks_total: 7,
+  totals: { red: 0, run_tabs: 0 },
+  windows: {},
+  views: ['Chats', 'Backlog'],
+  metrics: [
+    { key: 'loss', label: 'Loss', value: 5.2, baseline: 5.8, good: 'down' },
+    { key: 'red', label: 'Red', value: 1, tone: 'bad' },
+    { key: 'watches', label: 'Watches', value: 12 }
+  ],
+  box: {
+    name: 'Night box',
+    synced_at: now - 1800e3,
+    note: 'one job failed',
+    proposals: [{ title: 'Raise the retry budget of the sync job' }],
+    limits: [{ side: 'box', five_hour: 20, seven_day: 31 }],
+    jobs: [
+      { id: 'ops/sync', title: 'Data sync', when: 'daily 06:00', last_run: now - 3 * 3600e3, status: 'red', why: 'exit 1: token expired' },
+      {
+        id: 'ops/deps',
+        title: 'Dependency updates',
+        when: 'Mon 08:00',
+        last_run: now - 4 * 86400e3,
+        status: 'held',
+        why: 'five_hour at 70%, needs 40%'
+      },
+      { id: 'ops/backup', title: 'Backups', when: 'daily 02:00', last_run: now - 7 * 3600e3, status: 'ok', why: '' }
+    ]
+  },
+  automations: [],
+  runs: []
+}

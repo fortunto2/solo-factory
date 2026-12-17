@@ -29,7 +29,7 @@ name on PATH); it must answer:
 
 | Call | Prints |
 |------|--------|
-| `director --json` | the board: `loops`, `decisions`, `asks_total`, `totals`, `windows`, `automations`, `runs`, `bets`, `brain`, `run_starts` |
+| `director --json` | the board: `decisions`, `asks_total`, `totals`, `windows`, and any of `loops`, `automations`, `runs`, `bets`, `brain`, `run_starts`, `metrics` (a bar on top), `box` (an always-on agent's tab: its jobs and what it is not doing today), `views` (the Sessions views it can feed). A section the board leaves out is not drawn |
 | `director here <worktree-path> [--sessions a,b]` | `{worktree, parent, topic}` for that tab (`topic` may be null) |
 | `director collect <automation-id>` | `{ok, note, closed}`: write the runs' reports into one note, close done tabs |
 | `director show <topic>` | a topic in full, as text: the panel runs it in a new terminal tab |
