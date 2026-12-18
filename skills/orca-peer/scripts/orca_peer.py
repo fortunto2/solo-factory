@@ -54,7 +54,41 @@ def me() -> tuple[str, str]:
     """(instance name, terminal handle) of the calling session, if it runs inside Orca."""
     data = os.environ.get("ORCA_USER_DATA_PATH", "")
     name = next((n for n, d in instances().items() if str(d) == data.rstrip("/")), "")
-    return name, os.environ.get("ORCA_TERMINAL_HANDLE", "")
+    handle = os.environ.get("ORCA_TERMINAL_HANDLE", "")
+    if not (name and handle):
+        return name, handle
+    # The env handle can be stale: a session that ran `orca terminal create` may carry the
+    # new tab's handle, and handles are reused once a task closes. Trust it only when that
+    # terminal runs in the caller's own worktree; otherwise take the one terminal that does.
+    top = (
+        subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            # a hook or worktree may export these; they would answer for another repo
+            env={
+                k: v
+                for k, v in os.environ.items()
+                if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+            },
+        ).stdout.strip()
+        or os.getcwd()
+    )
+    ts = terminals(name)
+    if any(t["handle"] == handle and t.get("worktreePath") == top for t in ts):
+        return name, handle
+    here = [t for t in ts if t.get("connected") and t.get("worktreePath") == top]
+    fixed = here[0]["handle"] if len(here) == 1 else ""
+    print(
+        f"orca-peer: ORCA_TERMINAL_HANDLE {handle} does not run in {top}; "
+        + (
+            f"replying via {fixed}"
+            if fixed
+            else f"{len(here)} terminals here, pass --reply-to"
+        ),
+        file=sys.stderr,
+    )
+    return name, fixed
 
 
 def orca(instance: str, *args: str) -> dict:
