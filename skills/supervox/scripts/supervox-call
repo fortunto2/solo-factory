@@ -114,6 +114,11 @@ for _ in $(seq 1 40); do
     echo "stream:  $SV/live/current.jsonl"
     echo "panel:   $SV/live/summary.md"
     echo "attach:  tmux attach -t supervox-call"
+    # The 3 h cap and the idle stop end the recording, not the TUI: nobody is attached to
+    # close it, so it sat idle for 18 h on 17-18 Dec 2026. Close the session once the
+    # stream says stop (the line is written after the files are saved).
+    STREAM="$SV/live/$NOW"
+    nohup sh -c "while tmux has-session -t supervox-call 2>/dev/null && ! grep -q '\"type\":\"stop\"' '$STREAM'; do sleep 15; done; sleep 10; tmux kill-session -t supervox-call 2>/dev/null" >/dev/null 2>&1 &
     exit 0
   fi
   tmux has-session -t supervox-call 2>/dev/null || { echo "supervox exited at startup" >&2; exit 1; }
