@@ -11,7 +11,6 @@ import type {
   ViewLoop,
   Analytics,
   RawViewLoop,
-  RawRun,
   LastRun,
   MailGroup,
   MailList,
@@ -446,13 +445,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     const tags = ((await orca.storage.get('section.tabs')) as Record<string, string> | undefined) ?? {}
     await orca.storage.set('section.tabs', { ...tags, [terminalId]: section })
   }
+  // Every automation with its program and last five runs comes from `director loops` (harness-core
+  // reads Orca once, for the board and for this view); the panel only tags each with its sections.
   let loops: { at: number; list: ViewLoop[] } = { at: 0, list: [] }
   const allLoops = async (): Promise<ViewLoop[]> => {
     if (Date.now() - loops.at < 60_000) return loops.list
-    const r = await run('orca', ['automations', 'list', '--json'])
+    const r = await director(orca, 'loops', '5')
     try {
-      const d = JSON.parse(r.out) as { result: { automations?: RawViewLoop[] } | RawViewLoop[] }
-      const raw = Array.isArray(d.result) ? d.result : (d.result.automations ?? [])
+      const raw = JSON.parse(r.out) as RawViewLoop[]
       loops = {
         at: Date.now(),
         list: raw.map((a) => ({
@@ -463,8 +463,8 @@ export default function activate(orca: OrcaWorkerApi): void {
           nextRunAt: a.nextRunAt ?? null,
           sections: Object.keys(SECTION_PROMPT).filter((s) => SECTION_PROMPT[s].test(a.prompt)),
           bets: /analytics-loop/.test(a.prompt) ? 'analytics' : /feedback-loop/.test(a.prompt) ? 'life2film' : null,
-          // The file the prompt runs ("Program: <path>"), to read what the loop does.
-          program: /(\/[^\s]+\.md)\b/.exec(a.prompt)?.[1] ?? null
+          program: a.program,
+          runs: a.runs
         }))
       }
     } catch {
@@ -472,37 +472,20 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     return loops.list
   }
-  // A loop's last runs: what each said, what it cost, its Claude session to open.
-  const runsOf = async (id: string, limit: number): Promise<LastRun[]> => {
-    const r = await run('orca', ['automations', 'runs', '--id', id, '--limit', String(limit), '--json'])
-    try {
-      const d = JSON.parse(r.out) as { result: { runs?: RawRun[] } | RawRun[] }
-      return (Array.isArray(d.result) ? d.result : (d.result.runs ?? [])).map((x) => ({
-        status: x.status,
-        at: x.startedAt ?? x.createdAt,
-        output: x.outputSnapshot?.content?.slice(0, 8000) ?? '',
-        sessionId: x.usage?.providerSessionId ?? null,
-        workspaceId: x.workspaceId ?? null,
-        cost: x.usage?.estimatedCostUsd ?? null
-      }))
-    } catch {
-      return []
-    }
-  }
   // Every loop with its last five runs and the ledger of bets it keeps, if any; a minute's cache.
   let loopsCache: { at: number; value: ViewLoop[] } = { at: 0, value: [] }
   orca.panels.handle('loops.get', async () => {
     if (loopsCache.value.length && Date.now() - loopsCache.at < 60_000) return loopsCache.value
     const [all, snap] = await Promise.all([allLoops(), refresh(orca)])
     const tabs = new Map((snap.board?.runs ?? []).map((g) => [g.automation_id, g]))
-    const value = await Promise.all(all.map(async (l) => ({ ...l, runs: await runsOf(l.id, 5), open: tabs.get(l.id) ?? null })))
+    const value = all.map((l) => ({ ...l, open: tabs.get(l.id) ?? null }))
     loopsCache = { at: Date.now(), value }
     return value
   })
   orca.panels.handle('section.get', async ({ section }) => {
     try {
       const found = (await allLoops()).filter((l) => l.sections.includes(section))
-      const mine = await Promise.all(found.map(async (l) => ({ ...l, last: (await runsOf(l.id, 1))[0] })))
+      const mine = found.map((l) => ({ ...l, last: l.runs?.[0] }))
       const names = new Set(mine.map((l) => l.name))
       const runIds = new Set(mine.map((l) => l.last?.sessionId).filter(Boolean))
       const tags = ((await orca.storage.get('section.tabs')) as Record<string, string> | undefined) ?? {}

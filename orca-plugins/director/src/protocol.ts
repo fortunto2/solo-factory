@@ -342,7 +342,17 @@ export type ViewLoop = {
   /** Its run tabs still open in Orca, from the board, and how many of them are finished. */
   open?: RunGroup | null
 }
-export type RawViewLoop = { id: string; name: string; prompt: string; enabled: boolean; lastRunAt?: number; nextRunAt?: number }
+/** One row of `director loops`: an automation, the program file its prompt runs, its last runs. */
+export type RawViewLoop = {
+  id: string
+  name: string
+  prompt: string
+  enabled: boolean
+  lastRunAt?: number
+  nextRunAt?: number
+  program: string | null
+  runs: LastRun[]
+}
 /** A loop's last run: its status, when, what it answered, its Claude session and cost. */
 export type LastRun = {
   status: string
@@ -351,14 +361,6 @@ export type LastRun = {
   sessionId: string | null
   workspaceId: string | null
   cost: number | null
-}
-export type RawRun = {
-  status: string
-  startedAt?: number
-  createdAt: number
-  outputSnapshot?: { content?: string }
-  workspaceId?: string
-  usage?: { providerSessionId?: string; estimatedCostUsd?: number }
 }
 /** `director analytics`: the analytics loop's products, open hypotheses, hit rate and latest journal. */
 export type Analytics = {
