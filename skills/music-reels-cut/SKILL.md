@@ -11,6 +11,9 @@ metadata:
 
 # music-reels-cut
 
+> **Studio first.** If the machine has SuperDuper Studio (a `studio` skill, or `command -v studio`), start the job there:
+> it routes the film to its own commands, prices paid steps and logs what it could not do. This skill is the method for its part.
+
 Beat-synced vertical 1080x1920 mp4 from source footage and a music track. Cut density follows the
 song's real beats and phrases, not a guessed BPM.
 

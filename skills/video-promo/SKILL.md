@@ -12,6 +12,9 @@ argument-hint: "<project-name>"
 
 # /video-promo
 
+> **Studio first.** If the machine has SuperDuper Studio (a `studio` skill, or `command -v studio`), start the job there:
+> it routes the film to its own commands, prices paid steps and logs what it could not do. This skill is the method for its part.
+
 
 ## Choose the deliverable
 

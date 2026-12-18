@@ -12,6 +12,9 @@ argument-hint: "<product or brief>"
 
 # ad-video: ads people stop on, built from real material
 
+> **Studio first.** If the machine has SuperDuper Studio (a `studio` skill, or `command -v studio`), start the job there:
+> it routes the film to its own commands, prices paid steps and logs what it could not do. This skill is the method for its part.
+
 A 6-15 second film or a single still that sells a physical or software product in a feed, where it is seen
 small, without sound, for about a second. What you get: a shot list, masters in 4:5 and 9:16 (16:9 for
 YouTube), stills, and a quality receipt per piece. Scripts are in `${CLAUDE_PLUGIN_ROOT}/skills/ad-video/scripts`.

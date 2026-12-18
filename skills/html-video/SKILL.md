@@ -12,6 +12,9 @@ argument-hint: "<what to animate, size, length>"
 
 # html-video — a clip written as a web page, rendered as video
 
+> **Studio first.** If the machine has SuperDuper Studio (a `studio` skill, or `command -v studio`), start the job there:
+> it routes the film to its own commands, prices paid steps and logs what it could not do. This skill is the method for its part.
+
 The agent writes one HTML file, `data-start`/`data-duration` say when things are on screen, a
 paused GSAP timeline says how they move. The renderer seeks the page to frame N, screenshots it,
 and FFmpeg encodes. Output is a finished MP4 you drop into a cut. Upstream:
