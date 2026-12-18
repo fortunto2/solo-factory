@@ -61,6 +61,11 @@ jobs"), not by the case that prompted it.
 ## Gotchas
 
 - A title can match several sessions; pass the handle (`term_...`) then.
+- A terminal handle is reused once its task closes, so a reply sent to a finished worker
+  lands in an unrelated session. A worker sends with the lead's handle as the reply
+  address (`--reply-to <lead handle>`), and the peer answers the lead. Every reply line also
+  carries `--expect-worktree <path>`: `send` refuses when the handle now runs in another
+  worktree, and lists the live terminals instead of typing into a stranger's session.
 - `send` waits up to 20 s for the turn to start; a busy peer reads it on its next turn.
   `read` confirms it arrived.
 - Peers on another machine are out of scope: use Orca's pairing code

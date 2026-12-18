@@ -109,14 +109,44 @@ def cmd_list(a):
                 )
 
 
+def where(instance: str, handle: str) -> str:
+    """The worktree a terminal runs in: the guard that a handle still means the same session."""
+    return next(
+        (
+            t.get("worktreePath", "")
+            for t in terminals(instance)
+            if t["handle"] == handle
+        ),
+        "",
+    )
+
+
 def cmd_send(a):
     t = resolve(a.instance, a.to)
+    # A handle is reused once its task closes, so a reply address can outlive its session:
+    # refuse when the terminal now runs somewhere else than the address said.
+    if a.expect_worktree and t.get("worktreePath", "") != a.expect_worktree:
+        live = "\n".join(
+            f"  {x['handle']}  {x.get('title', '')[:50]}  {x.get('worktreePath', '')}"
+            for x in terminals(a.instance)
+            if x.get("connected")
+        )
+        sys.exit(
+            f"orca-peer: {t['handle']} now runs in {t.get('worktreePath') or '?'}, not "
+            f"{a.expect_worktree}: the session that wrote has closed. Live terminals in "
+            f"{a.instance}:\n{live}"
+        )
     mine, handle = me()
+    reply_to = (
+        a.reply_to or handle
+    )  # a worker names its lead, whose terminal outlives it
     text = a.text if a.text != "-" else sys.stdin.read()
-    if mine and handle and not a.no_reply:
+    if mine and reply_to and not a.no_reply:
+        wt = where(mine, reply_to)
+        guard = f" --expect-worktree '{wt}'" if wt else ""
         text = (
-            f"[orca-peer from {mine}/{handle}] {text.strip()}\n"
-            f'Reply with: python3 {SELF} send {mine} {handle} "<answer>"'
+            f"[orca-peer from {mine}/{handle or reply_to}] {text.strip()}\n"
+            f'Reply with: python3 {SELF} send {mine} {reply_to}{guard} "<answer>"'
         )
     res = orca(
         a.instance,
@@ -172,6 +202,18 @@ def main():
     )
     x.add_argument(
         "--no-reply", action="store_true", help="do not append the reply address"
+    )
+    x.add_argument(
+        "--reply-to",
+        "--from",
+        dest="reply_to",
+        default="",
+        help="handle replies go to (a worker passes its lead's); default: this terminal",
+    )
+    x.add_argument(
+        "--expect-worktree",
+        default="",
+        help="refuse unless the target terminal runs in this worktree (set in reply lines)",
     )
     x.set_defaults(f=cmd_send)
     x = s.add_parser("read", help="last lines of a peer terminal")
