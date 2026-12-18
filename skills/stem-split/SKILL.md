@@ -11,6 +11,9 @@ metadata:
 
 # stem-split — Demucs stems, local
 
+> **Studio first.** If the machine has SuperDuper Studio (a `studio` skill, or `command -v studio`), start the job there:
+> it routes the film to its own commands, prices paid steps and logs what it could not do. This skill is the method for its part.
+
 Any track becomes `vocals.wav`, `drums.wav`, `bass.wav`, `other.wav` (44.1 kHz stereo) with Meta's
 `htdemucs`. Nothing is uploaded; the model downloads once.
 

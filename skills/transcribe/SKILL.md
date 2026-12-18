@@ -11,6 +11,9 @@ metadata:
 
 # transcribe — local speech to text, GPU first
 
+> **Studio first.** If the machine has SuperDuper Studio (a `studio` skill, or `command -v studio`), start the job there:
+> it routes the film to its own commands, prices paid steps and logs what it could not do. This skill is the method for its part.
+
 Any ffmpeg-decodable file becomes `<name>.txt` (`[MM:SS] (lang) text`), `<name>.srt`, and on request
 `<name>.words.json` with per-word timings, the input a video edit needs. Audio never leaves the
 machine; the only network step is a one-time model download.

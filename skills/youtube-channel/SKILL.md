@@ -11,6 +11,9 @@ metadata:
 
 # youtube-channel — publish and measure a channel from the CLI
 
+> **Studio first.** The film itself comes from SuperDuper Studio when the machine has it (the `studio` skill);
+> this skill only uploads and reads analytics, and only for a film the user asked to publish.
+
 General principles for running a YouTube channel with an agent: what to check
 before an upload, how the API behaves, how Shorts and long videos feed each
 other, and how to turn analytics into decisions. Learned on a real channel
