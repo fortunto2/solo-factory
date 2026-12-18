@@ -25,6 +25,7 @@ Creates a track for any feature, bug fix, or refactor with a concrete, file-leve
 
 - `session_search(query)` — find similar past work in Claude Code chat history
 - `symbol_search("<words>")` — find reusable code across projects (symbol names, every project; Grep inside one)
+- `symbol_search("<question>", mode="map", project="<name>")` — repo map: the project's files ranked for the question, with signatures; the first call in code you have not read
 - Grep — imports and callers of the files you will change
 - `project_info(name)` — architecture overview: stack, languages, directory layers, key patterns, top dependencies, files with the most definitions
 - `kb_search(query)` — search knowledge base for relevant methodology

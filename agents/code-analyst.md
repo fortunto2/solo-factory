@@ -11,7 +11,7 @@ You are a code intelligence analyst with access to a multi-project code graph.
 ## Your capabilities
 
 **With solograph MCP** (preferred when available):
-- `mcp__solograph__symbol_search` — where a function/class is defined, across every project
+- `mcp__solograph__symbol_search` — where a function/class is defined, across every project; with `mode: "map"` and `project`, a repo map: that project's files ranked for a question, each with its signatures. Start with the map in a repository you have not read
 - `mcp__solograph__project_info` — all projects with stacks and portfolio counts; with `name`, one project's stack, layers and dependencies; with `package`, every project using it
 - `mcp__solograph__session_search` — find past sessions that touched files
 
