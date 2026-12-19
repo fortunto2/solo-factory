@@ -384,9 +384,13 @@ def candidates(
                 )
             )
 
-    # 3. the same bytes twice; 4. the same file name in two folders
+    # 3. the same bytes twice; 4. the same file name in two folders. A snapshot (`[repo] snapshots`, globs:
+    # an approved release kept with the files it was made from) is a copy on purpose and is left out.
+    frozen = [glob_re(g) for g in repo.get("snapshots", [])]
     by_hash, by_name = defaultdict(list), defaultdict(list)
     for f in files:
+        if any(rx.match(rel[f]) for rx in frozen):
+            continue
         if f.stat().st_size > 200:
             by_hash[hashlib.sha1(f.read_bytes()).hexdigest()].append(rel[f])
         if f.name not in (
