@@ -61,6 +61,7 @@ REPO = (
         or "."
     )
 )
+CODE = (".rs", ".py", ".swift", ".ts", ".tsx", ".js", ".kt", ".go")
 MEDIA = (".png", ".jpg", ".svg", ".m4a", ".wav", ".mp4", ".woff2")
 TEXT = {
     ".rs",
@@ -205,6 +206,48 @@ def fixed(
         if state != "ok":
             lines += [f"                   {u}" for u in uses]
     return lines, names
+
+
+def long_functions(files: list[Path], repo: dict) -> list[str]:
+    """`[repo] fn_lines`: no Rust function runs longer (from its `fn` line to the closing brace at the
+    same indent). One recorded in `[repo] long` ("<file>::<name>" = lines) is known debt: it may only
+    shrink. Rust only: the end of a function is found by indent, which rustfmt guarantees."""
+    limit = repo.get("fn_lines")
+    if not limit:
+        return []
+    known, seen, out = repo.get("long", {}), set(), []
+    for f in files:
+        if f.suffix != ".rs":
+            continue
+        rel = f.relative_to(REPO).as_posix()
+        lines = f.read_text(errors="ignore").split("\n")
+        i = 0
+        while i < len(lines):
+            m = re.match(r"^(\s*)(?:pub(?:\([a-z]+\))? )?(?:async )?fn (\w+)", lines[i])
+            if m:
+                end = next(
+                    (j for j in range(i, len(lines)) if lines[j] == m.group(1) + "}"), i
+                )
+                key, n = f"{rel}::{m.group(2)}", end - i
+                if n > limit:
+                    seen.add(key)
+                    if key not in known:
+                        out.append(
+                            f"{'LONG FUNCTION':16} {rel}:{i + 1} `{m.group(2)}` is {n} lines (at most {limit}): split it"
+                        )
+                    elif n != known[key]:
+                        state = "NEW COPY" if n > known[key] else "LOWER THE NUMBER"
+                        out.append(
+                            f"{state:16} {key} is {n} lines (recorded {known[key]})"
+                        )
+                i = end
+            i += 1
+    out += [
+        f"{'LOWER THE NUMBER':16} {k} is under {limit} lines now: drop it from `[repo] long`"
+        for k in known
+        if k not in seen
+    ]
+    return out or [f"{'ok':16} no function over {limit} lines"]
 
 
 def copies(rules: list[dict]) -> tuple[list[str], set[str]]:
@@ -456,6 +499,9 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
     banned, flat = repo.get("banned", {}), repo.get("flat", 30)
     theirs = [glob_re(g) for g in repo.get("theirs", [])]
     deep, docs_deep = repo.get("deep", 8), repo.get("docs_deep", 3)
+    file_lines = repo.get(
+        "file_lines", 0
+    )  # no module of ours runs longer; 0 = not checked
     pats = [(glob_re(p["glob"]), p) for p in places]
     taken: list[list[Path]] = [[] for _ in pats]
     bad, soft = [], []
@@ -498,6 +544,12 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
             bad.append(
                 f"NO SIDECAR  {r}: files in `{p['glob']}` carry a `{side}` beside them"
             )
+        if file_lines and p["whose"] != "foreign" and f.suffix in CODE:
+            n = f.read_text(errors="ignore").count("\n")
+            if n > file_lines:
+                bad.append(
+                    f"LONG FILE  {r}: {n} lines (at most {file_lines}): split the module"
+                )
         if p["whose"] == "foreign":
             foreign.add(f)
         else:
@@ -598,8 +650,16 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
         and f.parent / f.stem != REPO / CONFIG.with_suffix("")
     )
     for f in ours:
-        if f.suffix in MEDIA and not any(
-            k in words for k in (f.name, re.sub(r"-(dark|light|\d{3,4})$", "", f.stem))
+        if (
+            f.suffix in MEDIA
+            and not any(
+                k in words
+                for k in (
+                    f.name,
+                    re.sub(r"-(dark|light|\d{3,4})$", "", f.stem),
+                    f"{f.parent.name}/*{f.suffix}",  # a folder read as a set: `patterns/*.svg`
+                )
+            )
         ):
             bad.append(
                 f"NO READER  {f.relative_to(REPO).as_posix()}: no file names it; say where it is shown, or it is not part of the tree"
@@ -654,6 +714,7 @@ def selftest(config: dict) -> int:
         "zz-selftest-silent/qq7x.md": "READER SILENT",
         "zz-selftest-map.md": "GONE PATH",
         "zz-selftest-empty/": "EMPTY FOLDER",
+        "zz-selftest-kind/long.py": "LONG FILE",
     }
     trial = dict(config)
     trial["place"] = [
@@ -661,7 +722,7 @@ def selftest(config: dict) -> int:
             "glob": "zz-selftest-kind/*",
             "who": "selftest",
             "whose": "tool",
-            "ext": [".md"],
+            "ext": [".md", ".py"],
         },
         {
             "glob": "zz-selftest-reader/*",
@@ -679,6 +740,7 @@ def selftest(config: dict) -> int:
     ] + config["place"]
     trial["repo"] = dict(
         config.get("repo", {}),
+        file_lines=30,
         maps=[*config.get("repo", {}).get("maps", []), "zz-selftest-map.md"],
     )
     made: list[Path] = []
@@ -701,7 +763,7 @@ def selftest(config: dict) -> int:
             if rel.endswith("/"):
                 p.mkdir()
             else:
-                p.write_text("selftest\n")
+                p.write_text("selftest\n" * (40 if p.name == "long.py" else 1))
             made.append(p)
         top = next(
             f.relative_to(REPO).parts[0]
@@ -848,6 +910,7 @@ def main() -> int:
     lines, known = fixed(files, config.get("owned", []), config.get("repo", {}))
     more, kept = copies(config.get("copy", []))
     lines += more + (prose(files, config["cyrillic"]) if "cyrillic" in config else [])
+    lines += long_functions(files, config.get("repo", {}))
     # another party's files (place `whose = "foreign"`) are not ours to tidy: they stay out of the suspicions
     foreign = [glob_re(p["glob"]) for p in config["place"] if p["whose"] == "foreign"]
     unplaced, odd = tree(files, config)
