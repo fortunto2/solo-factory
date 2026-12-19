@@ -122,6 +122,9 @@ def cmd_top(_: argparse.Namespace) -> None:
         quota = float(load(b).get("threads", 0))
         out = sh(b, TOP_PROBE, check=False)
         procs = []
+        cpu = mem = (
+            "no answer"  # a box that is down or unreachable must not stop the listing
+        )
         for line in out.splitlines():
             f = line.split()
             if f[:1] == ["cpu"]:
