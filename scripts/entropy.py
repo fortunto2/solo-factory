@@ -507,6 +507,7 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
     bad, soft = [], []
     by_dir: dict[str, list[str]] = defaultdict(list)
     foreign: set[Path] = set()
+    place_of: dict[Path, dict] = {}
     for f in files:
         r = f.relative_to(REPO).as_posix()
         i = next((i for i, (rx, _) in enumerate(pats) if rx.match(r)), None)
@@ -517,6 +518,7 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
             continue
         taken[i].append(f)
         p = pats[i][1]
+        place_of[f] = p
         kind = (
             ".env"
             if f.name.startswith(".env") and f.name != ".env.example"
@@ -573,17 +575,64 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
             if f != reader
             and not any(k in text for k in (f.name, f.stem, f.parent.name))
         ]
-    # a folder with no file git would take: left behind by a move, or made and never filled
+    # a folder with no file at all: left behind by a move, or made and never filled. What git ignores
+    # (build output, caches) is not walked: it is not part of the tree.
     skip = {".git", *repo.get("skip_folders", [])}
-    for d in sorted(p for p in REPO.rglob("*") if p.is_dir() and not p.is_symlink()):
-        r = d.relative_to(REPO).as_posix()
-        if skip & set(r.split("/")):
-            continue
-        if not any(x.startswith(r + "/") for x in rels) and not any(
-            x.is_file() for x in d.rglob("*")
-        ):
-            bad.append(f"EMPTY FOLDER  {r}/: nothing in it; remove it")
-    bad += [f"LINK  {r}: a link is not tracked here" for r in LINKS.get(REPO, [])]
+    cmd = [
+        "git",
+        "-C",
+        str(REPO),
+        "ls-files",
+        "-z",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--directory",
+    ]
+    listed_ignored = subprocess.run(
+        cmd, check=False, capture_output=True, text=True, env=GIT_ENV
+    ).stdout
+    ignored = {x.rstrip("/") for x in listed_ignored.split("\0") if x.endswith("/")}
+    seen, filled = [], set()
+    for root, dirs, names in os.walk(REPO):
+        r = Path(root).relative_to(REPO).as_posix()
+        here = "" if r == "." else r + "/"
+        dirs[:] = [
+            d
+            for d in dirs
+            if d not in skip
+            and here + d not in ignored
+            and not (Path(root) / d).is_symlink()
+            and not (
+                Path(root) / d / ".git"
+            ).exists()  # another repository (a submodule) keeps its own order
+        ]
+        if here:
+            seen.append(r)
+            if names:
+                filled.update([r, *(str(a) for a in Path(r).parents)])
+    empty = [r for r in sorted(seen) if r not in filled]
+    if empty:
+        cmd = ["git", "-C", str(REPO), "check-ignore", "--stdin"]
+        gone = subprocess.run(
+            cmd,
+            check=False,
+            input="\n".join(e + "/" for e in empty),
+            capture_output=True,
+            text=True,
+            env=GIT_ENV,
+        ).stdout
+        bad += [
+            f"EMPTY FOLDER  {r}/: nothing in it; remove it"
+            for r in empty
+            if r + "/" not in gone.split("\n")
+        ]
+    # a link git would take is refused unless the repo names it (`[repo] links`: one file under several names)
+    bad += [
+        f"LINK  {r}: a link is not tracked here (name it in `[repo] links` if it is meant)"
+        for r in LINKS.get(REPO, [])
+        if r not in repo.get("links", [])
+    ]
     bad += [
         f"EMPTY PLACE  `{p['glob']}` takes no file: drop the rule"
         for got, (_, p) in zip(taken, pats, strict=False)
@@ -644,7 +693,7 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
     words = "".join(
         f.read_text(errors="ignore")
         for f in ours
-        if f.suffix in TEXT
+        if f.suffix in TEXT | set(repo.get("text", []))
         and f.suffix
         and f.stat().st_size < 400_000
         and f.parent / f.stem != REPO / CONFIG.with_suffix("")
@@ -658,6 +707,9 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
                     f.name,
                     re.sub(r"-(dark|light|\d{3,4})$", "", f.stem),
                     f"{f.parent.name}/*{f.suffix}",  # a folder read as a set: `patterns/*.svg`
+                    place_of[f].get(
+                        "named_as", "\0"
+                    ),  # or the words the place says name its set
                 )
             )
         ):
