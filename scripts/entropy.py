@@ -429,7 +429,18 @@ def gone_paths(
                 and not (REPO / name).exists()
             ):
                 out.append((i, name))
-    return out
+    if not out:
+        return out
+    # a path git ignores (a local config, a build output) is there on one machine and not on another:
+    # the answer must not depend on the checkout
+    names = "\n".join(n for _, n in out)
+    cmd = ["git", "-C", str(REPO), "check-ignore", "--stdin"]
+    ignored = set(
+        subprocess.run(
+            cmd, input=names, capture_output=True, text=True, env=GIT_ENV
+        ).stdout.split("\n")
+    )
+    return [(i, n) for i, n in out if n not in ignored]
 
 
 def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
