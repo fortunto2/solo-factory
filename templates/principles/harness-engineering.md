@@ -130,6 +130,25 @@ Rules of the sensor itself, each paid for once:
   after every run and real changes hide in the noise.
 - **Chain with `&&`**: test, then commit, then merge. A `;` chain merged a broken build.
 
+#### Generated output: day first, one latest, the rest archived
+
+A tool that writes results (renders, exports, reports, builds) writes them where the newest is found without
+searching, because a flat output folder of `<name>.mp4` and `<name>-v2` copies becomes a pile nobody can read:
+- **Group by task**, the brief or job a result answers, not by each attempt's own name: five tries at one
+  brief are one folder, not five that look like five projects. The task is a field the result's spec carries;
+  without one, the root of its id.
+- **The day goes first** in the task folder (the day it began) and in each file (`<date>-<NNN>-<name>`), so a
+  plain listing is the timeline and the counter says which came last.
+- **One stable link to the newest** (`latest.<ext>`) in each task folder; a run that changed nothing is not a
+  new number.
+- **Approved results live apart** (their own folder, hashed, never replaced); working files are cleaned from the
+  approved ones only.
+- **Archive instead of delete**: one command keeps the newest one or two tasks with their latest result and moves
+  everything else to `archive/<date>/`, for a person to take back or delete by hand.
+- **The writer checks its own folder.** Output folders are git-ignored, so the tree sensor never sees them: the
+  tool that writes them names a result outside its task folder or a stray file in one, on every run, and one
+  command moves the old layout in.
+
 Prior art, for the parts worth borrowing: architecture fitness functions (Ford, Parsons, Kua), ArchUnit /
 import-linter / dependency-cruiser (who may import whom), ls-lint (names and places), knip and cargo-machete
 (what nobody reads), jscpd (copies), Betterer and other ratchets (a count that may only fall), CODEOWNERS (whose).
