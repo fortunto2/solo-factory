@@ -109,6 +109,14 @@ test and by the pre-commit hook, with a data file beside it and three masks:
   twice, a path in a doc that is gone, a file nobody names). Never a failure: the top of the list is where the
   next cleanup starts.
 
+The script is `scripts/entropy.py` in this repository and knows no repository: everything about one is its data
+file, `scripts/entropy.toml`. To adopt it, copy the script into the repo's `scripts/`, run `--init` (one place per
+top-level name, which passes at once), then narrow each `**` and answer each `?`. `--check` is what the test, the
+pre-commit hook and the stop gate run; `--explain <path>` says which place takes a path and which rules judge it;
+`--selftest` plants each disorder. Two columns are checked where the data says how: `reader` (the code that must
+exist and name each file of a place) and `ext` (the only kinds a place takes). The count of suspicions is recorded
+and a rise fails until someone has looked.
+
 Five questions before a file, folder, entity or command is added or moved: who owns this concept already; who
 reads it; whose is it; is there a second copy or a second name; would I find it by guessing the path. No answer
 at once is the finding.
