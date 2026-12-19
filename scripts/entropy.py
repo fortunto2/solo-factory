@@ -519,6 +519,8 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
         config.get("crowded", []),
     )
     repo = config.get("repo", {})
+    # kept as made: neither depth nor crowding judged
+    written = tuple(repo.get("as_written", []))
     banned, flat = repo.get("banned", {}), repo.get("flat", 30)
     theirs = [glob_re(g) for g in repo.get("theirs", [])]
     deep, docs_deep = repo.get("deep", 8), repo.get("docs_deep", 3)
@@ -551,7 +553,9 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
             bad.append(
                 f"NOT IN GIT  {r}: {banned[kind]} does not enter this repository"
             )
-        if r.count("/") > deep or (r.startswith("docs/") and r.count("/") > docs_deep):
+        if (
+            r.count("/") > deep or (r.startswith("docs/") and r.count("/") > docs_deep)
+        ) and not (written and r.startswith(written)):
             bad.append(
                 f"TOO DEEP  {r}: docs go {docs_deep} folders down at most, anything else {deep}"
             )
@@ -743,7 +747,10 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
             )
     bad = sorted(set(bad))
     over = {c["dir"]: c["allowed"] for c in crowded}
+    # material kept as it was written (`[repo] as_written`) keeps its own folders, however full
     for d, names in by_dir.items():
+        if written and (d + "/").startswith(written):
+            continue
         if len(names) > over.get(d, flat):
             bad.append(
                 f"CROWDED  {d}/: {len(names)} files in one flat folder (at most {over.get(d, flat)}): group them by what they do"
