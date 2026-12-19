@@ -20,7 +20,7 @@ TREE        every file git would take has a named place (`place`), with who read
     python3 scripts/entropy.py --init             a first data file for a repository that has none
     python3 scripts/entropy.py --top 60 [--also <dir>]   more candidates; --also adds a folder (a space)
 
-The script knows no repository: everything about this one is `scripts/entropy.toml` (`[repo]`, `place`, ...).
+The script knows no repository: everything about this one is its data file (`entropy.toml` or `scripts/entropy.toml`) (`[repo]`, `place`, ...).
 
 Python because it is glue over `git ls-files` and regexes on about a thousand small files (under a second).
 """
@@ -45,12 +45,26 @@ GIT_ENV = {
     if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
 }
 
-# The repo is the one this script sits in (`scripts/`), or, run from the harness's copy, the checkout we are in.
+# The data file is `entropy.toml` at the repository's root, or `scripts/entropy.toml` beside a copy of this
+# script. The repo is the one this script sits in (`scripts/`), or, run from elsewhere (the canonical copy, a
+# hook), the checkout we are in.
 HERE = Path(__file__).resolve().parent.parent
-CONFIG = Path("scripts/entropy.toml")
+
+
+def data_file(root: Path) -> Path | None:
+    return next(
+        (
+            c
+            for c in (Path("entropy.toml"), Path("scripts/entropy.toml"))
+            if (root / c).is_file()
+        ),
+        None,
+    )
+
+
 REPO = (
     HERE
-    if (HERE / CONFIG).is_file()
+    if data_file(HERE)
     else Path(
         subprocess.run(
             ["git", "rev-parse", "--show-toplevel"],
@@ -60,6 +74,11 @@ REPO = (
         ).stdout.strip()
         or "."
     )
+)
+CONFIG = data_file(REPO) or (
+    Path("scripts/entropy.toml")
+    if (REPO / "scripts").is_dir()
+    else Path("entropy.toml")
 )
 CODE = (".rs", ".py", ".swift", ".ts", ".tsx", ".js", ".kt", ".go")
 MEDIA = (".png", ".jpg", ".svg", ".m4a", ".wav", ".mp4", ".woff2")
@@ -597,6 +616,8 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
     for root, dirs, names in os.walk(REPO):
         r = Path(root).relative_to(REPO).as_posix()
         here = "" if r == "." else r + "/"
+        # a link to a folder is content: os.walk lists it with the folders, and it is not walked
+        linked = any((Path(root) / d).is_symlink() for d in dirs)
         dirs[:] = [
             d
             for d in dirs
@@ -609,7 +630,7 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
         ]
         if here:
             seen.append(r)
-            if names:
+            if names or linked:
                 filled.update([r, *(str(a) for a in Path(r).parents)])
     empty = [r for r in sorted(seen) if r not in filled]
     if empty:
