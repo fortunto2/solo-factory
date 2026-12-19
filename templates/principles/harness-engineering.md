@@ -94,6 +94,38 @@ measure is how often a human has to ask for simplification: it must fall. If it 
 
 OpenAI: previously 20% of time (Fridays) went to manual cleanup of "AI slop." Doesn't scale.
 
+#### The structure sensor: order is checked, not remembered
+
+A rule about where things live holds only while a command can fail on it. One script per repository, run by a
+test and by the pre-commit hook, with a data file beside it and three masks:
+
+- **Tree**: every file, tracked or new, matches a named place (glob, who reads it, whose it is). Refused: a file
+  no place takes, a place a move left empty, an empty folder, a missing sidecar, a folder without its manifest, a
+  document its map does not list, a banned kind (renders, env files, a second config format), a tracked link.
+  A new folder is one line in the data file, written after the questions below.
+- **Fixed** (a ratchet): a contract's name, the code that owns it, and how many times it is still typed elsewhere.
+  The count may only fall; a new copy fails the test. Debt is recorded, never hidden and never grown.
+- **Candidates**: ranked suspicions (a literal in several modules, two lists with the same items, the same bytes
+  twice, a path in a doc that is gone, a file nobody names). Never a failure: the top of the list is where the
+  next cleanup starts.
+
+Five questions before a file, folder, entity or command is added or moved: who owns this concept already; who
+reads it; whose is it; is there a second copy or a second name; would I find it by guessing the path. No answer
+at once is the finding.
+
+Rules of the sensor itself, each paid for once:
+- **A rule ships with a plant.** The script has a self-test that plants each disorder and expects its refusal by
+  name. A rule matched by substring let an unlisted file through for a day while its commit said "seen failing".
+- **Match whole names**, never substrings; read untracked files too, or the check passes until the commit.
+- **Another party's files are named as foreign**, not exempted silently: the place says whose they are.
+- **A test changes no tracked file.** Measurements are written on request (`UPDATE_X=1`), or the tree is dirty
+  after every run and real changes hide in the noise.
+- **Chain with `&&`**: test, then commit, then merge. A `;` chain merged a broken build.
+
+Prior art, for the parts worth borrowing: architecture fitness functions (Ford, Parsons, Kua), ArchUnit /
+import-linter / dependency-cruiser (who may import whom), ls-lint (names and places), knip and cargo-machete
+(what nobody reads), jscpd (copies), Betterer and other ratchets (a count that may only fall), CODEOWNERS (whose).
+
 ---
 
 ## Feedback Loops — the agent's only ground truth
