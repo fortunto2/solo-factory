@@ -145,6 +145,9 @@ searching, because a flat output folder of `<name>.mp4` and `<name>-v2` copies b
   approved ones only.
 - **Archive instead of delete**: one command keeps the newest one or two tasks with their latest result and moves
   everything else to `archive/<date>/`, for a person to take back or delete by hand.
+- **Master and delivery are two specs.** What every result is made at (frame rate, loudness, sample rate) is
+  one constant in the core; what each destination takes (size, bitrate, its own loudness) is one table in
+  the exporter. Neither is typed into a command string, and the sensor's ratchet counts the literal at 0.
 - **The writer checks its own folder.** Output folders are git-ignored, so the tree sensor never sees them: the
   tool that writes them names a result outside its task folder or a stray file in one, on every run, and one
   command moves the old layout in.
