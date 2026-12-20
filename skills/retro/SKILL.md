@@ -163,6 +163,10 @@ For each track directory in `docs/plan-done/` and `docs/plan/`:
    - Check for SHA annotations (`<!-- sha:... -->`)
    - Calculate: `tasks_done = checked / total * 100`
 
+2b. **Read the ledger** (`docs/plan/<track>/ledger.jsonl`, when the spec has a Loop): turns,
+   kept / reverted, hypotheses that held, times the evaluator was changed, stalls (three flat
+   turns). A track that never measured a baseline is a process defect, not a track defect.
+
 3. **Compile per-track summary:**
    - Track ID, criteria met %, tasks done %, has SHAs
 
