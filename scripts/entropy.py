@@ -303,6 +303,9 @@ def long_functions(files: list[Path], repo: dict) -> list[str]:
             continue
         rel = f.relative_to(REPO).as_posix()
         lines = f.read_text(errors="ignore").split("\n")
+        names: dict[str, int] = defaultdict(
+            int
+        )  # a second `fn run` in one file (a method) is `run#2`
         i = 0
         while i < len(lines):
             m = re.match(r"^(\s*)(?:pub(?:\([a-z]+\))? )?(?:async )?fn (\w+)", lines[i])
@@ -310,12 +313,17 @@ def long_functions(files: list[Path], repo: dict) -> list[str]:
                 end = next(
                     (j for j in range(i, len(lines)) if lines[j] == m.group(1) + "}"), i
                 )
-                key, n = f"{rel}::{m.group(2)}", end - i
+                names[m.group(2)] += 1
+                nth = names[m.group(2)]
+                key, n = (
+                    f"{rel}::{m.group(2)}" + (f"#{nth}" if nth > 1 else ""),
+                    end - i,
+                )
                 if n > limit:
                     seen.add(key)
                     if key not in known:
                         out.append(
-                            f"{'LONG FUNCTION':16} {rel}:{i + 1} `{m.group(2)}` is {n} lines (at most {limit}): split it"
+                            f"{'LONG FUNCTION':16} {rel}:{i + 1} `{key.split('::')[1]}` is {n} lines (at most {limit}): split it"
                         )
                     elif n != known[key]:
                         state = "NEW COPY" if n > known[key] else "LOWER THE NUMBER"
@@ -944,6 +952,15 @@ def selftest(config: dict) -> int:
             "skip_folders": ["zz-selftest-base-only"],
         },
     }
+    # two functions of one name in one file are two debts, not one key written twice
+    two = REPO / "zz-selftest-two.rs"
+    two.write_text(("fn run() {\n" + "    x;\n" * 3 + "}\n") * 2)
+    said = long_functions([two], {"fn_lines": 2})
+    two.unlink()
+    keyed = (
+        len({re.sub(r"^.*`(\S+)`.*$", r"\1", x) for x in said if "LONG FUNCTION" in x})
+        == 2
+    )
     kept = len(OVERRIDES)
     trial = merge(base, trial)
     del OVERRIDES[kept:]
@@ -996,6 +1013,7 @@ def selftest(config: dict) -> int:
             if not any(b.startswith(label) and named(rel, label) in b for b in bad)
         ]
         missed += ["a base list item was dropped by the merge"] * (not merged_ok)
+        missed += ["two functions of one name share a debt key"] * (not keyed)
         missed += [
             f"{what} was not refused" if "optional" not in what else f"{what}"
             for what, ok in (
@@ -1144,7 +1162,7 @@ def init() -> int:
         and (n := (REPO / r).read_text(errors="ignore").count("\n")) > limit
     ]
     for line in long_functions([REPO / r for r in files], {**base["repo"], "long": {}}):
-        if m := re.match(r"LONG FUNCTION\s+(\S+):\d+ `(\w+)` is (\d+) lines", line):
+        if m := re.match(r"LONG FUNCTION\s+(\S+):\d+ `([\w#]+)` is (\d+) lines", line):
             long.append(f'"{m[1]}::{m[2]}" = {m[3]}')
     ext = (
         base_copy.relative_to((REPO / CONFIG).parent)
