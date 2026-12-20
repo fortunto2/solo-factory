@@ -27,6 +27,7 @@ Python because it is glue over `git ls-files` and regexes on about a thousand sm
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -1070,6 +1071,9 @@ def init() -> int:
     base = load(base_copy) if base_copy.is_file() else {"place": [], "repo": {}}
     taken = [glob_re(p["glob"]) for p in base["place"]]
     files = [f.relative_to(REPO).as_posix() for f in tracked(REPO)]
+    files += [CONFIG.as_posix()] * (
+        CONFIG.as_posix() not in files
+    )  # the file being written is one of them
     tops: dict[str, bool] = {}
     for r in files:
         if not any(rx.match(r) for rx in taken):
@@ -1082,8 +1086,12 @@ def init() -> int:
     ]
     flat, limit = base["repo"].get("flat", 30), base["repo"].get("file_lines", 0)
     by_dir: dict[str, int] = defaultdict(int)
+    foreign = [glob_re(p["glob"]) for p in base["place"] if p["whose"] == "foreign"]
     for r in files:
-        by_dir[str(Path(r).parent)] += 1
+        if not any(
+            rx.match(r) for rx in foreign
+        ):  # another party's files do not crowd a folder of ours
+            by_dir[str(Path(r).parent)] += 1
     crowded = [
         f'{{ dir = "{d}", allowed = {n} }}'
         for d, n in sorted(by_dir.items())
@@ -1115,6 +1123,11 @@ def init() -> int:
         + "\n".join(sorted(rows, key=lambda r: "**" in r))
         + "\n]\nfolder = []\nlisted = []\n"
         + f"crowded = [{', '.join(crowded)}]\nowned = []\n\n[repo]\nmaps = []\n"
+        + (
+            f"links = {json.dumps(sorted(LINKS[REPO]))}   # links git tracks today: name why, or remove them\n"
+            if LINKS.get(REPO)
+            else ""
+        )
         + (
             "\n[repo.long]   # modules over the line limit today: debt that may not grow\n"
             + "\n".join(long)

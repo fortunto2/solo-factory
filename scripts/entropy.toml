@@ -1,0 +1,55 @@
+# The structure sensor's data (scripts/entropy.py). First match wins: narrow each `**`, answer each `?`.
+extends = "../templates/entropy-base.toml"   # the shared base: what every repository holds; only this repository's own rules below
+
+place = [
+  { glob = ".claude-plugin/*.json", who = "Claude Code's plugin loader (manifest, marketplace)", whose = "engine" },
+  { glob = ".shellcheckrc", who = "shellcheck (pre-commit)", whose = "tool" },
+  { glob = "CHANGELOG.md", who = "people and the release check (scripts/check-version)", whose = "docs" },
+  { glob = "THIRD-PARTY.md", who = "people: licences of vendored pieces", whose = "docs" },
+  { glob = "Makefile", who = "a person or an agent: make help", whose = "tool" },
+  { glob = "pyproject.toml", who = "uv, ruff, ty", whose = "tool" },
+  { glob = "uv.lock", who = "uv", whose = "tool" },
+  { glob = "_work/*.md", who = "nobody: a session's scratch that entered git (a candidate to remove)", whose = "tool" },
+  { glob = "agents/*.md", who = "Claude Code: the plugin's agents (CLAUDE.md lists them)", whose = "engine" },
+  { glob = "commands/*.md", who = "Claude Code: orchestrator commands (CLAUDE.md table)", whose = "engine" },
+  { glob = "docs/*.md", who = "people and agents, named from CLAUDE.md and rules/", whose = "docs" },
+  { glob = "fixtures/classification/**", who = "scripts/check-fixtures: inputs broken on purpose", whose = "example" },
+  { glob = "hooks/hooks.json", who = "Claude Code: the plugin's hook table", whose = "engine" },
+  { glob = "hooks/*", who = "Claude Code hooks, through hooks/hooks.json", whose = "engine", ext = [".py", ".sh"] },
+  { glob = "orca-plugins/director/**", who = "Orca: the Director panel plugin (its own CLAUDE.md and check.sh)", whose = "engine" },
+  { glob = "plugins/mail-auth/**", who = "a second, single-skill plugin (mail-auth) for its own marketplace entry", whose = "engine" },
+  { glob = "rules/*.md", who = "every Claude Code session, linked into ~/.claude/rules by make plugin-link", whose = "engine" },
+  { glob = "scripts/chiptune/*", who = "skills that make chiptune music, as a set", whose = "engine" },
+  { glob = "scripts/*", who = "make targets, hooks and skills (pipeline launchers, sensors, release checks)", whose = "tool" },
+  { glob = "skills/*/SKILL.md", who = "Claude Code: one skill each (invoked as solo:<name>)", whose = "engine" },
+  { glob = "skills/*/references/**", who = "the skill's SKILL.md, on demand", whose = "engine" },
+  { glob = "skills/*/scripts/**", who = "the skill's SKILL.md: commands it runs", whose = "engine" },
+  { glob = "skills/*/tests/**", who = "the skill's own tests (tests/*.bats or pytest)", whose = "engine" },
+  { glob = "skills/*/assets/*", who = "the skill's SKILL.md: a template it copies", whose = "engine" },
+  { glob = "skills/*/agents/openai.yaml", who = "Codex: the skill's agent card, in Codex's format", whose = "foreign" },
+  { glob = "templates/entropy-base.toml", who = "every repository's scripts/entropy.toml (extends), copied as the same bytes", whose = "engine" },
+  { glob = "templates/principles/agent-tool-design/**", who = "people reading the principles: a guide shaped as a skill, not loaded as one", whose = "docs" },
+  { glob = "templates/principles/*", who = "rules, skills and projects' 1-methodology links", whose = "docs" },
+  { glob = "templates/stacks/*", who = "/scaffold and /setup: one stack per file", whose = "engine" },
+  { glob = "templates/tv-channels/*.toml", who = "the tv-channel skills", whose = "engine" },
+  { glob = "templates/*", who = "skills that copy a template (mcp bundle, defaults)", whose = "engine" },
+  { glob = "tests/*", who = "bats and pytest, run by pre-commit and make test", whose = "engine", ext = [".bats", ".bash", ".py"] },
+  { glob = "tools/approve/*", who = "a person building the approve helper (its README)", whose = "tool" },
+  { glob = "workflows/*", who = "Claude Code's Workflow tool (saved workflows)", whose = "engine" },
+]
+folder = []
+listed = []
+# scripts/ and tests/ are flat on purpose today (make and pre-commit name them by path); the counts may only fall
+crowded = [{ dir = "scripts", allowed = 37 }, { dir = "tests", allowed = 45 }]
+owned = []
+
+[repo]
+maps = []   # CLAUDE.md names paths inside the projects the plugin serves (docs/evolution.md), so it is no map of this tree
+links = ["plugins/mail-auth/skills/mail-auth-check", "solo"]   # links git tracks today: name why, or remove them
+
+[repo.long]   # modules over the line limit today: debt that may not grow
+"orca-plugins/director/src/worker.ts" = 1050
+"scripts/entropy.py" = 1226
+"scripts/memory_map.py" = 1013
+"skills/kindle/scripts/kindle.py" = 1272
+"skills/mirror/scripts/mirror_collect.py" = 1312
