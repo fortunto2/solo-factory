@@ -4,7 +4,7 @@ description: Use when "scaffold project", "create new project", "start new app",
 license: MIT
 metadata:
   author: fortunto2
-  version: "1.5.1"
+  version: "1.6.0"
   openclaw:
     emoji: "🏗️"
 allowed-tools: Read, Grep, Bash, Glob, Write, Edit, AskUserQuestion, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__solograph__kb_search, mcp__solograph__project_info, mcp__solograph__symbol_search
@@ -177,6 +177,27 @@ Scaffold a complete project from PRD + stack template. Creates directory structu
      gate runs it every turn. Prove it once: plant `p-[13px]` (or a literal `Color(red:)`), see it red.
    - CLAUDE.md gets one line: UI work reads `DESIGN.md` first, tokens only, a mockup before a visible change.
 
+10b. **Structure sensor: every project, any stack** (`templates/principles/harness-engineering.md`, "a sensor,
+   not a habit"). Every file has a named place, copied facts may only fall, ranked suspicions say where to look.
+   ```bash
+   cd <projects_dir>/<name> && mkdir -p scripts
+   cp "${CLAUDE_PLUGIN_ROOT}/scripts/entropy.py" scripts/                    # same bytes as the plugin's
+   cp "${CLAUDE_PLUGIN_ROOT}/templates/entropy-base.toml" scripts/           # the shared base
+   python3 scripts/entropy.py --init        # scripts/entropy.toml: `extends` the base, one place per top name
+   ```
+   Then answer every `"?"` in `scripts/entropy.toml` from the stack you just laid out: who reads each folder
+   (a build tool, a test runner, a person) and whose it is (engine, docs, tool, example, data, foreign);
+   narrow each `**` to the folders the stack template names. Only this project's rules go there; the
+   limits (150-line functions, 1000-line modules), required `CLAUDE.md`, banned secret kinds come from the base.
+   Wire `python3 scripts/entropy.py --check` into the gates that already run, adding no command for the person:
+   - `.solo-verify` holds ONE command run without a shell: alone, `python3 scripts/entropy.py --check`; with
+     the design gate, `sh -c '<design gate> && python3 scripts/entropy.py --check'` (never `out=$(...)`).
+   - pre-commit: a `repo: local` hook (`language: system`, `pass_filenames: false`, `always_run: true`) in
+     `.pre-commit-config.yaml` if the stack uses pre-commit; otherwise `.githooks/pre-commit` with that line
+     and `git config core.hooksPath .githooks` (husky/lefthook stacks: add the line to their hook).
+   - CLAUDE.md gets one line: a new file or folder gets its place in `scripts/entropy.toml` first.
+   Do not record a `[suspicions]` number: the candidate count is read by a weekly census, not the gate.
+
 11. **Generate README.md** — project name, description, prerequisites, setup, run/test/deploy.
 
 12. **Generate .gitignore** — stack-specific patterns.
@@ -235,6 +256,8 @@ Before reporting "project scaffolded":
 
 7. **UI stacks:** `DESIGN.md`, the tokens in code and `.solo-verify` exist, and the gate went red on a
    planted literal and green without it. The SessionStart hook `design-check.sh` is silent in the new repo.
+8. **Structure sensor:** `python3 scripts/entropy.py --check` and `--selftest` both exit 0, no `"?"` is left
+   in `scripts/entropy.toml`, and `solo-verify` reports `declared=pass` (not skipped).
 
 Never say "scaffold complete" without running the install and verifying it works.
 

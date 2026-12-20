@@ -4,6 +4,11 @@ What changed for the people who install this plugin. Docs describe the current s
 history lives here. One entry per version, newest first; `scripts/check-version`
 refuses a `plugin.json` version with no entry.
 
+## 1.113.0 — 2026-12-20
+
+- `scaffold` 1.6.0 sets up the structure sensor in every new project: `scripts/entropy.py` and the shared base `templates/entropy-base.toml` (new), a data file that `extends` it, wired into `.solo-verify` and pre-commit.
+- `scripts/entropy.py`: `extends` a shared base, `[repo.long]` debt for long modules, `[repo] required`, and fixes for maps at the root, `.DS_Store`, `.astro` readers, two functions of one name, folders holding only ignored content.
+
 ## 1.112.0 — 2026-12-16
 
 - `webmcp-checker` 1.0.0 includes a local Lightpanda probe and a read-only audit of browser tools, public MCP discovery and agent-readable pages.
