@@ -736,9 +736,8 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
                     f.name,
                     re.sub(r"-(dark|light|\d{3,4})$", "", f.stem),
                     f"{f.parent.name}/*{f.suffix}",  # a folder read as a set: `patterns/*.svg`
-                    place_of[f].get(
-                        "named_as", "\0"
-                    ),  # or the words the place says name its set
+                    # or the words the place says name its set (a file no place takes has none: NO PLACE says so)
+                    place_of.get(f, {}).get("named_as", "\0"),
                 )
             )
         ):
