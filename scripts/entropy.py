@@ -101,6 +101,50 @@ STRING = re.compile(r'"((?:[^"\\\n]|\\.){4,80})"')
 LIST = re.compile(r"\[((?:\s*\"[^\"\n]{1,40}\"\s*,?){3,})\s*\]")
 
 
+OVERRIDES: list[
+    str
+] = []  # base values a repository's data file replaced: printed, never silent
+
+
+def merge(base: dict, own: dict, at: str = "") -> dict:
+    """`extends`: the base first, the repository's file over it. Tables merge key by key; lists are joined
+    (the base's places first, since they name exact files, a repository row with the same glob in its stead;
+    any other list: the repository's items, then every base item it did not repeat);
+    a value the repository sets differently replaces the base's and is recorded in OVERRIDES. Nothing of the
+    base is dropped without a line saying so."""
+    out = dict(base)
+    for k, v in own.items():
+        b = base.get(k)
+        if isinstance(b, dict) and isinstance(v, dict):
+            out[k] = merge(b, v, f"{at}{k}.")
+        elif k == "place" and isinstance(b, list):
+            # the base names exact files: its rows go first, so a broad glob of the repository (`scripts/**`)
+            # cannot take them; a repository row with the same glob replaces the base row
+            mine = {q["glob"] for q in v}
+            out[k] = [q for q in b if q["glob"] not in mine] + v
+        elif isinstance(b, list) and isinstance(v, list):
+            out[k] = v + [x for x in b if x not in v]
+        else:
+            if k in base and b != v:
+                OVERRIDES.append(f"{at}{k}: base {b!r}, here {v!r}")
+            out[k] = v
+    return out
+
+
+def load(path: Path, seen: tuple[Path, ...] = ()) -> dict:
+    """A data file, with the file it `extends` (a path beside it) merged in first."""
+    data = tomllib.loads(path.read_text())
+    ext = data.pop("extends", None)
+    if not ext:
+        return data
+    base = (path.parent / ext).resolve()
+    if base in seen or not base.is_file():
+        sys.exit(
+            f"{path.name}: extends {ext}, which is {'a loop' if base in seen else 'not there'}"
+        )
+    return merge(load(base, (*seen, path.resolve())), data)
+
+
 LINKS: dict[
     Path, list[str]
 ] = {}  # links git would take, per root: the tree mask refuses them
@@ -234,7 +278,8 @@ def long_functions(files: list[Path], repo: dict) -> list[str]:
     limit = repo.get("fn_lines")
     if not limit:
         return []
-    known, seen, out = repo.get("long", {}), set(), []
+    known = {k: v for k, v in repo.get("long", {}).items() if "::" in k}
+    seen, out = set(), []
     for f in files:
         if f.suffix != ".rs":
             continue
@@ -546,7 +591,7 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
         place_of[f] = p
         kind = (
             ".env"
-            if f.name.startswith(".env") and f.name != ".env.example"
+            if f.name.startswith(".env") and not f.name.endswith(".example")
             else f.suffix
         )
         if kind in banned and not any(rx.match(r) for rx in theirs):
@@ -574,10 +619,20 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
                 f"NO SIDECAR  {r}: files in `{p['glob']}` carry a `{side}` beside them"
             )
         if file_lines and p["whose"] != "foreign" and f.suffix in CODE:
-            n = f.read_text(errors="ignore").count("\n")
-            if n > file_lines:
+            # a module recorded in `[repo] long` ("<file>" = lines) is known debt: it may not grow
+            n, debt = (
+                f.read_text(errors="ignore").count("\n"),
+                repo.get("long", {}).get(r),
+            )
+            if n > file_lines and (debt is None or n > debt):
                 bad.append(
-                    f"LONG FILE  {r}: {n} lines (at most {file_lines}): split the module"
+                    f"LONG FILE  {r}: {n} lines (at most {file_lines}"
+                    + (f", recorded {debt}" if debt else "")
+                    + "): split the module"
+                )
+            elif debt is not None and n <= file_lines:
+                bad.append(
+                    f"LONG FILE  {r}: under {file_lines} lines now, drop it from `[repo] long`"
                 )
         if p["whose"] == "foreign":
             foreign.add(f)
@@ -620,6 +675,16 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
         cmd, check=False, capture_output=True, text=True, env=GIT_ENV
     ).stdout
     ignored = {x.rstrip("/") for x in listed_ignored.split("\0") if x.endswith("/")}
+    # a submodule not checked out (a fresh worktree or clone) is an empty folder git knows as a gitlink
+    staged = subprocess.run(
+        ["git", "-C", str(REPO), "ls-files", "-s"],
+        capture_output=True,
+        text=True,
+        env=GIT_ENV,
+    ).stdout
+    ignored |= {
+        ln.split("\t", 1)[1] for ln in staged.splitlines() if ln.startswith("160000 ")
+    }
     seen, filled = [], set()
     for root, dirs, names in os.walk(REPO):
         r = Path(root).relative_to(REPO).as_posix()
@@ -662,10 +727,16 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
         for r in LINKS.get(REPO, [])
         if r not in repo.get("links", [])
     ]
+    # a base's place (`optional = true`) names a file most repositories have, not one this one must
     bad += [
         f"EMPTY PLACE  `{p['glob']}` takes no file: drop the rule"
         for got, (_, p) in zip(taken, pats, strict=False)
-        if not got
+        if not got and not p.get("optional")
+    ]
+    bad += [
+        f"MISSING  {need}: every repository here holds one (`[repo] required`)"
+        for need in repo.get("required", [])
+        if not (REPO / need).is_file()
     ]
     every = {
         "/".join(r.split("/")[:n]) for r in rels for n in range(1, r.count("/") + 1)
@@ -680,7 +751,7 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
         ]
         bad += [
             f"EMPTY PLACE  folder rule `{rule['each']}` matches nothing: drop it"
-        ] * (not hit)
+        ] * (not hit and not rule.get("optional"))
     for rule in maps:
         rx, text = glob_re(rule["each"]), (REPO / rule["in"]).read_text()
         for r in rels:
@@ -798,6 +869,8 @@ def selftest(config: dict) -> int:
         "zz-selftest-map.md": "GONE PATH",
         "zz-selftest-empty/": "EMPTY FOLDER",
         "zz-selftest-kind/long.py": "LONG FILE",
+        "zz-selftest-kind/debt.py": "LONG FILE",  # recorded debt that grew
+        "zz-selftest-base/a.zzb": "NOT IN GIT",  # a kind only the base bans
     }
     trial = dict(config)
     trial["place"] = [
@@ -825,7 +898,32 @@ def selftest(config: dict) -> int:
         config.get("repo", {}),
         file_lines=30,
         maps=[*config.get("repo", {}).get("maps", []), "zz-selftest-map.md"],
+        long={**config.get("repo", {}).get("long", {}), "zz-selftest-kind/debt.py": 35},
     )
+    # `extends`: the base's rules survive the repository's file (a kind it bans, a file it requires, a list
+    # item the repository did not repeat); a base place no file takes is not an empty place
+    base = {
+        "place": [
+            {"glob": "zz-selftest-base/*", "who": "selftest", "whose": "tool"},
+            {
+                "glob": "zz-selftest-never/*",
+                "who": "selftest",
+                "whose": "tool",
+                "optional": True,
+            },
+        ],
+        "repo": {
+            "banned": {".zzb": "a kind the selftest base bans"},
+            "required": ["zz-selftest-required.md"],
+            "skip_folders": ["zz-selftest-base-only"],
+        },
+    }
+    kept = len(OVERRIDES)
+    trial = merge(base, trial)
+    del OVERRIDES[kept:]
+    merged_ok = "zz-selftest-base-only" in trial["repo"].get(
+        "skip_folders", []
+    ) and any(p["glob"] == "zz-selftest-base/*" for p in trial["place"])
     made: list[Path] = []
 
     # a folder rule and a reader that is gone name the folder or the place, every other refusal the file
@@ -846,7 +944,9 @@ def selftest(config: dict) -> int:
             if rel.endswith("/"):
                 p.mkdir()
             else:
-                p.write_text("selftest\n" * (40 if p.name == "long.py" else 1))
+                p.write_text(
+                    "selftest\n" * (40 if p.name in ("long.py", "debt.py") else 1)
+                )
             made.append(p)
         top = next(
             f.relative_to(REPO).parts[0]
@@ -863,6 +963,21 @@ def selftest(config: dict) -> int:
             f"{rel} was not refused as {label}"
             for rel, label in plants.items()
             if not any(b.startswith(label) and named(rel, label) in b for b in bad)
+        ]
+        missed += ["a base list item was dropped by the merge"] * (not merged_ok)
+        missed += [
+            f"{what} was not refused" if "optional" not in what else f"{what}"
+            for what, ok in (
+                (
+                    "a file the base requires",
+                    any(b.startswith("MISSING  zz-selftest-required.md") for b in bad),
+                ),
+                (
+                    "an optional base place (refused as empty)",
+                    not any("zz-selftest-never" in b for b in bad),
+                ),
+            )
+            if not ok
         ]
     finally:
         for p in reversed(made):
@@ -928,36 +1043,89 @@ def explain(path: str, files: list[Path], config: dict) -> int:
 
 
 def init() -> int:
-    """A first data file for a repository that has none: one place per top-level name, to be narrowed.
-    It passes at once; the work is replacing each `**` and each "?" with what is true."""
+    """A first data file for a repository that has none: it extends the shared base (copied beside the
+    script, like the script), one place per top-level name the base does not already take, and today's
+    crowded folders and long modules recorded as debt. It passes at once; the work is replacing each `**`
+    and each "?" with what is true."""
     target = REPO / CONFIG
     if target.exists():
         print(f"{CONFIG} is already there")
         return 1
+    here = Path(__file__).resolve().parent
+    source = next(
+        (
+            c
+            for c in (
+                here / "entropy-base.toml",
+                here.parent / "templates/entropy-base.toml",
+            )
+            if c.is_file()
+        ),
+        None,
+    )
+    base_copy = REPO / "scripts/entropy-base.toml"
+    if source and source.resolve() != base_copy.resolve():
+        base_copy.parent.mkdir(exist_ok=True)
+        base_copy.write_bytes(source.read_bytes())
+    base = load(base_copy) if base_copy.is_file() else {"place": [], "repo": {}}
+    taken = [glob_re(p["glob"]) for p in base["place"]]
+    files = [f.relative_to(REPO).as_posix() for f in tracked(REPO)]
     tops: dict[str, bool] = {}
-    for f in tracked(REPO):
-        parts = f.relative_to(REPO).parts
-        tops[parts[0]] = len(parts) > 1
+    for r in files:
+        if not any(rx.match(r) for rx in taken):
+            tops[r.split("/")[0]] = "/" in r
     rows = [
         f'  {{ glob = "{name}/**", who = "?", whose = "?" }},'
         if folder
         else f'  {{ glob = "{name}", who = "?", whose = "tool" }},'
         for name, folder in sorted(tops.items())
     ]
-    rows.append(
-        '  { glob = "scripts/entropy.*", who = "the structure sensor", whose = "tool" },'
+    flat, limit = base["repo"].get("flat", 30), base["repo"].get("file_lines", 0)
+    by_dir: dict[str, int] = defaultdict(int)
+    for r in files:
+        by_dir[str(Path(r).parent)] += 1
+    crowded = [
+        f'{{ dir = "{d}", allowed = {n} }}'
+        for d, n in sorted(by_dir.items())
+        if n > flat
+    ]
+    long = [
+        f'"{r}" = {n}'
+        for r in files
+        if limit
+        and Path(r).suffix in CODE
+        and (n := (REPO / r).read_text(errors="ignore").count("\n")) > limit
+    ]
+    for line in long_functions([REPO / r for r in files], {**base["repo"], "long": {}}):
+        if m := re.match(r"LONG FUNCTION\s+(\S+):\d+ `(\w+)` is (\d+) lines", line):
+            long.append(f'"{m[1]}::{m[2]}" = {m[3]}')
+    ext = (
+        base_copy.relative_to((REPO / CONFIG).parent)
+        if base_copy.is_relative_to((REPO / CONFIG).parent)
+        else base_copy
     )
     text = "# The structure sensor's data (scripts/entropy.py). First match wins: narrow each `**`, answer each `?`.\n"
     text += (
+        f'extends = "{ext.as_posix()}"   # the shared base: what every repository holds; only this repository\'s own rules below\n\n'
+        if base_copy.is_file()
+        else ""
+    )
+    text += (
         "place = [\n"
         + "\n".join(sorted(rows, key=lambda r: "**" in r))
-        + "\n]\nfolder = []\nlisted = []\ncrowded = []\nowned = []\n\n[repo]\nmaps = []\n\n[suspicions]\nrecorded = 0\n"
+        + "\n]\nfolder = []\nlisted = []\n"
+        + f"crowded = [{', '.join(crowded)}]\nowned = []\n\n[repo]\nmaps = []\n"
+        + (
+            "\n[repo.long]   # modules over the line limit today: debt that may not grow\n"
+            + "\n".join(long)
+            + "\n"
+            if long
+            else ""
+        )
     )
     target.parent.mkdir(exist_ok=True)
     target.write_text(text)
-    print(
-        f"wrote {CONFIG}: run --check, record the suspicions it counts, then narrow the places"
-    )
+    print(f"wrote {CONFIG}: run --check, then narrow the places")
     return 0
 
 
@@ -985,7 +1153,7 @@ def main() -> int:
     if args.init:
         return init()
     files = tracked(REPO)
-    config = tomllib.loads((REPO / CONFIG).read_text())
+    config = load(REPO / CONFIG)
     if args.selftest:
         return selftest(config)
     if args.explain:
@@ -1017,6 +1185,7 @@ def main() -> int:
         lines.append(
             f"{state:16} {'suspicions':16} {len(found):3} ranked candidates (recorded {was}): run without --check, fix the new one or record it"
         )
+    lines += [f"{'ok':16} base overridden: {o}" for o in OVERRIDES]
     print("FIXED (a count may only fall)")
     print("\n".join("  " + line for line in lines))
     bad = any(not line.startswith(("ok", " ")) for line in lines)
