@@ -717,6 +717,9 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
         here = "" if r == "." else r + "/"
         # a link to a folder is content: os.walk lists it with the folders, and it is not walked
         linked = any((Path(root) / d).is_symlink() for d in dirs)
+        # a folder that holds only what git ignores (a build cache, `.wrangler/`) is not empty: removing it
+        # would delete that content
+        holds_ignored = any(here + d in ignored or d in skip for d in dirs)
         dirs[:] = [
             d
             for d in dirs
@@ -729,7 +732,7 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
         ]
         if here:
             seen.append(r)
-            if names or linked:
+            if names or linked or holds_ignored:
                 filled.update([r, *(str(a) for a in Path(r).parents)])
     empty = [r for r in sorted(seen) if r not in filled]
     if empty:
