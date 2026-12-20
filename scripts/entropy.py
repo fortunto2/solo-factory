@@ -96,6 +96,16 @@ TEXT = {
     ".html",
     ".css",
     ".sh",
+    ".astro",
+    ".mjs",
+    ".cjs",
+    ".jsx",
+    ".kt",
+    ".kts",
+    ".tex",
+    ".txt",
+    ".yaml",
+    ".yml",
     "",
 }
 STRING = re.compile(r'"((?:[^"\\\n]|\\.){4,80})"')
@@ -146,6 +156,8 @@ def load(path: Path, seen: tuple[Path, ...] = ()) -> dict:
     return merge(load(base, (*seen, path.resolve())), data)
 
 
+OS_JUNK = {".DS_Store", "Thumbs.db", "desktop.ini"}
+
 LINKS: dict[
     Path, list[str]
 ] = {}  # links git would take, per root: the tree mask refuses them
@@ -165,7 +177,12 @@ def tracked(root: Path) -> list[Path]:
     ]
     out = subprocess.run(cmd, capture_output=True, text=True, env=GIT_ENV).stdout
     LINKS[root] = [f for f in out.split("\0") if f and (root / f).is_symlink()]
-    return [root / f for f in out.split("\0") if f and (root / f).is_file()]
+    # what the OS drops in every folder it shows (`.DS_Store`) is nobody's file: not part of the tree
+    return [
+        root / f
+        for f in out.split("\0")
+        if f and (root / f).is_file() and Path(f).name not in OS_JUNK
+    ]
 
 
 UNITS: tuple[
@@ -760,7 +777,8 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
                 name = (
                     Path(r).parent.name + "/"
                     if rule.get("by") == "folder"
-                    else r[len(str(Path(rule["in"]).parent)) + 1 :]
+                    # a path relative to the map's folder; a map at the root keeps the whole path
+                    else os.path.relpath(r, Path(rule["in"]).parent)
                 )
                 before = (
                     r"(?<![\w.-])" if rule.get("by") == "folder" else r"(?<![\w./-])"
@@ -872,6 +890,7 @@ def selftest(config: dict) -> int:
         "zz-selftest-kind/long.py": "LONG FILE",
         "zz-selftest-kind/debt.py": "LONG FILE",  # recorded debt that grew
         "zz-selftest-base/a.zzb": "NOT IN GIT",  # a kind only the base bans
+        "zz-selftest-listed/qq8y.md": "NOT LISTED",  # a map at the root names the whole path
     }
     trial = dict(config)
     trial["place"] = [
@@ -894,7 +913,13 @@ def selftest(config: dict) -> int:
             "reader": str(CONFIG),
         },
         {"glob": "zz-selftest-map.md", "who": "selftest", "whose": "tool"},
+        {"glob": "zz-selftest-listed/*", "who": "selftest", "whose": "tool"},
     ] + config["place"]
+    # the map at the root names `zz-selftest-listed/qq8x.md` (listed) and not `qq8y.md` (refused)
+    trial["listed"] = [
+        *config.get("listed", []),
+        {"each": "zz-selftest-listed/*.md", "in": "zz-selftest-map.md"},
+    ]
     trial["repo"] = dict(
         config.get("repo", {}),
         file_lines=30,
@@ -954,7 +979,12 @@ def selftest(config: dict) -> int:
             for f in tracked(REPO)
             if len(f.relative_to(REPO).parts) > 1 and not f.name.startswith("zz-")
         )
-        (REPO / "zz-selftest-map.md").write_text(f"`{top}/zz-selftest-gone.rs`\n")
+        (REPO / "zz-selftest-map.md").write_text(
+            f"`{top}/zz-selftest-gone.rs`\n`zz-selftest-listed/qq8x.md`\n"
+        )
+        for extra in ("zz-selftest-listed/qq8x.md", "zz-selftest-listed/.DS_Store"):
+            (REPO / extra).write_text("selftest\n")
+            made.append(REPO / extra)
         link = REPO / "zz-selftest-link"
         link.symlink_to(CONFIG)
         made.append(link)
@@ -976,6 +1006,14 @@ def selftest(config: dict) -> int:
                 (
                     "an optional base place (refused as empty)",
                     not any("zz-selftest-never" in b for b in bad),
+                ),
+                (
+                    "a file the root map names (refused as not listed)",
+                    not any("qq8x" in b for b in bad),
+                ),
+                (
+                    "the OS's .DS_Store (refused)",
+                    not any(".DS_Store" in b for b in bad),
                 ),
             )
             if not ok
@@ -1101,6 +1139,7 @@ def init() -> int:
         f'"{r}" = {n}'
         for r in files
         if limit
+        and not any(rx.match(r) for rx in foreign)
         and Path(r).suffix in CODE
         and (n := (REPO / r).read_text(errors="ignore").count("\n")) > limit
     ]
