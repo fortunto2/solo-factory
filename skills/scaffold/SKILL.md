@@ -198,6 +198,18 @@ Scaffold a complete project from PRD + stack template. Creates directory structu
    - CLAUDE.md gets one line: a new file or folder gets its place in `scripts/entropy.toml` first.
    Do not record a `[suspicions]` number: the candidate count is read by a weekly census, not the gate.
 
+10c. **The number and the day it is read: every project.** A repo without them is never judged, so it is
+   never stopped either. Create `docs/feedback/targets.json` with one term, the one that would prove the
+   PRD's riskiest assumption:
+   ```json
+   {"terms": {"<term>": {"target": 0.0, "weight": 1, "means": "<who did what, out of whom>",
+     "read": "<command that prints the number>", "read_on": "<YYYY-MM-DD, at most 30 days out>",
+     "if_missed": "park"}}}
+   ```
+   `read` must run today, even if it prints 0: a number nobody can read yet is not a metric. CLAUDE.md gets
+   one line: the term, its target, `read_on`, and that work past that day starts by reading it. If the user
+   keeps a task registry, the reading is a dated item there; otherwise the line is the reminder.
+
 11. **Generate README.md** — project name, description, prerequisites, setup, run/test/deploy.
 
 12. **Generate .gitignore** — stack-specific patterns.
@@ -258,6 +270,9 @@ Before reporting "project scaffolded":
    planted literal and green without it. The SessionStart hook `design-check.sh` is silent in the new repo.
 8. **Structure sensor:** `python3 scripts/entropy.py --check` and `--selftest` both exit 0, no `"?"` is left
    in `scripts/entropy.toml`, and `solo-verify` reports `declared=pass` (not skipped).
+
+9. **Metric:** the `read` command in `docs/feedback/targets.json` runs and prints a number, and `read_on`
+   is a real date within 30 days.
 
 Never say "scaffold complete" without running the install and verifying it works.
 
