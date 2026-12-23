@@ -30,17 +30,19 @@ over a month of daily uploads; every rule below cost a mistake first.
    title ≤ 100 chars, description file exists, thumbnail extracted, playlist
    resolved, caption files parse, branded outro present if the channel uses
    one, third-party music checked for Content ID.
-3. **Upload private → look → publish.** Unverified API projects force uploads
-   to private anyway; a `videos.update` of `status.privacyStatus` opens it.
+3. **Upload private → look → publish.** Always send `status.privacyStatus:
+   private` yourself: since 2 Nov 2026 YouTube no longer locks the uploads of an
+   unverified API project to private. A `videos.update` of the same field opens it.
 4. **Link** the Short and the long video both ways (see below).
 5. **Measure** after ~48 h with the Analytics API, not by eye.
 
 ## The API, measured
 
-- **Quota:** 10,000 units/day, reset at **midnight Pacific**. `videos.insert`
-  1600, `captions.insert` ~400, thumbnail/playlist/update ~50. That is 5–6
-  uploads a day in practice — plan a batch of Shorts against it and push the
-  rest to tomorrow instead of failing mid-batch.
+- **Quota**, reset at **midnight Pacific**: 100 `videos.insert` calls a day on
+  their own counter, 100 `search.list` calls, and 10,000 units a day for the rest
+  (`captions.insert` 400, thumbnail/playlist/update 50). Two caption tracks and a
+  thumbnail cost about 850 units, so the units run out after 11 films, not the
+  uploads: plan a batch against them (Google's quota page, read 24 Dec 2026).
 - **Testing-mode OAuth apps expire refresh tokens in 7 days** (`invalid_grant`).
   Re-run the browser auth, or move the app to production.
   Publish app stays disabled until Branding has an app name with no Google trademark (no "Gmail"/"YouTube"), a home page, a privacy policy link and that domain in Authorised domains; upload no logo (forces verification), then re-run auth once.
