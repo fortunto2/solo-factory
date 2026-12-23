@@ -4,6 +4,11 @@ What changed for the people who install this plugin. Docs describe the current s
 history lives here. One entry per version, newest first; `scripts/check-version`
 refuses a `plugin.json` version with no entry.
 
+## 1.114.0 — 2026-12-24
+
+- New workflow `deep-review`: reads a whole repository, a set of papers or documentation; every finding and its proposed fix is attacked by a fresh agent, one editor writes a ranked report with fix batches.
+- New workflow `fix-batches`: turns that report into tested branches, one worktree per batch, with a fresh critic; it never merges.
+
 ## 1.113.0 — 2026-12-20
 
 - `scaffold` 1.6.0 sets up the structure sensor in every new project: `scripts/entropy.py` and the shared base `templates/entropy-base.toml` (new), a data file that `extends` it, wired into `.solo-verify` and pre-commit.
