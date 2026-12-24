@@ -6,7 +6,7 @@
 SPF and DMARC. Reads public DNS only, the same lookups a receiving mail server makes.
 
 usage: uv run mail_check.py example.com [more.com ...] [--json] [--selectors a,b] [--headers FILE]
-Exit code: 0 nothing to fix, 1 at least one finding, 2 lookup failure.
+Exit code: 0 nothing to fix, 1 at least one finding, 2 a lookup failed (the report may be partial).
 """
 
 import argparse
@@ -42,11 +42,17 @@ SHARED = {
 }
 
 
+class LookupFailed(Exception):
+    """DNS gave no answer (timeout, SERVFAIL): the record is unknown, not missing."""
+
+
 def txt(name: str) -> list[str]:
     try:
         ans = dns.resolver.resolve(name, "TXT", lifetime=6)
-    except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer, dns.resolver.NoNameservers):
+    except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
         return []
+    except dns.exception.DNSException as e:
+        raise LookupFailed(f"TXT {name}: {type(e).__name__}") from e
     return ["".join(s.decode(errors="replace") for s in r.strings) for r in ans]
 
 
@@ -80,11 +86,20 @@ def dkim_key(record: str) -> dict:
     return {"err": "unknown key type"}
 
 
+def spf_open(record: str) -> bool:
+    """The first `all` term lets anyone send: `+all`, or `all` with no qualifier."""
+    for t in record.split()[1:]:
+        if re.fullmatch(r"[+~?-]?all", t, re.IGNORECASE):
+            return t[0] not in "-~?"
+    return False
+
+
 def spf_lookups(
     record: str, seen: frozenset = frozenset(), depth: int = 0
 ) -> int | None:
     """DNS-querying terms a receiver evaluates (RFC 7208 4.6.4: over 10 is a permerror and SPF
-    fails for every mail). include/redirect are followed; a macro include counts once.
+    fails for every mail). include/redirect are followed; a macro include counts once. `seen` is
+    the path down to this record: a record that includes itself never ends and returns 11.
     None when a nested record cannot be read, so a guess is never reported as a count."""
     n = 0
     # RFC 7208 4.6.2: terms after `all` are never evaluated; 6.1: redirect= is ignored with `all`
@@ -103,7 +118,9 @@ def spf_lookups(
         )
         if target:
             n += 1
-            if n > 10 or depth > 10 or "%" in target or target in seen:
+            if target in seen or depth > 10:
+                return 11
+            if n > 10 or "%" in target:
                 continue
             sub = [r for r in txt(target) if r.lower().startswith("v=spf1")]
             if len(sub) != 1:
@@ -132,15 +149,27 @@ def selectors_from_headers(text: str, domain: str) -> list[str]:
 def check(domain: str, selectors: list[str]) -> dict:
     findings: list[str] = []
     res: dict = {"domain": domain}
+    incomplete: list[str] = []  # what could not be read, when the rest still can
+
+    def maybe_txt(name: str) -> list[str] | None:
+        try:
+            return txt(name)
+        except LookupFailed as e:
+            incomplete.append(str(e))
+            return None
+
     try:
-        res["mx"] = sorted(
+        hosts = [
             str(r.exchange).rstrip(".")
             for r in dns.resolver.resolve(domain, "MX", lifetime=6)
-        )
-    except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer, dns.resolver.NoNameservers):
+        ]
+        res["mx"] = sorted(h for h in hosts if h)  # null MX "." (RFC 7505): no mail
+    except dns.resolver.NoAnswer:
         res["mx"] = []
-    except dns.exception.Timeout:
-        res["mx"] = None
+    except dns.resolver.NXDOMAIN as e:
+        raise LookupFailed(f"{domain} does not exist in DNS") from e
+    except dns.exception.DNSException as e:
+        raise LookupFailed(f"MX {domain}: {type(e).__name__}") from e
 
     spf = [r for r in txt(domain) if r.lower().startswith("v=spf1")]
     res["spf"] = spf
@@ -149,7 +178,11 @@ def check(domain: str, selectors: list[str]) -> dict:
             f"{len(spf)} SPF records: receivers treat this as an error (permerror). Merge into one."
         )
     elif not spf:
-        send_spf = [r for r in txt(f"send.{domain}") if r.lower().startswith("v=spf1")]
+        send_spf = [
+            r
+            for r in maybe_txt(f"send.{domain}") or []
+            if r.lower().startswith("v=spf1")
+        ]
         if send_spf and res["mx"]:
             findings.append(
                 f"no SPF on {domain} itself. send.{domain} has one: that covers mail sent through Resend or Amazon SES "
@@ -164,13 +197,19 @@ def check(domain: str, selectors: list[str]) -> dict:
                     else "."
                 )
             )
-    elif spf[0].rstrip().endswith("+all"):
+    elif spf_open(spf[0]):
         findings.append("SPF ends in +all: anyone may send as this domain.")
-    elif (n := spf_lookups(spf[0], frozenset({domain}))) is not None and n > 10:
-        findings.append(
-            f"SPF needs {n} DNS lookups; receivers stop at 10 and SPF then fails for all your mail. "
-            "Remove includes of services you no longer use, or replace some with their ip4: ranges."
-        )
+    else:
+        try:
+            n = spf_lookups(spf[0], frozenset({domain}))
+        except LookupFailed as e:
+            incomplete.append(f"SPF lookup count not checked, {e}")
+            n = None
+        if n is not None and n > 10:
+            findings.append(
+                "SPF needs more than 10 DNS lookups; receivers stop at 10 and SPF then fails for all your mail. "
+                "Remove includes of services you no longer use, or replace some with their ip4: ranges."
+            )
 
     dmarc = [r for r in txt(f"_dmarc.{domain}") if r.lower().startswith("v=dmarc1")]
     res["dmarc"] = dmarc[0] if dmarc else None
@@ -189,17 +228,24 @@ def check(domain: str, selectors: list[str]) -> dict:
                 "your own senders passing, move to quarantine, then reject."
             )
 
-    wildcard = txt(
-        f"zz-no-such-selector-7q._domainkey.{domain}"
+    wildcard = (
+        maybe_txt(f"zz-no-such-selector-7q._domainkey.{domain}") or []
     )  # *._domainkey answers every selector
+
+    def selector_txt(s: str) -> list[str] | None:
+        try:
+            return txt(f"{s}._domainkey.{domain}")
+        except LookupFailed:
+            return None
+
     with ThreadPoolExecutor(16) as pool:
-        recs = dict(
-            zip(
-                selectors,
-                pool.map(lambda s: txt(f"{s}._domainkey.{domain}"), selectors),
-                strict=True,
-            )
+        answers = list(pool.map(selector_txt, selectors))
+    failed = answers.count(None)
+    if failed:
+        incomplete.append(
+            f"{failed} of {len(selectors)} DKIM lookups failed, so a key may be missing"
         )
+    recs = {s: rs or [] for s, rs in zip(selectors, answers, strict=True)}
     keys = []
     for sel, rs in recs.items():
         if (
@@ -237,11 +283,12 @@ def check(domain: str, selectors: list[str]) -> dict:
     res["dkim_wildcard"] = wildcard[0] if wildcard else None
     if wildcard:
         keys.append({"selector": "*", **dkim_key(wildcard[0])})
-    if not keys and res["mx"]:
+    if not keys and res["mx"] and not failed:
         findings.append(
             f"no DKIM key under {len(selectors)} common selectors (custom selectors cannot be listed; check your provider)."
         )
     res["findings"] = findings
+    res["incomplete"] = incomplete
     return res
 
 
@@ -263,11 +310,19 @@ def main() -> int:
     for d in a.domains:
         d = d.strip().lower().rstrip(".")
         extra = [x for x in selectors_from_headers(hdr, d) if x not in sels]
-        results.append(check(d, sels + extra))
+        try:
+            results.append(check(d, sels + extra))
+        except LookupFailed as e:
+            results.append({"domain": d, "error": str(e), "findings": []})
     if a.json:
         print(json.dumps(results, indent=2))
     else:
         for r in results:
+            if "error" in r:
+                print(
+                    f"\n{r['domain']}\n  lookup failed, nothing checked: {r['error']}"
+                )
+                continue
             keys = (
                 ", ".join(
                     f"{k['selector']}:{k.get('bits', '?') if not k.get('revoked') else 'revoked'}"
@@ -281,9 +336,11 @@ def main() -> int:
             )
             for f in r["findings"]:
                 print(f"  - {f}")
-            if not r["findings"]:
+            for x in r["incomplete"]:
+                print(f"  ! incomplete: {x}. Run the check again.")
+            if not r["findings"] and not r["incomplete"]:
                 print("  ok: nothing to fix")
-    if any(r["mx"] is None for r in results):
+    if any("error" in r or r["incomplete"] for r in results):
         return 2
     return 1 if any(r["findings"] for r in results) else 0
 
