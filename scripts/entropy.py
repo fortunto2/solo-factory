@@ -717,9 +717,12 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
         here = "" if r == "." else r + "/"
         # a link to a folder is content: os.walk lists it with the folders, and it is not walked
         linked = any((Path(root) / d).is_symlink() for d in dirs)
-        # a folder that holds only what git ignores (a build cache, `.wrangler/`) is not empty: removing it
-        # would delete that content
-        holds_ignored = any(here + d in ignored or d in skip for d in dirs)
+        # a folder that holds only what git ignores (a build cache, `.wrangler/`) or other checkouts
+        # (`.claude/worktrees/`, with branches nobody merged yet) is not empty: removing it would delete them
+        holds_unseen = any(
+            here + d in ignored or d in skip or (Path(root) / d / ".git").exists()
+            for d in dirs
+        )
         dirs[:] = [
             d
             for d in dirs
@@ -732,7 +735,7 @@ def tree(files: list[Path], config: dict) -> tuple[list[str], list[str]]:
         ]
         if here:
             seen.append(r)
-            if names or linked or holds_ignored:
+            if names or linked or holds_unseen:
                 filled.update([r, *(str(a) for a in Path(r).parents)])
     empty = [r for r in sorted(seen) if r not in filled]
     if empty:
@@ -1005,6 +1008,13 @@ def selftest(config: dict) -> int:
         for extra in ("zz-selftest-listed/qq8x.md", "zz-selftest-listed/.DS_Store"):
             (REPO / extra).write_text("selftest\n")
             made.append(REPO / extra)
+        for held in (
+            "zz-selftest-held",
+            "zz-selftest-held/wt",
+            "zz-selftest-held/wt/.git",
+        ):
+            (REPO / held).mkdir()
+            made.append(REPO / held)
         link = REPO / "zz-selftest-link"
         link.symlink_to(CONFIG)
         made.append(link)
@@ -1031,6 +1041,10 @@ def selftest(config: dict) -> int:
                 (
                     "a file the root map names (refused as not listed)",
                     not any("qq8x" in b for b in bad),
+                ),
+                (
+                    "a folder that holds only another checkout (refused as empty)",
+                    not any("zz-selftest-held" in b for b in bad),
                 ),
                 (
                     "the OS's .DS_Store (refused)",
