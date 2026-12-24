@@ -15,6 +15,7 @@ Density presets: chill (1s/0.5s) | medium (0.5s/0.25s, default) | wild (0.25s/0.
 """
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -261,6 +262,17 @@ lines.append(f"{labels}concat=n={len(cuts)}:v=1:a=0[vout]\n")
 FILTER_FILE.write_text("".join(lines))
 print(f"→ filter: {FILTER_FILE.name}, {len(lines)} lines")
 
+
+def filter_file_args(path: Path) -> list[str]:
+    """ffmpeg 7 reads any option's value from a file (-/opt file); ffmpeg 9 has only that."""
+    banner = subprocess.run(
+        ["ffmpeg", "-version"], capture_output=True, text=True, check=True
+    ).stdout
+    m = re.match(r"ffmpeg version n?(\d+)\.", banner)  # a git build has no number: new
+    old = m is not None and int(m.group(1)) < 7
+    return ["-filter_complex_script" if old else "-/filter_complex", str(path)]
+
+
 # Run ffmpeg
 cmd = [
     "ffmpeg",
@@ -269,8 +281,7 @@ cmd = [
     SRC_VIDEO,
     "-i",
     SRC_AUDIO,
-    "-filter_complex_script",
-    str(FILTER_FILE),
+    *filter_file_args(FILTER_FILE),
     "-map",
     "[vout]",
     "-map",
