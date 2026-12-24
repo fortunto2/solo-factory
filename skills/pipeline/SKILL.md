@@ -13,7 +13,7 @@ argument-hint: "research <idea> | dev <name> <stack> [--feature desc]"
 
 # /pipeline
 
-Launch an automated multi-skill pipeline. The Stop hook chains skills automatically — no manual invocation needed between stages.
+Run a multi-skill pipeline. In an interactive session the stages run one at a time: each next skill is invoked when the previous one is done. For a hands-free run, use the launcher scripts (step 3b), which own the loop.
 
 ## Available Pipelines
 
@@ -56,7 +56,7 @@ Pipeline: {type}
 Stages: {stage1} → {stage2} → ...
 Idea/Project: {name}
 
-This will run multiple skills automatically. Continue?
+This will run these skills one after another. Continue?
 ```
 
 Ask via AskUserQuestion.
@@ -68,12 +68,15 @@ Run the first skill in the pipeline directly:
 For research pipeline: Run `/research "idea name"`
 For dev pipeline: Run `/scaffold project-name stack`
 
-The Stop hook (if configured) will handle subsequent stages automatically.
-Without a Stop hook, manually invoke each skill in sequence.
+When it finishes, invoke the next stage's skill yourself, in the order above. Nothing does it for you: the
+Stop hook acts only on a state file, the launcher scripts are the only thing that writes one, and theirs
+(`mode: bighead`) tells the hook to stand aside.
 
-### 3b. Launcher Scripts (optional, Claude Code plugin only)
+### 3b. Launcher Scripts (hands-free, Claude Code plugin only)
 
-If you have the solo-factory plugin installed, launcher scripts provide tmux dashboard and logging:
+If you have the solo-factory plugin installed, the launcher scripts in `${CLAUDE_PLUGIN_ROOT}/scripts/` run
+every stage in a loop, with a tmux dashboard and logging. They start `claude --dangerously-skip-permissions`,
+so say so when you ask the user to confirm:
 
 ```bash
 # Only available with Claude Code plugin — skip if not installed
@@ -90,17 +93,17 @@ When all stages are done, output:
 <solo:done/>
 ```
 
-The Stop hook checks for this signal and cleans up the state file.
+The launcher scripts read this signal to move to the next stage.
 
 ## State File
 
 Location: `.solo/pipelines/solo-pipeline-{project}.local.md` (project-local) or `~/.solo/pipelines/solo-pipeline-{project}.local.md` (global fallback)
 Log file: `.solo/pipelines/solo-pipeline-{project}.log`
 
+Written by the launcher scripts only; an interactive run has none.
 Format: YAML frontmatter with stages list, `project_root`, and `log_file` fields.
-The Stop hook reads this file on every session exit attempt.
 
-To cancel a pipeline manually: delete the state file `solo-pipeline-{project}.local.md`
+To cancel a launcher run manually: delete the state file `solo-pipeline-{project}.local.md`
 
 ## Monitoring
 
@@ -155,7 +158,7 @@ Re-running a pipeline reuses any existing state — completed stages are skipped
 ## Critical Rules
 
 1. **Always confirm** before starting a pipeline.
-2. **Don't skip stages** — the hook handles progression.
-3. **Cancel = delete state file** — tell users this if they want to stop.
+2. **Don't skip stages** — interactive: start the next one when the last is done; launcher: the script does it.
+3. **Cancel a launcher run = delete its state file** — tell users this if they want to stop.
 4. **Max iterations** prevent infinite loops (default 5 for research, 15 for dev).
 5. **Use `--no-dashboard`** when running from within Claude Code skill context.
