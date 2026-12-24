@@ -53,3 +53,22 @@ def test_bare_or_oddly_written_all_is_open(zone, record):
 def test_the_first_all_term_decides(zone):
     parked(zone, "v=spf1 -all all")
     assert mc.check("a.test", ["k1"])["findings"] == []
+
+
+def too_many(result):
+    return any(f.startswith("SPF needs") for f in result["findings"])
+
+
+def test_a_repeated_include_costs_every_time(zone):
+    zone[("a.example", "TXT")] = ["v=spf1 include:n.example"]
+    zone[("b.example", "TXT")] = ["v=spf1 include:n.example"]
+    zone[("n.example", "TXT")] = ["v=spf1 a mx ptr -all"]
+    parked(zone, "v=spf1 include:a.example include:b.example a mx -all")
+    assert too_many(mc.check("a.test", []))
+
+
+@pytest.mark.parametrize("target", ["a.test", "l.example"])
+def test_an_include_loop_is_over_the_limit(zone, target):
+    zone[("l.example", "TXT")] = ["v=spf1 include:l.example -all"]
+    parked(zone, f"v=spf1 include:{target} -all")
+    assert too_many(mc.check("a.test", []))

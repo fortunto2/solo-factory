@@ -92,7 +92,8 @@ def spf_lookups(
     record: str, seen: frozenset = frozenset(), depth: int = 0
 ) -> int | None:
     """DNS-querying terms a receiver evaluates (RFC 7208 4.6.4: over 10 is a permerror and SPF
-    fails for every mail). include/redirect are followed; a macro include counts once.
+    fails for every mail). include/redirect are followed; a macro include counts once. `seen` is
+    the path down to this record: a record that includes itself never ends and returns 11.
     None when a nested record cannot be read, so a guess is never reported as a count."""
     n = 0
     # RFC 7208 4.6.2: terms after `all` are never evaluated; 6.1: redirect= is ignored with `all`
@@ -111,7 +112,9 @@ def spf_lookups(
         )
         if target:
             n += 1
-            if n > 10 or depth > 10 or "%" in target or target in seen:
+            if target in seen or depth > 10:
+                return 11
+            if n > 10 or "%" in target:
                 continue
             sub = [r for r in txt(target) if r.lower().startswith("v=spf1")]
             if len(sub) != 1:
@@ -176,7 +179,7 @@ def check(domain: str, selectors: list[str]) -> dict:
         findings.append("SPF ends in +all: anyone may send as this domain.")
     elif (n := spf_lookups(spf[0], frozenset({domain}))) is not None and n > 10:
         findings.append(
-            f"SPF needs {n} DNS lookups; receivers stop at 10 and SPF then fails for all your mail. "
+            "SPF needs more than 10 DNS lookups; receivers stop at 10 and SPF then fails for all your mail. "
             "Remove includes of services you no longer use, or replace some with their ip4: ranges."
         )
 
