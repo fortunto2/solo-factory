@@ -29,7 +29,7 @@ $S ssh job1 'tmux new -d -s run "./prog > run.log 2>&1; echo EXIT \$? >> run.log
 $S ls                               # boxes, $/h, credit
 $S pull job1 /root/w/out ./out      # results home
 $S down job1 --yes                  # destroy (irreversible, pull first)
-$S log                              # ledger: every rental, hours, ~cost, LIVE / gone checked live
+$S log                              # ledger: every rental, running hours, ~cost; what is LIVE is asked from Vast
 $S deals --bid --max 0.6            # offers under $0.6 per 1000 speed-adjusted thread-hours; silent if none
 ```
 
