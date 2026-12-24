@@ -72,3 +72,11 @@ def test_an_include_loop_is_over_the_limit(zone, target):
     zone[("l.example", "TXT")] = ["v=spf1 include:l.example -all"]
     parked(zone, f"v=spf1 include:{target} -all")
     assert too_many(mc.check("a.test", []))
+
+
+def test_a_parked_domain_with_null_mx_is_clean(zone, monkeypatch, capsys):
+    parked(zone)
+    zone[("a.test", "MX")] = ["."]
+    monkeypatch.setattr(mc.sys, "argv", ["mail_check.py", "a.test"])
+    assert mc.main() == 0
+    assert "ok: nothing to fix" in capsys.readouterr().out

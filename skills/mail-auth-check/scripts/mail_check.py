@@ -144,10 +144,11 @@ def check(domain: str, selectors: list[str]) -> dict:
     findings: list[str] = []
     res: dict = {"domain": domain}
     try:
-        res["mx"] = sorted(
+        hosts = [
             str(r.exchange).rstrip(".")
             for r in dns.resolver.resolve(domain, "MX", lifetime=6)
-        )
+        ]
+        res["mx"] = sorted(h for h in hosts if h)  # null MX "." (RFC 7505): no mail
     except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer, dns.resolver.NoNameservers):
         res["mx"] = []
     except dns.exception.Timeout:
