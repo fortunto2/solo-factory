@@ -20,7 +20,12 @@ Matched (per shell segment, after `;` `&&` `||` `|` and newlines):
   project-pattern  any regex line in .claude/irreversible-commands.txt (project) or
                    ~/.claude/irreversible-commands.txt (user), e.g. `yt_upload\\.py\\s+delete`
 
-Decision: "ask" where Claude Code guarantees a prompt (default, acceptEdits, plan, auto).
+A variable the same command sets to a plain path (`S=/tmp/x; rm -rf $S/out`) is read as that
+path, but only when it is set once, first, unconditionally; any other variable stays unknown.
+
+Decision: "ask" where Claude Code guarantees a prompt (default, acceptEdits, plan, auto),
+except rm-recursive in auto: nobody may be at the keyboard there, and the agent has a move
+that needs no human (`trash`, or leaving the files), so it gets a "deny" that names it.
 In bypassPermissions and dontAsk a hook's "ask" is not documented to prompt, so the
 answer there is "deny" with a reason: the human runs it with `! <command>`, or starts
 the session with SOLO_ALLOW_DESTRUCTIVE=1. That variable is read from the hook's own
@@ -117,6 +122,41 @@ def tmp_like(path: str, cwd: str = "") -> bool:
             continue
         return True
     return False
+
+
+def leading_vars(command: str) -> dict[str, str]:
+    """Variables the command sets to a literal value before anything else runs. One that is
+    named anywhere else without a `$` (a loop, read, unset, a second value) is left out."""
+    if re.search(r"\b(eval|source)\b", command):
+        return {}
+    parts = re.split(f"({SEPARATORS.pattern})", command)
+    out: dict[str, str] = {}
+    for i in range(0, len(parts), 2):
+        before = parts[i - 1] if i else "\n"
+        after = parts[i + 1] if i + 1 < len(parts) else "\n"
+        try:
+            words = shlex.split(parts[i], comments=True)
+        except ValueError:
+            break
+        if words[:1] == ["cd"] or not words:
+            continue
+        pairs = [re.fullmatch(r"([A-Za-z_]\w*)=(.*)", w) for w in words]
+        if not all(pairs) or before not in (";", "\n") or after == "|":
+            break
+        for name, value in (m.groups() for m in pairs if m):
+            value = expand(value, out)
+            named = re.findall(rf"(?<![\w$]){name}\b", command.replace("${", "$"))
+            if len(named) == 1 and not re.search(r"[$`()*?~]", value):
+                out[name] = value
+    return out
+
+
+def expand(word: str, known: dict[str, str]) -> str:
+    return re.sub(
+        r"\$(?:\{(\w+)\}|(\w+))",
+        lambda m: known.get(m[1] or m[2], m[0]),
+        word,
+    )
 
 
 def git_rule(words: list[str]) -> str | None:
@@ -218,7 +258,9 @@ def cwd_steps(command: str, cwd: str) -> list[tuple[list[str], str]]:
 
 
 def match(command: str, cwd: str = "") -> str | None:
+    known = leading_vars(command)
     for words, here in cwd_steps(command, cwd):
+        words = [expand(w, known) for w in words]
         hit = git_rule(words) or rm_rule(words, here) or gh_rule(words)
         if hit:
             return hit
@@ -252,6 +294,19 @@ def decide(inp: dict) -> dict | None:
     mode = inp.get("permission_mode", "")
     if os.environ.get("SOLO_ALLOW_DESTRUCTIVE") == "1":
         decision, out = "allow-override", None
+    elif rule == "rm-recursive" and mode == "auto":
+        decision = "deny"
+        out = {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": (
+                    "irreversible_guard: rm-recursive outside the throwaway directories. Do not wait for the "
+                    "human: if you created the files, move them to the Trash (`trash <path>`, macOS) or a trash "
+                    "directory; otherwise leave them, go on with the task and list the path in the final report."
+                ),
+            }
+        }
     elif mode in PROMPTING_MODES:
         decision = "ask"
         out = {

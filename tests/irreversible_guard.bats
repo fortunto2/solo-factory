@@ -126,3 +126,34 @@ run_guard_cwd() {  # command, cwd -> decision word or "none" (bypassPermissions)
   [ "$(run_guard 'cd /tmp/w && cd /Users/x/repo && rm -rf src')" = ask ]
   [ "$(run_guard 'cd /tmp/w && rm -rf /Users/x/repo')" = ask ]
 }
+
+@test "auto mode: a recursive rm is denied with the move that needs no human; a force push still asks" {
+  [ "$(run_guard 'rm -rf /srv/data' auto)" = deny ]
+  [ "$(run_guard 'rm -rf /srv/data' default)" = ask ]
+  [ "$(run_guard 'git push --force' auto)" = ask ]
+  out=$(printf '{"tool_name":"Bash","permission_mode":"auto","tool_input":{"command":"rm -r /srv/data"}}' | python3 "$G")
+  [[ "$out" == *"trash <path>"* ]]
+}
+
+@test "a variable set first to a plain path is read as that path; any doubt keeps it unknown" {
+  while IFS='~' read -r cmd want; do
+    got=$(run_guard "$(printf '%b' "$cmd")")
+    [ "$got" = "$want" ] || { echo "'$cmd': want $want, got $got"; return 1; }
+  done <<'TABLE'
+S=/tmp/x; rm -rf $S/next~none
+cd /srv; S=/tmp/x\nrm -rf "${S}/next"~none
+S=/tmp/x; N=$S/a\necho hi > $N/f\nrm -rf $N~none
+S=/srv/x; rm -rf $S/next~ask
+S=/tmp/x; rm -rf $S/../../srv~ask
+S=/tmp/x; S=/srv; rm -rf $S/next~ask
+rm -rf $S/next; S=/tmp/x~ask
+false && S=/tmp/x; rm -rf $S/next~ask
+S=/tmp/x | true; rm -rf $S/next~ask
+if a; then\nS=/tmp/x\nfi\nrm -rf $S/next~ask
+S=/tmp/x; unset S; rm -rf $S/next~ask
+S=/tmp/x; for S in /srv/*; do true; done; rm -rf $S~ask
+S=/tmp/x; read S; rm -rf $S~ask
+S=$(pwd); rm -rf $S/next~ask
+S=/tmp/x; eval "$Z"; rm -rf $S~ask
+TABLE
+}

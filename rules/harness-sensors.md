@@ -73,7 +73,8 @@ Tooling never crosses languages: Python sensors never touch a `.ts` file.
 force-push, `git push --delete`/`:branch`, recursive `rm` outside tmp/scratchpad/build/`_work`
 dirs, `gh repo|release delete`, and regex lines in `.claude/irreversible-commands.txt`
 (project) or `~/.claude/irreversible-commands.txt` (user). The decision is read from
-the command, never from state the agent can change: `ask` where a prompt is guaranteed,
+the command, never from state the agent can change: `ask` where a prompt is guaranteed
+(but in `auto` a recursive `rm` is a `deny` that names `trash`, so an unattended run never waits),
 `deny` with a reason in `bypassPermissions`/`dontAsk` (the human runs it with
 `! <command>`). Every match goes to `${CLAUDE_CONFIG_DIR:-~/.claude}/solo/irreversible-guard.log`.
 

@@ -4,6 +4,10 @@ What changed for the people who install this plugin. Docs describe the current s
 history lives here. One entry per version, newest first; `scripts/check-version`
 refuses a `plugin.json` version with no entry.
 
+## 1.114.1 — 2026-12-24
+
+- `irreversible_guard`: in auto mode a recursive `rm` is denied with the way out (`trash <path>`, or leave the files and report them) instead of asking, so an unattended session never waits on a prompt; force-push, remote deletes and `gh … delete` still ask. A variable the command itself sets first to a plain path (`S=/tmp/x`) is read as that path.
+
 ## 1.114.0 — 2026-12-24
 
 - New workflow `deep-review`: reads a whole repository, a set of papers or documentation; every finding and its proposed fix is attacked by a fresh agent, one editor writes a ranked report with fix batches.
