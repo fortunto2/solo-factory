@@ -128,6 +128,30 @@ pol() {  # write the user's policies file
   grep -qx -- '~Сессия=s-123' "$BATS_TEST_TMPDIR/args"
 }
 
+@test "the file that names the phone's answerer needs the window; the approval log does not" {
+  fake '{"approved": false, "how": "refused"}' 1
+  [ "$(hook Write '{"file_path":"/x/.solo/approve.json","content":"{}"}')" = deny ]
+  grep -qx red "$BATS_TEST_TMPDIR/args"
+  [ "$(bash_hook "echo '{}' > ~/.solo/approve.json")" = deny ]
+  [ "$(bash_hook 'python3 stats.py ~/.solo/approve.jsonl')" = none ]
+}
+
+@test "the wait fits the hook's own timeout: short without --wait, longer only where hooks.json says so" {
+  fake '{"approved": true, "how": "remote"}' 0
+  [ "$(hook mcp__mail__send_email '{"to":"a@b.c"}')" = allow ]
+  grep -qx -- 162 "$BATS_TEST_TMPDIR/args"
+  echo '{"tool_name":"mcp__mail__send_email","tool_input":{"to":"a@b.c"}}' | python3 "$H" --wait 560 | grep -q '"allow"'
+  grep -qx -- 552 "$BATS_TEST_TMPDIR/args"
+  python3 - "$BATS_TEST_DIRNAME/../hooks/hooks.json" <<'PY'
+import json, re, sys
+hooks = [h for g in json.load(open(sys.argv[1]))["hooks"]["PreToolUse"] for h in g["hooks"] if "approve_tool.py" in h["command"]]
+assert hooks
+for h in hooks:
+    wait = int((re.search(r"--wait (\d+)", h["command"]) or [0, 170])[1])
+    assert wait + 5 <= h["timeout"], h
+PY
+}
+
 @test "a shell send shows the words that go out, not only the script: file, --body, base64 raw" {
   fake '{"approved": true, "how": "touch-id"}' 0
   mkdir -p "$BATS_TEST_TMPDIR/w/drafts"

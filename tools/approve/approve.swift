@@ -38,7 +38,7 @@ struct Request {
     var action = "Allow"
     var cancel = "Cancel"
     var hint: String? = nil
-    var timeout: Double = 180
+    var timeout: Double = settings["timeout"] as? Double ?? 180
     var auth = true
     var notify = true
     var sound = true
@@ -130,6 +130,7 @@ if CommandLine.arguments.dropFirst().first == "--log" {
 }
 let req = parse()
 let shownAt0 = Date()
+var remote: Process?  // the second answerer (a phone), while it is being asked
 var scope: String? = nil
 var comment = ""
 
@@ -279,6 +280,8 @@ func answerSound(_ approved: Bool, _ how: String) {
 }
 
 func finish(_ approved: Bool, _ how: String, _ code: Int32) -> Never {
+    if let asked = remote, asked.isRunning { asked.terminate() }  // answered here: the phone's card goes away
+    remote = nil
     audit(approved, how)
     answerSound(approved, how)
     let sc = scope.map(jsonString) ?? "null"
@@ -526,7 +529,8 @@ let buttons = fixed(NSStackView(views: leftSide + [fixed(sensor, w: 24, h: 24), 
 buttons.spacing = 8
 buttons.alignment = .centerY
 blocks.append(buttons)
-let hints = text("←/→ выбрать · Enter нажать · Esc нет · палец = да", .systemFont(ofSize: 10.5), .tertiaryLabelColor, wrap: false)
+let keysHint = "←/→ выбрать · Enter нажать · Esc нет · палец = да"
+let hints = text(keysHint, .systemFont(ofSize: 10.5), .tertiaryLabelColor, wrap: false)
 blocks.append(hints)
 
 let stack = vstack(blocks, 14)
@@ -605,6 +609,64 @@ func notify(_ title: String, _ subtitle: String) {
 }
 if req.notify && (settings["notify"] as? Bool ?? true) {
     notify("Нужно подтверждение", req.title + ". Окно на любом рабочем столе, щит в строке меню")
+}
+
+// ---- the second answerer: he is away from the Mac --------------------------------------
+//
+// "remote": ["~/path/to/command", "arg"] in ~/.solo/approve.json is started while the window
+// waits: at once when nobody touched the Mac for a minute, else after "remote_after" seconds
+// (15). It gets the request as JSON on stdin and answers with one line {"approved": bool,
+// "comment": ""}: exit 0 with true is a yes, exit 1 with false is a no, anything else means it
+// could not ask, and the window goes on waiting. The first answer wins; SIGTERM tells it the
+// answer came from here. Never asked for a red request, and never gives "always".
+// The command must take the yes from something an agent on this Mac cannot write.
+func askRemote() {
+    guard let cmd = settings["remote"] as? [String], let tool = cmd.first else { return }
+    let phone = Process(), input = Pipe(), output = Pipe()
+    phone.executableURL = URL(fileURLWithPath: (tool as NSString).expandingTildeInPath)
+    phone.arguments = Array(cmd.dropFirst())
+    phone.standardInput = input
+    phone.standardOutput = output
+    phone.standardError = FileHandle.nullDevice
+    phone.terminationHandler = { done in
+        let said = output.fileHandleForReading.readDataToEndOfFile().split(separator: 10).last ?? Data()
+        let answer = (try? JSONSerialization.jsonObject(with: said)) as? [String: Any] ?? [:]
+        let code = done.terminationReason == .exit ? done.terminationStatus : -1
+        DispatchQueue.main.async { remoteSaid(answer, code) }
+    }
+    let left = req.timeout - Date().timeIntervalSince(shownAt0) - 5
+    let ask: [String: Any] = [
+        "title": req.title, "body": req.body, "meta": req.meta.map { [$0.0, $0.1] }, "level": level, "kind": req.kind,
+        "asked_by": [chain, cwd].filter { !$0.isEmpty }.joined(separator: " · "), "timeout": left
+    ]
+    guard left > 10, let data = try? JSONSerialization.data(withJSONObject: ask) else { return }
+    guard (try? phone.run()) != nil else { return }
+    remote = phone
+    DispatchQueue.global().async {
+        try? input.fileHandleForWriting.write(contentsOf: data)
+        try? input.fileHandleForWriting.close()
+    }
+    hints.stringValue = "Спросил и в телефоне · " + keysHint
+}
+/// Only a clean answer counts: true with exit 0, false with exit 1.
+func remoteSaid(_ answer: [String: Any], _ code: Int32) {
+    guard remote != nil else { return }
+    remote = nil
+    guard let yes = answer["approved"] as? Bool, code == (yes ? 0 : 1) else {
+        hints.stringValue = "Телефон не ответил, жду здесь · " + keysHint
+        return
+    }
+    ctx.invalidate()
+    scope = yes ? "once" : nil
+    comment = answer["comment"] as? String ?? ""
+    finish(yes, yes ? "remote" : "remote-no", yes ? 0 : 1)
+}
+if req.auth && level != "red" {
+    signal(SIGPIPE, SIG_IGN)
+    let anyInput = CGEventType(rawValue: ~0)!
+    let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
+    let after = idle > 60 ? 0 : settings["remote_after"] as? Double ?? 15
+    Timer.scheduledTimer(withTimeInterval: after, repeats: false) { _ in askRemote() }
 }
 
 panel.center()

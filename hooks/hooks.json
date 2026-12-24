@@ -107,8 +107,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/approve_tool.py",
-            "timeout": 180
+            "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/approve_tool.py --wait 560",
+            "timeout": 580
           }
         ]
       },

@@ -35,6 +35,21 @@ stdin is the message itself (or `--json` with `{"title", "body", "meta": [[k, v]
 
 Settings in `~/.solo/approve.json` (optional): `{"sound": "Tink" | "off", "sound_yes": "Glass", "sound_no": "Bottle", "volume": 0.25, "notify": true}`. The answer has its own sound: a bright chime for yes, a dull one for no, none on a timeout; `"sound": "off"` silences all of them.
 
+`"timeout"` there is the default for callers that pass no `--timeout`.
+
+### Answering from a phone
+
+`"remote": ["~/path/to/command", "arg"]` in the same file names a second answerer. It starts while
+the window waits (at once when nobody touched the Mac for a minute, else after `"remote_after"`
+seconds, 15 by default), gets `{"title", "body", "meta", "level", "kind", "asked_by", "timeout"}`
+on stdin and prints `{"approved": bool, "comment": ""}`: exit `0` with true is a yes, `1` with false
+a no, anything else means it could not ask and the window goes on waiting. The first answer wins;
+SIGTERM means it was given at the Mac. `how` is then `remote` or `remote-no`.
+
+A red request is never sent there, and a phone cannot give "always". The command must take the yes
+from something an agent on this Mac cannot write: a messenger's callback signed with a secret that
+lives on a server, not a file or an endpoint the Mac's own key can post to.
+
 Stdout is one JSON line, the exit code says the same:
 
 ```json

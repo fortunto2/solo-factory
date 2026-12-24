@@ -36,7 +36,12 @@ not used up, and the call is not red (a policy covers red only with "red": true)
 logged to ~/.solo/approve-policy.jsonl. "Yes, always" in the window writes such a policy for
 the recipients of that call; it is offered only when the call names its recipients and is not
 red. Editing the list or the policies (Edit/Write, or a shell command that writes them) opens
-the window too, so a rule cannot be loosened without his finger.
+the window too, so a rule cannot be loosened without his finger. So does ~/.solo/approve.json,
+which names the command that may answer from his phone (tools/approve/README.md, "remote").
+
+`--wait N` (hooks.json) is how long an answer may take. It must stay under the hook's own
+timeout there: a hook killed by its timeout has denied nothing. A session that loaded the old
+hooks.json calls this without the flag and keeps the old, shorter wait.
 """
 
 from __future__ import annotations
@@ -81,7 +86,16 @@ BODY = ("text", "body", "markdown", "content", "html", "message")
 POLICIES = Path.home() / ".claude/approve-policies.json"
 USES = Path.home() / ".solo/approve-policy.jsonl"
 # The files that decide what needs a finger: changing them needs one too.
-RULES = ("approve-tools.txt", "approve-policies.json", "send-approvals.yaml")
+RULES = (
+    "approve-tools.txt",
+    "approve-policies.json",
+    "send-approvals.yaml",
+    "approve.json",
+)
+RULES_RE = re.compile(
+    "|".join(re.escape(n) + r"(?!l)" for n in RULES)
+)  # not the .jsonl logs
+WAIT = 170  # seconds; hooks.json passes --wait where the hook's own timeout is longer
 WRITES = re.compile(
     r"((?<![0-9&])>>?\s*(?!/dev/null|&)|\bsed\s+-i|\btee\b|\bmv\b|\bcp\b|\brm\b|\bln\b|\bpython3?\b|\bperl\b|\btruncate\b|\bchmod\b)"
 )
@@ -334,7 +348,7 @@ def rule_change(tool: str, inp: dict) -> str | None:
         )
     if tool == "Bash":
         cmd = inp.get("command") or ""
-        if any(n in cmd for n in RULES) and WRITES.search(cmd):
+        if RULES_RE.search(cmd) and WRITES.search(cmd):
             return cmd
     return None
 
@@ -344,11 +358,21 @@ def decide(word: str, reason: str) -> None:
                                              "permissionDecision": word, "permissionDecisionReason": reason}}))  # fmt: skip
 
 
-def ask(args: list[str], body: str) -> tuple[int, dict] | str:
-    """Run the window; (exit code, answer) or why there is no answer."""
+def wait_s(argv: list[str]) -> int:
+    """--wait N, or the short wait that fits every hooks.json."""
     try:
-        r = subprocess.run([str(APPROVE), *args], input=body, capture_output=True,
-                           text=True, timeout=170, check=False)  # fmt: skip
+        return max(30, int(argv[argv.index("--wait") + 1]))
+    except (ValueError, IndexError):
+        return WAIT
+
+
+def ask(args: list[str], body: str) -> tuple[int, dict] | str:
+    """Run the window; (exit code, answer) or why there is no answer. The window closes itself
+    a little before we would kill it, so its log and the phone's card end cleanly."""
+    wait = wait_s(sys.argv)
+    try:
+        r = subprocess.run([str(APPROVE), *args, "--timeout", str(wait - 8)], input=body, capture_output=True,
+                           text=True, timeout=wait, check=False)  # fmt: skip
         return r.returncode, json.loads(r.stdout.strip().splitlines()[-1])
     except (subprocess.TimeoutExpired, ValueError, IndexError, OSError) as e:
         return type(e).__name__
