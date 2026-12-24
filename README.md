@@ -261,7 +261,7 @@ What is in the set, and the rules that most often hit real code:
 
 ### Automated pipeline (hands-free)
 
-Run from a terminal, with `scripts/` taken from a clone of this repo. The scripts start `claude --dangerously-skip-permissions` in a loop. `solo-research.sh` writes into a `4-opportunities/` folder in the current directory and stops if there is none; `solo-dev.sh` builds in `~/startups/active/<name>`.
+Run from a terminal, with `scripts/` taken from a clone of this repo. The scripts start `claude --dangerously-skip-permissions` in a loop. `solo-research.sh` writes into `4-opportunities/` in the current directory, or into `~/startups/solopreneur/4-opportunities/` when the current directory has none, and stops only if neither exists; `solo-dev.sh` builds in `~/startups/active/<name>`.
 
 ```bash
 # Research pipeline — research → validate
