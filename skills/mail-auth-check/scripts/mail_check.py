@@ -80,6 +80,14 @@ def dkim_key(record: str) -> dict:
     return {"err": "unknown key type"}
 
 
+def spf_open(record: str) -> bool:
+    """The first `all` term lets anyone send: `+all`, or `all` with no qualifier."""
+    for t in record.split()[1:]:
+        if re.fullmatch(r"[+~?-]?all", t, re.IGNORECASE):
+            return t[0] not in "-~?"
+    return False
+
+
 def spf_lookups(
     record: str, seen: frozenset = frozenset(), depth: int = 0
 ) -> int | None:
@@ -164,7 +172,7 @@ def check(domain: str, selectors: list[str]) -> dict:
                     else "."
                 )
             )
-    elif spf[0].rstrip().endswith("+all"):
+    elif spf_open(spf[0]):
         findings.append("SPF ends in +all: anyone may send as this domain.")
     elif (n := spf_lookups(spf[0], frozenset({domain}))) is not None and n > 10:
         findings.append(
