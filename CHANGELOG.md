@@ -4,6 +4,11 @@ What changed for the people who install this plugin. Docs describe the current s
 history lives here. One entry per version, newest first; `scripts/check-version`
 refuses a `plugin.json` version with no entry.
 
+## 1.115.0 — 2026-12-24
+
+- `tools/approve`: a second answerer. `"remote": ["command"]` in `~/.solo/approve.json` is asked while the window waits, for example a card on a phone; the first answer wins, never for red requests, never "always". `"timeout"` there sets the default wait.
+- `approve_tool.py --wait N`: `hooks.json` gives an answer up to 560 s. A session that loaded the older `hooks.json` keeps the short wait, so its hook is never killed before it can deny. Changing `~/.solo/approve.json` opens the window.
+
 ## 1.114.1 — 2026-12-24
 
 - `irreversible_guard`: in auto mode a recursive `rm` is denied with the way out (`trash <path>`, or leave the files and report them) instead of asking, so an unattended session never waits on a prompt; force-push, remote deletes and `gh … delete` still ask. A variable the command itself sets first to a plain path (`S=/tmp/x`) is read as that path.

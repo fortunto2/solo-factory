@@ -10,7 +10,7 @@
       "name": "solo",
       "source": "./",
       "description": "76 skills, 2 agents for AI-driven startup creation",
-      "version": "1.114.1",
+      "version": "1.115.0",
       "author": {
         "name": "Rustam Salavatov",
         "url": "https://github.com/fortunto2"

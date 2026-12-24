@@ -1,7 +1,7 @@
 {
   "name": "solo",
   "description": "Your own path. Multiple stacks. Ship everything. 76 skills, 2 agents — from shower thought to deployed product.",
-  "version": "1.114.1",
+  "version": "1.115.0",
   "author": {
     "name": "Rustam Salavatov",
     "url": "https://github.com/fortunto2"
