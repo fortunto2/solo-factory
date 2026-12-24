@@ -43,8 +43,8 @@ Check which tools are available:
 
 2. **Index video(s)** via solograph:
    ```bash
-   # Install if needed
-   pip install solograph  # or: uvx solograph
+   # Install if needed: the scrapers are solograph's Python CLI (the PyPI package is an old server)
+   uv tool install git+https://github.com/fortunto2/solograph   # gives solograph-cli
 
    # Single video
    solograph-cli index-youtube -u "$URL"
@@ -127,7 +127,7 @@ Check which tools are available:
 **Fix:** Try `--sub-lang en,ru` for multiple languages. Some videos only have auto-generated subs.
 
 ### solograph MCP not available
-**Fix:** Skills work in standalone mode (yt-dlp + Read). For indexed search across many videos, install solograph: `pip install solograph`. For enhanced web search, set up [SearXNG](https://github.com/fortunto2/searxng-docker-tavily-adapter) (private, self-hosted, free).
+**Fix:** Skills work in standalone mode (yt-dlp + Read). For indexed search across many videos, install the solograph binary (`/factory` step 4a) and its scrapers (Mode 1, step 2). For enhanced web search, set up [SearXNG](https://github.com/fortunto2/searxng-docker-tavily-adapter) (private, self-hosted, free).
 
 ### Too many ideas, hard to prioritize
 **Fix:** Use `/validate` on the top 3 ideas to score them through STREAM framework.

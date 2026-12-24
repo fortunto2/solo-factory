@@ -2,14 +2,14 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 [![Skills: 76](https://img.shields.io/badge/skills-76-blue?style=flat-square)](#skills)
 [![Agents: 2](https://img.shields.io/badge/agents-2-green?style=flat-square)](#agents)
-[![MCP Tools: 11](https://img.shields.io/badge/MCP_tools-11-purple?style=flat-square)](#mcp-integration)
+[![MCP: solograph](https://img.shields.io/badge/MCP-solograph-purple?style=flat-square)](#mcp-integration)
 [![Stacks: 12](https://img.shields.io/badge/stacks-12-orange?style=flat-square)](#available-stacks)
 
 # Solo Factory
 
 **Your own path. Multiple stacks. Ship everything.**
 
-> From shower thought to deployed product — 76 skills, 2 agents, and an MCP server that searches every project you've ever built.
+> From shower thought to deployed product — 76 skills, 2 agents, and an optional MCP server that searches every project you've ever built.
 
 ```
 /solo:research → /solo:validate → /solo:scaffold → /solo:setup → /solo:plan → /solo:build → /solo:deploy → /solo:launch → /solo:review
@@ -36,16 +36,14 @@ npx skills add fortunto2/solo-factory --all
 
 Works with Claude Code, Cursor, Copilot, Gemini CLI, Codex, and more.
 
-### Option 2: Claude Code Plugin (skills + agents + MCP)
+### Option 2: Claude Code Plugin (skills + agents + hooks)
 
 ```bash
 claude plugin marketplace add https://github.com/fortunto2/solo-factory
 claude plugin install solo@solo --scope user
 ```
 
-The plugin auto-starts [solograph](https://github.com/fortunto2/solograph) MCP server via `uvx` — 11 tools available instantly.
-
-**Prerequisite:** [uv](https://docs.astral.sh/uv/) (for `uvx solograph`).
+The plugin declares no MCP server. For portfolio, knowledge base and session search, add [solograph](https://github.com/fortunto2/solograph) with Option 4; the skills work without it.
 
 ### Option 3: OpenClaw (ClawHub)
 
@@ -54,10 +52,15 @@ clawhub install solo-research       # Install one skill
 clawhub search "solo"               # Browse all solo-* skills
 ```
 
-### Option 4: MCP only (no skills)
+### Option 4: solograph MCP (with the plugin or on its own)
+
+One binary, macOS (Apple silicon) or Linux (x86_64):
 
 ```bash
-claude mcp add -s project solograph -- uvx solograph
+curl -fL -o ~/.solo/bin/solograph --create-dirs \
+  https://github.com/fortunto2/solograph/releases/latest/download/solograph-macos-arm64   # or solograph-linux-x86_64
+chmod +x ~/.solo/bin/solograph
+claude mcp add -s user solograph -- ~/.solo/bin/solograph
 ```
 
 ### Verify
@@ -481,7 +484,7 @@ PRs welcome! If you have ideas for new skills, stacks, or improvements — open 
 ## Known Issues
 
 - **Windows:** pipeline scripts (`solo-dev.sh`, `solo-research.sh`) require WSL or Git Bash
-- **Without uv:** MCP server won't auto-start. Install [uv](https://docs.astral.sh/uv/) first
+- **Without uv:** the skill scripts that start with `uv run` do not run. Install [uv](https://docs.astral.sh/uv/) first
 
 ## License
 

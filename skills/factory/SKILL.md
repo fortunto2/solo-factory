@@ -94,7 +94,7 @@ append-only note back: a decision, finding or handoff). Web search is a separate
    claude plugin install solo@solo --scope user
    ```
 
-   This installs all 23 skills + 3 agents + hooks + MCP auto-start in one command.
+   This installs all 23 skills + 3 agents + hooks in one command. The plugin declares no MCP server; step 4 adds solograph.
 
 4. **MCP setup** (if `--mcp` or user agreed):
 
