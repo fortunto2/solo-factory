@@ -17,7 +17,7 @@ One-command setup for the entire Solo Factory startup toolkit.
 
 ## What gets installed
 
-**23 skills** — full startup pipeline from idea to shipped product:
+**All skills in the repository**: the startup pipeline from idea to shipped product, and more around it. The core ones:
 
 | Phase | Skills |
 |-------|--------|
@@ -56,7 +56,7 @@ append-only note back: a decision, finding or handoff). Web search is a separate
    **Method B: `clawhub install`** — for OpenClaw users who prefer ClawHub registry.
    **Method C: Claude Code plugin** — if user is on Claude Code, suggest plugin instead.
 
-3. **Install all 23 skills:**
+3. **Install the skills:**
 
    **Method A — npx skills (recommended, works immediately):**
 
@@ -72,7 +72,7 @@ append-only note back: a decision, finding or handoff). Web search is a separate
    # Check login
    clawhub whoami 2>/dev/null || echo "Run: clawhub login"
 
-   # Install available skills
+   # Install the core skills; `clawhub search "solo-"` lists the rest
    for skill in \
      audit build community-outreach content-gen deploy \
      humanize index-youtube init landing-gen metrics-track \
@@ -94,7 +94,7 @@ append-only note back: a decision, finding or handoff). Web search is a separate
    claude plugin install solo@solo --scope user
    ```
 
-   This installs all 23 skills + 3 agents + hooks in one command. The plugin declares no MCP server; step 4 adds solograph.
+   This installs all skills, agents and hooks in one command. The plugin declares no MCP server; step 4 adds solograph.
 
 4. **MCP setup** (if `--mcp` or user agreed):
 
@@ -138,7 +138,7 @@ append-only note back: a decision, finding or handoff). Web search is a separate
    ## Solo Factory Setup Complete
 
    **Install method:** npx skills / clawhub / Claude Code plugin
-   **Skills installed:** X/23
+   **Skills installed:** X
    **MCP configured:** yes/no
    **Failed:** [list any failures]
 

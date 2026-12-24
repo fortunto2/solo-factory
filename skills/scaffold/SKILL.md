@@ -135,7 +135,7 @@ Scaffold a complete project from PRD + stack template. Creates directory structu
    **MCP server** (optional): If PRD indicates a data/AI/developer product, also generate MCP server stub.
    See `templates/mcp-skills-bundle.md` for the full "MCP + Skills bundle" pattern and rules for when to generate MCP.
 
-   Then add stack-specific files. See `references/stack-structures.md` for per-stack file listings (8 stacks: nextjs, ios, kotlin, cloudflare, astro-static, astro-hybrid, python-api, python-ml).
+   Then add stack-specific files. See `references/stack-structures.md` for per-stack file listings.
 
 9. **Generate Makefile** — stack-adapted with: `help`, `dev`, `test`, `lint`, `format`, `build`, `clean`, `deploy` targets.
    - Add `integration` target if the project has a CLI or deterministic pipeline (stub with a comment if not yet implemented)

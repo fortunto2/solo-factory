@@ -3,7 +3,7 @@
 [![Skills: 76](https://img.shields.io/badge/skills-76-blue?style=flat-square)](#skills)
 [![Agents: 2](https://img.shields.io/badge/agents-2-green?style=flat-square)](#agents)
 [![MCP: solograph](https://img.shields.io/badge/MCP-solograph-purple?style=flat-square)](#mcp-integration)
-[![Stacks: 12](https://img.shields.io/badge/stacks-12-orange?style=flat-square)](#available-stacks)
+[![Stacks: 13](https://img.shields.io/badge/stacks-13-orange?style=flat-square)](#available-stacks)
 
 # Solo Factory
 
@@ -22,7 +22,7 @@ You're a solopreneur juggling iOS, Next.js, Python, Kotlin — and you want to v
 Most AI coding tools help you write code. Solo Factory helps you **run a startup** — from market research and idea validation to deployment and promotion. Every skill is designed for one-person teams moving fast across multiple projects and stacks.
 
 - **No context switching** — one pipeline handles research, coding, deployment, and marketing
-- **Stack-agnostic** — 9 templates from SwiftUI to Cloudflare Workers
+- **Stack-agnostic** — templates from SwiftUI to Cloudflare Workers
 - **Portfolio search** — MCP server indexes symbols and packages across all your projects and searches past sessions (SQLite FTS5, no embeddings)
 - **Works without MCP** — skills gracefully fall back to Glob, Grep, Read, WebSearch
 
@@ -317,12 +317,16 @@ Inside a Claude Code session, `/solo:pipeline` covers the same stages up to buil
 | `ios-swift` | SwiftUI, CoreML, StoreKit 2 |
 | `nextjs-supabase` | Next.js 16, React 19, Tailwind 4, shadcn-ui, Supabase |
 | `nextjs-ai-agents` | extends nextjs-supabase + Vercel AI SDK, MCP |
+| `nextjs-crm` | extends nextjs-supabase + data tables, kanban, CSV import/export |
 | `cloudflare-workers` | Hono, D1, R2, Durable Objects |
 | `kotlin-android` | Jetpack Compose, Room, Koin |
-| `astro-static` | Astro 5, Cloudflare Pages |
-| `astro-hybrid` | Astro 5 SSG+SSR, Cloudflare Pages/Workers, R2 CDN, Orama |
+| `kotlin-multiplatform` | Compose Multiplatform for iOS and Android |
+| `astro-static` | Astro 6, Cloudflare Pages |
+| `astro-hybrid` | Astro 5 SSG+SSR, Cloudflare Pages, R2, Orama |
 | `python-api` | FastAPI, Pydantic, SQLAlchemy, Alembic |
 | `python-ml` | uv, Pydantic, FalkorDB, MLX |
+| `python-scraper` | Browser emulation, Scrapy (optional), Pydantic, pytest + respx |
+| `rust-native` | Rust 2024: CLI (clap), web (axum), GUI (slint) |
 
 ## MCP Integration
 
@@ -386,7 +390,7 @@ solo-factory/
 ├── .claude-plugin/
 │   ├── plugin.json          # Plugin manifest
 │   └── marketplace.json     # Marketplace manifest
-├── skills/                  # 76 skills
+├── skills/                  # One folder per skill
 │   ├── research/            # Scout the market
 │   ├── hackathon/           # Hackathon research, gallery survey, scout mode
 │   ├── validate/            # Score → PRD
@@ -469,7 +473,7 @@ solo-factory/
 │   ├── solo-stream-fmt.py   # Colored stream formatter
 │   └── sync-apple-skills.sh # Export Apple's Xcode 27 skills
 ├── templates/
-│   └── stacks/              # 9 stack YAML templates
+│   └── stacks/              # Stack YAML templates
 └── rules/
     ├── routing.md           # Agent & skill routing table
     └── ai-comments.md       # AI-NOTE/TODO/ASK conventions

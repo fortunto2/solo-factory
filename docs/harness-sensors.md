@@ -5,7 +5,7 @@ The contract (placements, published promises, verdicts, exit codes, bypasses) li
 and the measurements behind it; it is **not** loaded, so read it when a rule there needs
 its why. Defects with evidence go to `docs/harness-case-log.md`.
 
-Most of this factory is **feedforward**: 57 skills, rules, stack templates, a
+Most of this factory is **feedforward**: skills, rules, stack templates, a
 CLAUDE.md. All of it steers the agent *before* it acts. This file covers the
 other half — the **sensors** that observe *after* it acts, so mistakes
 self-correct before they reach you.

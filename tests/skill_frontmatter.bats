@@ -142,3 +142,44 @@ setup() {
   [[ "$output" == *"frontmatter valid"* ]]
   [[ "$output" != *"counts in docs"* ]]
 }
+
+planted_repo() {  # one skill, one agent, one stack, and documents that agree with them
+  P="$BATS_TEST_TMPDIR/repo"
+  mkdir -p "$P/scripts" "$P/agents" "$P/templates/stacks" "$P/.claude-plugin"
+  cp "$C" "$P/scripts/"
+  good_skill "$P/skills" only
+  touch "$P/agents/a.md" "$P/templates/stacks/web.yaml" "$P/templates/stacks/libraries.yaml"
+  echo '{"description": "1 skills, 1 agents"}' | tee "$P/.claude-plugin/plugin.json" > "$P/.claude-plugin/marketplace.json"
+  echo 'skills/  # 1 skills' > "$P/CLAUDE.md"
+  printf '%s\n' '[![Skills: 1](https://img.shields.io/badge/skills-1-blue)](#s)' \
+    '[![Stacks: 1](https://img.shields.io/badge/stacks-1-orange)](#a)' '' '## Skills' \
+    '### All (1 skills)' 'Export the Xcode 27 skills' '' '## Available Stacks' \
+    '| `web` | Astro |' '' '## End' > "$P/README.md"
+}
+
+@test "documents that agree with the folders pass" {
+  planted_repo
+  run python3 "$P/scripts/check_skills.py"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"counts in docs agree"* ]]
+}
+
+@test "a stale count in marketplace.json or in a README badge is named" {
+  planted_repo
+  echo '{"description": "9 skills, 3 agents"}' > "$P/.claude-plugin/marketplace.json"
+  sed -i.bak 's/stacks-1-/stacks-9-/' "$P/README.md"
+  run python3 "$P/scripts/check_skills.py"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"marketplace.json says 9 skills, 1 are on disk"* ]]
+  [[ "$output" == *"marketplace.json says 3 agents, 1 are on disk"* ]]
+  [[ "$output" == *"README.md header says 9 stacks, 1 are on disk"* ]]
+}
+
+@test "a stack without a template, and a template nobody lists, are both named" {
+  planted_repo
+  mv "$P/templates/stacks/web.yaml" "$P/templates/stacks/other.yaml"
+  run python3 "$P/scripts/check_skills.py"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"offers stack web, which has no template"* ]]
+  [[ "$output" == *"stack other is missing from the README table"* ]]
+}
