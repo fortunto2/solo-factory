@@ -153,7 +153,7 @@ cuts.append((outro_start, 2.035, INTIMATE[0], "OUTRO_FADE"))
 
 # Re-tile so cuts join exactly (next start - this start = this dur)
 fixed = []
-for i, (_s, d, src, fx) in enumerate(cuts):
+for i, (s, d, src, fx) in enumerate(cuts):
     next_s = cuts[i + 1][0] if i + 1 < len(cuts) else s + d
     real_dur = round(next_s - s, 3) if i + 1 < len(cuts) else d
     if real_dur < 0.08:
