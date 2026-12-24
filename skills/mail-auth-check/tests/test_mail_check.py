@@ -7,6 +7,7 @@ import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
 
+import dns.exception
 import dns.resolver
 import pytest
 
@@ -80,3 +81,50 @@ def test_a_parked_domain_with_null_mx_is_clean(zone, monkeypatch, capsys):
     monkeypatch.setattr(mc.sys, "argv", ["mail_check.py", "a.test"])
     assert mc.main() == 0
     assert "ok: nothing to fix" in capsys.readouterr().out
+
+
+def run(monkeypatch, capsys, *domains, selectors="k1"):
+    monkeypatch.setattr(mc, "SELECTORS", selectors.split(","))
+    monkeypatch.setattr(mc.sys, "argv", ["mail_check.py", *domains])
+    return mc.main(), capsys.readouterr().out
+
+
+def test_one_selector_timeout_still_prints_the_report(zone, monkeypatch, capsys):
+    parked(zone)
+    zone[("k1._domainkey.a.test", "TXT")] = dns.exception.Timeout()
+    code, out = run(monkeypatch, capsys, "a.test", selectors="k1,k2")
+    assert code == 2
+    assert "v=DMARC1; p=reject" in out
+    assert "1 of 2 DKIM lookups failed" in out
+    assert "ok: nothing to fix" not in out
+
+
+@pytest.mark.parametrize(
+    "key",
+    [("a.test", "TXT"), ("a.test", "MX"), ("_dmarc.a.test", "TXT")],
+)
+def test_servfail_is_not_a_missing_record(zone, monkeypatch, capsys, key):
+    parked(zone)
+    parked(zone, domain="b.example")
+    zone[key] = dns.resolver.NoNameservers()
+    code, out = run(monkeypatch, capsys, "a.test", "b.example")
+    assert code == 2
+    assert "lookup failed, nothing checked" in out
+    assert "no SPF record" not in out and "no DMARC record" not in out
+    assert "ok: nothing to fix" in out  # b.example is still reported
+
+
+def test_a_domain_that_does_not_exist_exits_2(zone, monkeypatch, capsys):
+    zone[("a.test", "MX")] = dns.resolver.NXDOMAIN()
+    code, out = run(monkeypatch, capsys, "a.test")
+    assert code == 2
+    assert "does not exist" in out
+
+
+def test_a_failed_nested_include_is_not_a_clean_result(zone, monkeypatch, capsys):
+    parked(zone, "v=spf1 include:n.example -all")
+    zone[("n.example", "TXT")] = dns.exception.Timeout()
+    code, out = run(monkeypatch, capsys, "a.test")
+    assert code == 2
+    assert "SPF lookup count not checked" in out
+    assert "ok: nothing to fix" not in out
