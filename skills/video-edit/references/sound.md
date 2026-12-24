@@ -58,8 +58,18 @@ monetisation (an Instagram trailer), radio may stay.
 Level each chapter of a long film to −16 LUFS; unlevelled neighbours differed by 9 dB.
 
 ```bash
-ffmpeg -i chapter.mp4 -af loudnorm=I=-16:TP=-1.5:LRA=11 -c:v copy chapter.lv.mp4
+ffmpeg -i chapter.mp4 -af loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,asetpts=N/SR/TB \
+  -c:v copy -c:a aac -b:a 256k chapter.lv.mp4
 ```
+
+The tail of the chain is not optional: `loudnorm` hands on 192 kHz audio (the file came out at 96 kHz
+without `aresample`) and leaves the timestamps off the sample count ([delivery.md](delivery.md)). Two
+things to check first with `ffprobe -show_entries stream=codec_type,start_time,sample_rate`:
+
+- `asetpts=N/SR/TB` starts the audio at zero. If the chapter's audio starts later than its picture,
+  pad the gap first (`adelay`), or the sound moves early by that much.
+- 48000 is the master's rate here. Use your master's own rate, the same for every chapter, or the
+  concat will not join them cleanly.
 
 For exact results run loudnorm twice (measure with `print_format=json`, then apply the measured
 values).
