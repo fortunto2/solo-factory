@@ -93,7 +93,8 @@ When all stages are done, output:
 <solo:done/>
 ```
 
-The launcher scripts read this signal to move to the next stage.
+`solo-dev.sh` reads this signal to mark the stage done. `solo-research.sh` moves on when the stage's
+output file exists, whatever the signal says.
 
 ## State File
 
@@ -103,7 +104,9 @@ Log file: `.solo/pipelines/solo-pipeline-{project}.log`
 Written by the launcher scripts only; an interactive run has none.
 Format: YAML frontmatter with stages list, `project_root`, and `log_file` fields.
 
-To cancel a launcher run manually: delete the state file `solo-pipeline-{project}.local.md`
+To stop a launcher run, now: press Ctrl+C in its terminal (or its tmux pane). This works for both scripts.
+To stop `solo-dev.sh` after the stage that is running: `echo stop > ~/startups/active/{project}/.solo/pipelines/control`.
+Deleting the state file stops nothing: the Claude call in progress goes on.
 
 ## Monitoring
 
@@ -159,6 +162,6 @@ Re-running a pipeline reuses any existing state — completed stages are skipped
 
 1. **Always confirm** before starting a pipeline.
 2. **Don't skip stages** — interactive: start the next one when the last is done; launcher: the script does it.
-3. **Cancel a launcher run = delete its state file** — tell users this if they want to stop.
+3. **Stop a launcher run = Ctrl+C in its terminal** (dev only: `stop` in the control file, see State File). Deleting the state file does not stop it.
 4. **Max iterations** prevent infinite loops (default 5 for research, 15 for dev).
 5. **Use `--no-dashboard`** when running from within Claude Code skill context.

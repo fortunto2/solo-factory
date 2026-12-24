@@ -76,6 +76,16 @@ def test_a_running_box_is_live_even_past_its_timer(tmp_path):
     assert line.endswith("LIVE")
 
 
+def test_work_after_the_timer_proves_the_timer_did_not_stop_the_box(tmp_path):
+    events = [(15, "up", {"max_hours": 12}), (1, "run", {"cmd": "job"})]
+    line = log_line(tmp_path, events, [{"id": 7, "actual_status": "running"}])
+    assert "~  15.00 h" in line
+    assert line.endswith("LIVE")
+    line = log_line(tmp_path, events, [])
+    assert ">=  14.00 h" in line
+    assert line.endswith("end unknown")
+
+
 def test_a_box_its_timer_stopped_is_listed_but_not_live(tmp_path):
     line = log_line(
         tmp_path,

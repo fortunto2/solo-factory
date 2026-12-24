@@ -1,6 +1,7 @@
 """The template is a script people copy and edit, so the test does the same: a copy with its paths filled in."""
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -67,6 +68,10 @@ def test_cuts_tile_the_whole_track(tmp_path, monkeypatch):
     n = filters.count("setpts=PTS-STARTPTS")
     assert n > 10
     assert f"concat=n={n}:v=1:a=0[vout]" in filters
+    # `-t` comes from the last cut alone; a cut lost in the middle shows only in the sum.
+    trims = re.findall(r"\[0:v\]trim=([\d.]+):([\d.]+)", filters)
+    assert len(trims) == n
+    assert sum(float(b) - float(a) for a, b in trims) == pytest.approx(8.0, abs=0.01)
 
 
 @pytest.mark.parametrize(

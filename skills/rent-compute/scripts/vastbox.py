@@ -403,13 +403,19 @@ def running_time(rows: list[Record], now: float, live: bool) -> tuple[float, str
     total = 0.0
     began: float | None = None  # start of the open run
     timer: float | None = None  # when the dead-man stops the open run
+    seen = 0.0  # last moment the open run is known to have been up
     state = ""
     for r in rows:
         t = time.mktime(time.strptime(r["t"], "%Y-%m-%dT%H:%M:%S"))
+        over_ssh = r["event"] in ("run", "pulled", "deadman")  # proves the box is up
         if began is not None and timer is not None and timer <= t:
-            total, began, timer, state = total + timer - began, None, None, "deadman"
-        if r["event"] in ("up", "start", "deadman"):
-            began = t if began is None else began  # arming over ssh proves it runs
+            if over_ssh:  # the timer did not stop it
+                timer = None
+            else:
+                total, began, state = total + timer - began, None, "deadman"
+                timer = None
+        if over_ssh or r["event"] in ("up", "start"):
+            began, seen = t if began is None else began, t
             hours = r.get("max_hours") or r.get("hours")
             timer = t + hours * 3600 if hours else timer
         elif r["event"] in ("stop", "down"):
@@ -422,7 +428,7 @@ def running_time(rows: list[Record], now: float, live: bool) -> tuple[float, str
         return total + now - began, "LIVE"
     if timer is not None and timer <= now:
         return total + timer - began, "deadman"
-    return total, "end unknown"
+    return total + seen - began, "end unknown"
 
 
 def cmd_log(_: argparse.Namespace) -> None:
