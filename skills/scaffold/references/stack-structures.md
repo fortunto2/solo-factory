@@ -44,9 +44,9 @@ Referenced by SKILL.md step 8.
 
 ## astro-hybrid (SSG + SSR)
 
-- `package.json`, `astro.config.mjs` (output: `"server"`, adapter: `@astrojs/cloudflare`)
+- `package.json`, `astro.config.mjs` (output: `"static"`, adapter: `@astrojs/cloudflare`)
 - `wrangler.toml` (R2 bucket binding, custom domain)
-- `src/pages/index.astro` (SSG, `prerender = true`)
+- `src/pages/index.astro` (SSG, the default)
 - `src/pages/[slug].astro` (SSR, `prerender = false` — fetches data from R2 at request time)
 - `src/layouts/Layout.astro`, `src/content/config.ts`
 - `src/lib/` — shared TypeScript (parsers, search indexes, data loaders)

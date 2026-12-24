@@ -64,7 +64,7 @@ solograph-cli index-youtube --dry-run
 
 If `solograph-cli` is not on PATH, try:
 ```bash
-uvx solograph-cli index-youtube -c <handle> -n 10
+uvx --from git+https://github.com/fortunto2/solograph solograph-cli index-youtube -c <handle> -n 10
 ```
 
 **Verification via MCP:**

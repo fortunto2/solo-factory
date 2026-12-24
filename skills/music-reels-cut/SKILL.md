@@ -21,7 +21,7 @@ song's real beats and phrases, not a guessed BPM.
 
 - `scripts/beats.mjs`: beat, downbeat and section detection with the public `life2film-engine` package (WASM, runs offline). Needs Node 20+, ffmpeg, `npm i life2film-engine` in the working folder.
 - `scripts/render_template.py`: the orchestrator. Copy it, edit the `# EDIT:` lines, run it with `uv run --script`.
-- ffmpeg with `-filter_complex_script` (the chain is too long for an inline argument).
+- ffmpeg. The chain is too long for an inline argument, so it is read from a file: `-/filter_complex` from ffmpeg 7 on, `-filter_complex_script` before it (ffmpeg 9 removed that name). The template picks by version.
 
 ## Workflow
 
@@ -48,7 +48,7 @@ INTRO_FADE, OUTRO_FADE, INTIMATE_DARK (dark grade), FLASH_WHITE (downbeat snap),
 1. **Real beats only.** Detection takes seconds and removes the guesswork. Energy drives density: loud chorus 0.25 s, quiet verse 0.5 s.
 2. **Aspect trap in stacked effects.** For a 9:16 source `scale=1080:960` stretches. Use `scale=1080:1920,crop=1080:960:0:480`. Same for any vstack/hstack of two halves where target ratio differs from the source.
 3. **`setsar=1` at the end of every chain.** overlay/hstack/vstack change SAR silently and `concat` then fails with `Input link parameters do not match`.
-4. **`-filter_complex_script`, not inline,** past ~60 cuts.
+4. **The filter chain from a file, not inline,** past ~60 cuts (`filter_file_args` in the template).
 5. **FLASH_WHITE on downbeats** lets the eye lock on at 0.25 s cuts; without it eighth-note chaos feels arrhythmic. Match with `near_downbeat(t, eps=0.12)`.
 6. **0.25 s is the visual floor.** 0.125 s works as an occasional accent, not a sustained section.
 7. **Variety.** Stride-shuffle the pool (`pool[(idx * 7) % len]`): a non-repeating order without a random seed.

@@ -13,8 +13,10 @@
   vastbox.py watch LABEL --pull REMOTE [--local DIR] --then stop|down [--every 600]
                                                       poll; when .done appears, pull, then stop or destroy
   vastbox.py deadman LABEL HOURS                      (re)arm the dead-man timer on a running box
-  vastbox.py log                                      the ledger: every rental with hours and cost
-                                                      (a LIVE row whose instance no longer exists shows "gone")
+  vastbox.py log                                      the ledger: every rental with its running hours and cost;
+                                                      a run still open in the ledger ends at its dead-man timer,
+                                                      and when a box is gone with no timer to end it, the hours
+                                                      are a floor (">=") and the row says "end unknown"
   vastbox.py deals [--min-threads 128] [--max 1.0] [--bid]
                                                       offers under $MAX per 1000 Gold-6138-equivalent thread-hours (on-demand,
                                                       or the minimum bid of interruptible ones); silent when
@@ -396,26 +398,59 @@ def cmd_deals(a: argparse.Namespace) -> None:
         )
 
 
+def running_time(rows: list[Record], now: float, live: bool) -> tuple[float, str]:
+    """Seconds one box ran, from its ledger rows in order, and how its last run ended."""
+    total = 0.0
+    began: float | None = None  # start of the open run
+    timer: float | None = None  # when the dead-man stops the open run
+    seen = 0.0  # last moment the open run is known to have been up
+    state = ""
+    for r in rows:
+        t = time.mktime(time.strptime(r["t"], "%Y-%m-%dT%H:%M:%S"))
+        over_ssh = r["event"] in ("run", "pulled", "deadman")  # proves the box is up
+        if began is not None and timer is not None and timer <= t:
+            if over_ssh:  # the timer did not stop it
+                timer = None
+            else:
+                total, began, state = total + timer - began, None, "deadman"
+                timer = None
+        if over_ssh or r["event"] in ("up", "start"):
+            began, seen = t if began is None else began, t
+            hours = r.get("max_hours") or r.get("hours")
+            timer = t + hours * 3600 if hours else timer
+        elif r["event"] in ("stop", "down"):
+            if began is not None:
+                total += t - began
+            began, timer, state = None, None, r["event"]
+    if began is None:
+        return total, state
+    if live:
+        return total + now - began, "LIVE"
+    if timer is not None and timer <= now:
+        return total + timer - began, "deadman"
+    return total + seen - began, "end unknown"
+
+
 def cmd_log(_: argparse.Namespace) -> None:
     if not LEDGER.exists():
         sys.exit("no rentals yet")
     rows = [json.loads(x) for x in LEDGER.read_text().splitlines() if x.strip()]
     ups = {r["id"]: r for r in rows if r["event"] == "up"}
-    alive = {o["id"] for o in vast_list("show", "instances")}
+    # A stopped box stays listed; one with no status yet is starting, so it counts as live.
+    live = {
+        o["id"]
+        for o in vast_list("show", "instances")
+        if o.get("actual_status") not in ("exited", "stopped")
+    }
     for iid, u in ups.items():
-        end = next(
-            (r for r in rows if r["id"] == iid and r["event"] in ("down", "stop")), None
+        s, state = running_time(
+            [r for r in rows if r["id"] == iid], time.time(), iid in live
         )
-        t0 = time.mktime(time.strptime(u["t"], "%Y-%m-%dT%H:%M:%S"))
-        t1 = (
-            time.mktime(time.strptime(end["t"], "%Y-%m-%dT%H:%M:%S"))
-            if end
-            else time.time()
-        )
-        h = (t1 - t0) / 3600
+        h = s / 3600
+        about = ">=" if state == "end unknown" else "~"
         print(
             f"{u['t'][:16]}  {u['label']:14} {iid:>10}  {u.get('threads') or 0:.0f} thr  ${u['dph'] or 0:.3f}/h  "
-            f"{h:6.2f} h  ~${h * (u['dph'] or 0):6.2f}  {end['event'] if end else ('LIVE' if iid in alive else 'gone')}"
+            f"{about:>2}{h:7.2f} h  {about:>2}${h * (u['dph'] or 0):6.2f}  {state}"
         )
 
 

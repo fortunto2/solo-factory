@@ -135,6 +135,47 @@ def check_counts(n: int) -> list[str]:
     return problems
 
 
+def check_published(n: int) -> list[str]:
+    """What a reader sees before installing: both manifests and the README header.
+
+    On 2026-12-24 one manifest said 75 skills and the other 76, and the README offered
+    9 stacks and 12, one of them with no template.
+    """
+    root = SKILLS_DIR.parent
+    stacks = {p.stem for p in (root / "templates" / "stacks").glob("*.yaml")}
+    stacks -= {"libraries"}  # a list of libraries, not a stack
+    truth = {
+        "skills": n,
+        "agents": len(list((root / "agents").glob("*.md"))),
+        "stacks": len(stacks),
+    }
+    problems: list[str] = []
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    texts = {
+        # The header only: further down, "Xcode 27 skills" is not a count of ours.
+        "README.md header": readme.partition("\n## ")[0],
+        ".claude-plugin/plugin.json": (
+            root / ".claude-plugin" / "plugin.json"
+        ).read_text(encoding="utf-8"),
+        ".claude-plugin/marketplace.json": (
+            root / ".claude-plugin" / "marketplace.json"
+        ).read_text(encoding="utf-8"),
+    }
+    for rel, text in texts.items():
+        for noun, real in truth.items():
+            # "76 skills", and the two halves of a badge
+            pattern = rf"\b\d+(?= {noun}\b)|(?<=\[{noun.title()}: )\d+|(?<=/{noun}-)\d+"
+            for claimed in sorted(set(re.findall(pattern, text)) - {str(real)}):
+                problems.append(f"{rel} says {claimed} {noun}, {real} are on disk")
+    table = readme.partition("## Available Stacks")[2].partition("\n## ")[0]
+    offered = set(re.findall(r"^\| `([\w-]+)` \|", table, re.M))
+    for name in sorted(offered - stacks):
+        problems.append(f"README.md offers stack {name}, which has no template")
+    for name in sorted(stacks - offered):
+        problems.append(f"stack {name} is missing from the README table")
+    return problems
+
+
 def main() -> int:
     wanted = sys.argv[1:]
     dirs = sorted(d for d in SKILLS_DIR.iterdir() if d.is_dir())
@@ -159,11 +200,11 @@ def main() -> int:
     # a filtered run knows nothing about the total, and a scratch directory has no
     # documents of ours to disagree with.
     if not wanted and OWN_SKILLS:
-        drift = check_counts(len(dirs))
+        drift = check_counts(len(dirs)) + check_published(len(dirs))
         for problem in drift:
             print(f"FAIL  {problem}")
         if drift:
-            print(f"\n{len(drift)} skill-count claim(s) disagree with the disk.")
+            print(f"\n{len(drift)} published claim(s) disagree with the disk.")
             return 1
 
     counts = (

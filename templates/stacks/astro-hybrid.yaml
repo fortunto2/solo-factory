@@ -1,0 +1,30 @@
+name: Astro Hybrid Site (SSG + SSR)
+extends: astro-static
+platform: web
+framework: astro@5
+use_cases:
+  - content site where some pages need data at request time (transcripts, large catalogues)
+key_packages:
+  - astro
+  - "@astrojs/cloudflare@12 (adapter for the SSR pages)"
+  - tailwindcss + @tailwindcss/vite
+  - "@orama/orama (fulltext search in the browser)"
+storage: "cloudflare_r2 (bucket binding in wrangler.toml, read by the SSR pages)"
+rendering: |
+  Pages are static by default. A page that needs external data sets `prerender = false`
+  and reads it from R2 at request time.
+caching: |
+  R2 fetches: cacheTtl 604800. SSR responses: Cache-Control public, s-maxage=86400.
+  In dev, read local files instead of R2.
+deploy: cloudflare_pages
+infra: wrangler (wrangler.toml)
+features:
+  - content_collections
+  - static_generation
+  - server_rendering
+  - islands_architecture
+notes: |
+  - Versions are the ones a production site on this stack runs; astro-static is already on Astro 6
+  - Everything not named here (linting, tests, logs, agent readiness) is as in astro-static.yaml
+  - @astrojs/sitemap does not see SSR pages: pass their URLs in customPages
+  - File layout: skills/scaffold/references/stack-structures.md

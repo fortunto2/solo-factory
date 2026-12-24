@@ -2,14 +2,14 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 [![Skills: 76](https://img.shields.io/badge/skills-76-blue?style=flat-square)](#skills)
 [![Agents: 2](https://img.shields.io/badge/agents-2-green?style=flat-square)](#agents)
-[![MCP Tools: 11](https://img.shields.io/badge/MCP_tools-11-purple?style=flat-square)](#mcp-integration)
-[![Stacks: 12](https://img.shields.io/badge/stacks-12-orange?style=flat-square)](#available-stacks)
+[![MCP: solograph](https://img.shields.io/badge/MCP-solograph-purple?style=flat-square)](#mcp-integration)
+[![Stacks: 13](https://img.shields.io/badge/stacks-13-orange?style=flat-square)](#available-stacks)
 
 # Solo Factory
 
 **Your own path. Multiple stacks. Ship everything.**
 
-> From shower thought to deployed product — 76 skills, 2 agents, and an MCP server that searches every project you've ever built.
+> From shower thought to deployed product — 76 skills, 2 agents, and an optional MCP server that searches every project you've ever built.
 
 ```
 /solo:research → /solo:validate → /solo:scaffold → /solo:setup → /solo:plan → /solo:build → /solo:deploy → /solo:launch → /solo:review
@@ -22,7 +22,7 @@ You're a solopreneur juggling iOS, Next.js, Python, Kotlin — and you want to v
 Most AI coding tools help you write code. Solo Factory helps you **run a startup** — from market research and idea validation to deployment and promotion. Every skill is designed for one-person teams moving fast across multiple projects and stacks.
 
 - **No context switching** — one pipeline handles research, coding, deployment, and marketing
-- **Stack-agnostic** — 9 templates from SwiftUI to Cloudflare Workers
+- **Stack-agnostic** — templates from SwiftUI to Cloudflare Workers
 - **Portfolio search** — MCP server indexes symbols and packages across all your projects and searches past sessions (SQLite FTS5, no embeddings)
 - **Works without MCP** — skills gracefully fall back to Glob, Grep, Read, WebSearch
 
@@ -36,16 +36,14 @@ npx skills add fortunto2/solo-factory --all
 
 Works with Claude Code, Cursor, Copilot, Gemini CLI, Codex, and more.
 
-### Option 2: Claude Code Plugin (skills + agents + MCP)
+### Option 2: Claude Code Plugin (skills + agents + hooks)
 
 ```bash
 claude plugin marketplace add https://github.com/fortunto2/solo-factory
 claude plugin install solo@solo --scope user
 ```
 
-The plugin auto-starts [solograph](https://github.com/fortunto2/solograph) MCP server via `uvx` — 11 tools available instantly.
-
-**Prerequisite:** [uv](https://docs.astral.sh/uv/) (for `uvx solograph`).
+The plugin declares no MCP server. For portfolio, knowledge base and session search, add [solograph](https://github.com/fortunto2/solograph) with Option 4; the skills work without it.
 
 ### Option 3: OpenClaw (ClawHub)
 
@@ -54,10 +52,15 @@ clawhub install solo-research       # Install one skill
 clawhub search "solo"               # Browse all solo-* skills
 ```
 
-### Option 4: MCP only (no skills)
+### Option 4: solograph MCP (with the plugin or on its own)
+
+One binary, macOS (Apple silicon) or Linux (x86_64):
 
 ```bash
-claude mcp add -s project solograph -- uvx solograph
+curl -fL -o ~/.solo/bin/solograph --create-dirs \
+  https://github.com/fortunto2/solograph/releases/latest/download/solograph-macos-arm64   # or solograph-linux-x86_64
+chmod +x ~/.solo/bin/solograph
+claude mcp add -s user solograph -- ~/.solo/bin/solograph
 ```
 
 ### Verify
@@ -182,8 +185,8 @@ What is in the set, and the rules that most often hit real code:
 
 | Command | What it does |
 |---------|-------------|
-| `/solo:pipeline research <idea>` | Automated research → validate loop |
-| `/solo:pipeline dev <name> <stack>` | Automated scaffold → setup → plan → build → deploy → review |
+| `/solo:pipeline research <idea>` | research → validate, stage by stage; hands-free with Big Head |
+| `/solo:pipeline dev <name> <stack>` | scaffold → setup → plan → build, stage by stage; hands-free with Big Head, which adds deploy → review |
 | `/solo:stream <decision>` | STREAM 6-layer decision framework for high-stakes choices |
 | `/solo:mirror` | Weekly reflection: said vs did, repeats with counts, one experiment, cut list; read-only |
 | [`/solo:webmcp-checker`](skills/webmcp-checker/SKILL.md) | Inspect live WebMCP tools, forms, server MCP and machine-readable content |
@@ -221,7 +224,7 @@ What is in the set, and the rules that most often hit real code:
 **Examples:**
 ```
 /solo:pipeline dev "my-app" "nextjs-supabase"
-→ Hands-free: scaffold → setup → plan → build → deploy → review
+→ Starts scaffold, then setup → plan → build, one stage at a time
 
 /solo:humanize
 → Rewrites AI-sounding copy into natural, human text
@@ -258,14 +261,18 @@ What is in the set, and the rules that most often hit real code:
 
 ### Automated pipeline (hands-free)
 
+Run from a terminal, with `scripts/` taken from a clone of this repo. The scripts start `claude --dangerously-skip-permissions` in a loop. `solo-research.sh` writes into `4-opportunities/` in the current directory, or into `~/startups/solopreneur/4-opportunities/` when the current directory has none, and stops only if neither exists; `solo-dev.sh` builds in `~/startups/active/<name>`.
+
 ```bash
-# Research pipeline — research → validate, fully automated
-/solo:pipeline research "AI therapist app"
+# Research pipeline — research → validate
+scripts/solo-research.sh "AI therapist app"
 
 # Dev pipeline — scaffold → setup → plan → build → deploy → review
-/solo:pipeline dev "my-app" "nextjs-supabase"
-/solo:pipeline dev "my-app" "ios-swift" --feature "user onboarding"
+scripts/solo-dev.sh "my-app" "nextjs-supabase"
+scripts/solo-dev.sh "my-app" "ios-swift" --feature "user onboarding"
 ```
+
+Inside a Claude Code session, `/solo:pipeline` covers the same stages up to build, one at a time: nothing chains them for you.
 
 **Pipeline signals** — 2 universal tags, bash owns all state:
 - `<solo:done/>` — stage complete (bash creates marker in `.solo/states/`)
@@ -287,8 +294,8 @@ What is in the set, and the rules that most often hit real code:
 
 | Mode | Launch | Best for |
 |------|--------|----------|
-| **Interactive** | `/pipeline dev ...` in Claude Code | Quick runs, single session |
-| **Big Head** | `make bighead-dev` or `solo-dev.sh` | Long pipelines, tmux dashboard, logs |
+| **Interactive** | `/solo:pipeline dev ...` in Claude Code | Quick runs, single session, stage by stage |
+| **Big Head** | `scripts/bighead` or `scripts/solo-dev.sh` | Hands-free runs, tmux dashboard, logs |
 
 ### Manual pipeline: idea to shipped product
 
@@ -310,12 +317,16 @@ What is in the set, and the rules that most often hit real code:
 | `ios-swift` | SwiftUI, CoreML, StoreKit 2 |
 | `nextjs-supabase` | Next.js 16, React 19, Tailwind 4, shadcn-ui, Supabase |
 | `nextjs-ai-agents` | extends nextjs-supabase + Vercel AI SDK, MCP |
+| `nextjs-crm` | extends nextjs-supabase + data tables, kanban, CSV import/export |
 | `cloudflare-workers` | Hono, D1, R2, Durable Objects |
 | `kotlin-android` | Jetpack Compose, Room, Koin |
-| `astro-static` | Astro 5, Cloudflare Pages |
-| `astro-hybrid` | Astro 5 SSG+SSR, Cloudflare Pages/Workers, R2 CDN, Orama |
+| `kotlin-multiplatform` | Compose Multiplatform for iOS and Android |
+| `astro-static` | Astro 6, Cloudflare Pages |
+| `astro-hybrid` | Astro 5 SSG+SSR, Cloudflare Pages, R2, Orama |
 | `python-api` | FastAPI, Pydantic, SQLAlchemy, Alembic |
 | `python-ml` | uv, Pydantic, FalkorDB, MLX |
+| `python-scraper` | Browser emulation, Scrapy (optional), Pydantic, pytest + respx |
+| `rust-native` | Rust 2024: CLI (clap), web (axum), GUI (slint) |
 
 ## MCP Integration
 
@@ -379,7 +390,7 @@ solo-factory/
 ├── .claude-plugin/
 │   ├── plugin.json          # Plugin manifest
 │   └── marketplace.json     # Marketplace manifest
-├── skills/                  # 76 skills
+├── skills/                  # One folder per skill
 │   ├── research/            # Scout the market
 │   ├── hackathon/           # Hackathon research, gallery survey, scout mode
 │   ├── validate/            # Score → PRD
@@ -462,7 +473,7 @@ solo-factory/
 │   ├── solo-stream-fmt.py   # Colored stream formatter
 │   └── sync-apple-skills.sh # Export Apple's Xcode 27 skills
 ├── templates/
-│   └── stacks/              # 9 stack YAML templates
+│   └── stacks/              # Stack YAML templates
 └── rules/
     ├── routing.md           # Agent & skill routing table
     └── ai-comments.md       # AI-NOTE/TODO/ASK conventions
@@ -481,7 +492,7 @@ PRs welcome! If you have ideas for new skills, stacks, or improvements — open 
 ## Known Issues
 
 - **Windows:** pipeline scripts (`solo-dev.sh`, `solo-research.sh`) require WSL or Git Bash
-- **Without uv:** MCP server won't auto-start. Install [uv](https://docs.astral.sh/uv/) first
+- **Without uv:** the skill scripts that start with `uv run` do not run. Install [uv](https://docs.astral.sh/uv/) first
 
 ## License
 

@@ -63,7 +63,7 @@ All content indexed in `llms.txt` — a machine-readable map with titles, URLs, 
 → Fetches agent-memory-architecture post + mempalace page, compares approaches
 
 /knowledge "what stacks do we support?"
-→ Lists all 9 stack templates with tech details
+→ Lists the stack templates with tech details
 
 /knowledge "how to validate a startup idea?"
 → Fetches launch-playbook + SEED scoring + validation hub
@@ -89,4 +89,4 @@ If WebFetch is unavailable, the skill falls back to:
 | **AI Agents** | Harness engineering, agent memory, context graphs, RAG patterns | Very deep |
 | **Tools** | Agent toolkit landscape, benchmarks, LLM providers | Catalog |
 | **Projects** | 12 open source projects with case studies | Medium |
-| **Skills** | 30 solo-factory skills with full documentation | Reference |
+| **Skills** | solo-factory skills with full documentation | Reference |

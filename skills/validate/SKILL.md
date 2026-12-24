@@ -218,7 +218,7 @@ If MCP tools are not available, fall back to Grep/Glob/WebSearch.
     - **Recommended next action** (one of):
       - `/research <idea>` — if evidence is weak, get data first
       - `/scaffold <name> <stack>` — if realistic score ≥ 7, build it
-      - **Fake-Door Test** — if realistic score 5-7, spend $20 on a landing stub before coding
+      - **Fake-Door Test** — if realistic score 5-7, put up a landing stub and send it a little targeted traffic before coding. Report the visits next to the clicks and give no kill verdict from paid search: the old rule (under 10 clicks per $20 is a kill) is withdrawn there, since at a median US search click of $5.42 $20 buys about 4 visits. No replacement threshold is set ([why](https://rustman.org/wiki/startup-validation/))
       - **KILL** — if realistic score < 5 or kill flags triggered
       - **PIVOT** — if the idea has merit but current angle fails (suggest specific pivot)
 

@@ -1,6 +1,6 @@
 ---
 name: solo-transcribe
-description: Transcribe audio or video to text locally — on the Apple GPU with mlx-whisper large-v3, or faster-whisper on CPU/CUDA — with the language decided per stretch of speech, .srt subtitles, word timings for editing, and optional speaker labels. Nothing is uploaded. Use when user says "расшифруй", "транскрибируй", "transcribe this", "make a transcript", "субтитры из видео", "что там говорят в записи", or hands a recording, a call, a voice memo or a folder of clips that needs its speech as text. Do NOT use for listening to a live room (use /supervox) or for cutting the footage itself (use /video-edit).
+description: Transcribe audio or video to text locally — on the Apple GPU with mlx-whisper large-v3, or faster-whisper on the CPU elsewhere — with the language decided per stretch of speech, .srt subtitles, word timings for editing (Apple Silicon), and optional speaker labels. Nothing is uploaded. Use when user says "расшифруй", "транскрибируй", "transcribe this", "make a transcript", "субтитры из видео", "что там говорят в записи", or hands a recording, a call, a voice memo or a folder of clips that needs its speech as text. Do NOT use for listening to a live room (use /supervox) or for cutting the footage itself (use /video-edit).
 license: MIT
 metadata:
   author: fortunto2
@@ -9,27 +9,28 @@ metadata:
     emoji: "🎙️"
 ---
 
-# transcribe — local speech to text, GPU first
+# transcribe — local speech to text, Apple GPU first
 
 > **Studio first.** If the machine has SuperDuper Studio (a `studio` skill, or `command -v studio`), start the job there:
 > it routes the film to its own commands, prices paid steps and logs what it could not do. This skill is the method for its part.
 
-Any ffmpeg-decodable file becomes `<name>.txt` (`[MM:SS] (lang) text`), `<name>.srt`, and on request
-`<name>.words.json` with per-word timings, the input a video edit needs. Audio never leaves the
-machine; the only network step is a one-time model download.
+Any ffmpeg-decodable file becomes `<name>.txt` (`[MM:SS] text`) and `<name>.srt`. On Apple Silicon the
+lines also carry the detected language, and `--words` adds `<name>.words.json` with per-word timings,
+the input a video edit needs. Audio never leaves the machine; the only network step is a one-time
+model download.
 
 ## Pick the engine
 
 | Machine | Script | Why |
 |---|---|---|
 | Apple Silicon | `scripts/transcribe_mlx.py` | large-v3 on the GPU. Measured: 2 min of a noisy prize announcement in 16 s, where `medium` on CPU returned fragments; a 38-min talk in 8.7 min (4x realtime) |
-| NVIDIA / Linux, or speaker labels needed | `scripts/transcribe.py` | faster-whisper (CTranslate2): CUDA yes, **Metal no**, so on a Mac it is CPU-only however fast the Mac |
+| Linux / Windows, or speaker labels needed | `scripts/transcribe.py` | faster-whisper (CTranslate2) on the CPU, int8. The script does not use an NVIDIA card and writes no word timings; the engine has no Metal backend, so on a Mac it is slow however fast the Mac |
 
 ```bash
 uv run scripts/transcribe_mlx.py rec.m4a                      # → rec.txt, rec.srt
 uv run scripts/transcribe_mlx.py clip.mp4 --words             # + rec.words.json for editing
 uv run scripts/transcribe_mlx.py call.m4a --languages en ru   # languages that can occur
-uv run scripts/transcribe.py rec.m4a --model large-v3         # CPU/CUDA path
+uv run scripts/transcribe.py rec.m4a --model large-v3         # CPU path
 uv run scripts/transcribe.py call.m4a --multilingual          # per-segment language on that path
 uv run --with pyannote.audio scripts/transcribe.py talk.wav --diarize --speakers Alice Bob
 ```
