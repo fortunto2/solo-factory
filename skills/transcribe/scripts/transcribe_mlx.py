@@ -100,8 +100,12 @@ def main() -> int:
     )
     args = ap.parse_args()
 
+    import mlx.core as mx
     import mlx_whisper
     from mlx_whisper.audio import load_audio
+
+    # MLX keeps freed buffers for reuse without a limit: 50 minutes of audio grew to 21 GB.
+    mx.set_cache_limit(1 << 30)
 
     src = Path(args.input).expanduser().resolve()
     out_dir = Path(args.out_dir).expanduser().resolve() if args.out_dir else src.parent
@@ -143,6 +147,7 @@ def main() -> int:
                 word_timestamps=args.words,
             )
             lang = fallback
+        mx.clear_cache()
         counts[lang] = counts.get(lang, 0) + 1
         for seg in result.get("segments", []):
             text = seg["text"].strip()
