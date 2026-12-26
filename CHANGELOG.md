@@ -4,6 +4,10 @@ What changed for the people who install this plugin. Docs describe the current s
 history lives here. One entry per version, newest first; `scripts/check-version`
 refuses a `plugin.json` version with no entry.
 
+## 1.115.1 — 2026-12-26
+
+- Stop gate: files of a tracked folder that now lives elsewhere behind a link are left out of the session's scope and counted in the note. Before, one offloaded project ended every turn of every session in that repository without a receipt.
+
 ## 1.115.0 — 2026-12-24
 
 - `tools/approve`: a second answerer. `"remote": ["command"]` in `~/.solo/approve.json` is asked while the window waits, for example a card on a phone; the first answer wins, never for red requests, never "always". `"timeout"` there sets the default wait.

@@ -8,6 +8,7 @@
 H="${BATS_TEST_DIRNAME}/../hooks/sensor-stop.sh"
 
 setup() {
+  exec </dev/null   # the hook reads stdin: a run in the background with an open, silent one waited forever
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE SOLO_SENSOR_STOP  # a session that turned the gate off must not turn the tests off
   R="$BATS_TEST_TMPDIR/repo"; mkdir -p "$R"
   ( cd "$R" && git init -q . && git config user.email t@e && git config user.name t
@@ -248,4 +249,22 @@ shell_as() {  # run $2 as a Bash tool call of session $1, through the pre/post h
   run sort "$gd/solo-sensor-touched/s-par"
   [[ "$output" == *"/a.py"* ]]
   [[ "$output" == *"/b.py"* ]]
+}
+
+@test "a tracked folder moved to another disk behind a link is not this session's change" {
+  # 26.12.2026: git reads such files as deleted, the link makes them exist, and the verifier refused the
+  # whole scope as outside the root: every turn of every session ended without a receipt.
+  mkdir "$R/moved"; printf 'z = 1\n' > "$R/moved/m.py"
+  ( cd "$R" && git add moved && git commit -q -m moved )
+  AWAY="$BATS_TEST_TMPDIR/other-disk"; mkdir "$AWAY"; mv "$R/moved" "$AWAY/moved"; ln -s "$AWAY/moved" "$R/moved"
+  in='{"session_id":"s-link","cwd":"'"$R"'"}'
+  printf '%s' "$in" | bash "${BATS_TEST_DIRNAME}/../hooks/sensor-baseline.sh"
+  sleep 1; printf 'import os\n' > "$R/c.py"; edit_as s-link "$R/c.py"
+  GD=$(git -C "$R" rev-parse --absolute-git-dir)
+  echo "$(cd "$R" && pwd -P)/moved/m.py" >> "$GD/solo-sensor-touched/s-link"
+  out=$(printf '%s' "$in" | bash "$H" 2>/dev/null | ctx)
+  [[ "$out" != *"outside --root"* ]]
+  [[ "$out" == *"verification is red"* ]]     # the session's own red file is still judged
+  [[ "$out" == *"c.py"* ]]
+  [[ "$out" == *"1 file(s) behind a link"* ]] # and what was left out is named
 }

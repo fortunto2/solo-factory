@@ -1,11 +1,15 @@
 [project]
 name = "solo-factory"
-version = "1.115.0"
+version = "1.115.1"
 requires-python = ">=3.10"
 dependencies = [
     "pyyaml>=6.0",
     "rich>=13.0",
 ]
+
+# plugins/ links to the same skills: one collection, not two.
+[tool.pytest.ini_options]
+testpaths = ["skills"]
 
 [tool.ty.environment]
 python-version = "3.13"

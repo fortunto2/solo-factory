@@ -101,9 +101,12 @@ fi
 [[ -n "${SOLO_SENSOR_EXTRA:-}" && ! -s "$TOUCHED_LIST" ]] && exit 0
 if [[ -n "$SID" && -f "$TOUCHED_LIST" ]]; then
   REAL_ROOT=$(cd "$ROOT" && pwd -P)
-  MINE=()
+  MINE=(); LINKED=0
   while IFS= read -r f; do
     [[ "$f" == "$REAL_ROOT/"* && -e "$f" ]] || continue
+    # A project moved to another disk behind a link: git calls its files deleted, the link makes them exist,
+    # and the verifier refuses them as outside the root. They are not in this tree.
+    D=$(dirname "$f"); [[ "$(cd "$D" && pwd -P)" == "$D" ]] || { LINKED=$((LINKED + 1)); continue; }
     rel="${f#"$REAL_ROOT"/}"
     # Only what is still changed: an edit the session already committed is the commit
     # hook's business, and a file edited back to HEAD has nothing to verify.
@@ -114,6 +117,8 @@ if [[ -n "$SID" && -f "$TOUCHED_LIST" ]]; then
   OTHERS=$(( ALL - ${#MINE[@]} ))
   ARGS+=(--files "${MINE[@]}")
   [[ "$OTHERS" -gt 0 ]] && SCOPE_NOTE="  scope: this session's ${#MINE[@]} edited file(s); ${OTHERS} other changed file(s) in the tree were left to the sessions that wrote them"
+  [[ "$LINKED" -gt 0 ]] && SCOPE_NOTE+="
+  not checked: ${LINKED} file(s) behind a link to a folder outside this repository"
 fi
 
 # Bounded, and the bound is the one this repo publishes for this placement. A
