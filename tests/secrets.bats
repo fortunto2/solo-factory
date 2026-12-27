@@ -154,3 +154,22 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" =~ ^[0-9]+\ guard\ rules\ covered$ ]]
 }
+
+@test "show resolves a group and prints no value" {
+  [ "$(uname)" = Darwin ] || skip "macOS only"
+  printf '%s' "$CFT" | "$S" set one
+  printf '%s' "$GHT" | "$S" set two
+  python3 - "$SECRETS_REGISTRY" <<'EOF'
+import json, sys
+p = sys.argv[1]
+reg = json.load(open(p))
+reg["groups"] = {"pair": ["one", "two"]}
+json.dump(reg, open(p, "w"))
+EOF
+  run "$S" show pair --check
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"2 rows"* ]]
+  [[ "$output" != *"$CFT"* && "$output" != *"$GHT"* ]]
+  run "$S" show missing --check
+  [ "$status" -ne 0 ]
+}

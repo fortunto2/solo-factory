@@ -44,6 +44,7 @@ S=${CLAUDE_PLUGIN_ROOT:-.}/skills/secrets/scripts/secret   # or copy the path; a
 | `secret set <name> [--class C --scope S --used-in P --rotate-url U --note T]` | value from stdin or a hidden prompt → keystore; metadata → registry |
 | `secret add <name> [same flags]` | metadata only: an item already in the keystore, or one tracked for rotation |
 | `secret get <name>` | value to stdout, for piping: `TOKEN="$(secret get x)"` |
+| `secret show <name\|group>...` | macOS: a private window, rows masked, Copy (⌘1, ⌘2…) and Show buttons; the clipboard stays on this Mac and is cleared after 60 s. Groups: `"groups": {"card": ["card-number", "card-exp"]}` in the registry. A running screen recorder still sees a value once Show is pressed |
 | `secret exec A=ENV [B=ENV2] -- cmd` | runs one command with the values in its environment, nothing exported |
 | `secret list` | metadata + whether the keystore holds the item |
 | `secret due` | overdue / due in 30 days; exit 1 when overdue |
