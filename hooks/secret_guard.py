@@ -144,6 +144,24 @@ def mask_text(text: str) -> tuple[str, list[str]]:
     return text, [h[0] for h in hits]
 
 
+def media_payload(obj: dict, key: str, value) -> bool:
+    """An image or PDF as base64: a key-shaped run in it is chance, and masking it breaks the file.
+    Only a value that is base64 throughout, in an object that says it is media, is left alone."""
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[A-Za-z0-9+/\s]+={0,2}\s*", value
+    ):
+        return False
+    kind = str(
+        obj.get("media_type")
+        or obj.get("mediaType")
+        or obj.get("mimeType")
+        or obj.get("type")
+        or ""
+    )
+    media = kind.startswith("image/") or kind == "application/pdf"
+    return media and key in ("base64", "data")
+
+
 def mask_obj(obj, rules: list[str]):
     if isinstance(obj, str):
         if len(obj) > 4_000_000:
@@ -154,7 +172,10 @@ def mask_obj(obj, rules: list[str]):
     if isinstance(obj, list):
         return [mask_obj(x, rules) for x in obj]
     if isinstance(obj, dict):
-        return {k: mask_obj(v, rules) for k, v in obj.items()}
+        return {
+            k: v if media_payload(obj, k, v) else mask_obj(v, rules)
+            for k, v in obj.items()
+        }
     return obj
 
 

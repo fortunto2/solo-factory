@@ -23,9 +23,9 @@ Matched (per shell segment, after `;` `&&` `||` `|` and newlines):
 A variable the same command sets to a plain path (`S=/tmp/x; rm -rf $S/out`) is read as that
 path, but only when it is set once, first, unconditionally; any other variable stays unknown.
 
-Decision: "ask" where Claude Code guarantees a prompt (default, acceptEdits, plan, auto),
-except rm-recursive in auto: nobody may be at the keyboard there, and the agent has a move
-that needs no human (`trash`, or leaving the files), so it gets a "deny" that names it.
+Decision: "ask" where Claude Code guarantees a prompt and a person is there to answer it
+(default, acceptEdits, plan). In auto nobody may be at the keyboard, and an unanswered prompt
+stops the whole run, so every rule gets a "deny" that names a move that needs no human.
 In bypassPermissions and dontAsk a hook's "ask" is not documented to prompt, so the
 answer there is "deny" with a reason: the human runs it with `! <command>`, or starts
 the session with SOLO_ALLOW_DESTRUCTIVE=1. That variable is read from the hook's own
@@ -45,7 +45,16 @@ import shlex
 import sys
 from pathlib import Path
 
-PROMPTING_MODES = {"default", "acceptEdits", "plan", "auto", "manual", ""}
+PROMPTING_MODES = {"default", "acceptEdits", "plan", "manual", ""}
+# What the agent does instead, per rule, when nobody may be there to answer.
+AUTO_WAY_OUT = {
+    "rm-recursive": "if you created the files, move them to the Trash (`trash <path>`, macOS) or a trash "
+    "directory; otherwise leave them.",
+    "force-push": "push to a new branch, or leave the remote as it is.",
+    "remote-delete": "leave the remote branch or tag.",
+    "gh-delete": "leave the repository or release.",
+    "project-pattern": "leave the target; to stop a process you started, use `kill <pid>`, never a name or a pattern.",
+}
 REGENERABLE = {
     "node_modules",
     "target",
@@ -294,16 +303,16 @@ def decide(inp: dict) -> dict | None:
     mode = inp.get("permission_mode", "")
     if os.environ.get("SOLO_ALLOW_DESTRUCTIVE") == "1":
         decision, out = "allow-override", None
-    elif rule == "rm-recursive" and mode == "auto":
+    elif mode == "auto":
         decision = "deny"
         out = {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
                 "permissionDecision": "deny",
                 "permissionDecisionReason": (
-                    "irreversible_guard: rm-recursive outside the throwaway directories. Do not wait for the "
-                    "human: if you created the files, move them to the Trash (`trash <path>`, macOS) or a trash "
-                    "directory; otherwise leave them, go on with the task and list the path in the final report."
+                    f"irreversible_guard: {rule}. Do not wait for the human and do not rephrase the command: "
+                    f"{AUTO_WAY_OUT[rule]} Go on with the task and name what was left in the final report; "
+                    "the human can run the exact command with `! <command>`."
                 ),
             }
         }

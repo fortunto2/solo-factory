@@ -28,6 +28,22 @@ post() {  # tool_response JSON -> hook output
   [[ "$out" == *"aws-access-key"* ]]
 }
 
+@test "an image payload keeps a key-shaped run; the same run in text, or in an object that is not media, is masked" {
+  G35="/AIza$(printf 'Sy9%.0s' {1..11})Ab"
+  for r in "{\"type\":\"image\",\"file\":{\"base64\":\"iVBOR$G35/9k=\",\"type\":\"image/png\"}}" \
+           "[{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/jpeg\",\"data\":\"iVBOR$G35/9k=\"}}]" \
+           "[{\"type\":\"image\",\"mimeType\":\"image/png\",\"data\":\"iVBOR$G35/9k=\"}]"; do
+    out=$(post "$r")
+    [ -z "$out" ] || { echo "payload changed: $r"; return 1; }
+  done
+  for r in "{\"stdout\":\"key $G35 end\"}" "{\"type\":\"text\",\"data\":\"$G35\"}" \
+           "{\"type\":\"image/png\",\"base64\":\"iVBOR/9k=\",\"note\":\"$G35\"}" \
+           "{\"type\":\"image/png\",\"base64\":\"key: $G35\"}"; do
+    out=$(post "$r")
+    [[ "$out" == *"[REDACTED:"* ]] || { echo "not masked: $r"; return 1; }
+  done
+}
+
 @test "clean output produces no hook output at all" {
   out=$(post '{"stdout":"hello world","stderr":""}')
   [ -z "$out" ]

@@ -74,7 +74,7 @@ force-push, `git push --delete`/`:branch`, recursive `rm` outside tmp/scratchpad
 dirs, `gh repo|release delete`, and regex lines in `.claude/irreversible-commands.txt`
 (project) or `~/.claude/irreversible-commands.txt` (user). The decision is read from
 the command, never from state the agent can change: `ask` where a prompt is guaranteed
-(but in `auto` a recursive `rm` is a `deny` that names `trash`, so an unattended run never waits),
+(in `auto` every match is a `deny` that names what to do instead, so an unattended run never waits),
 `deny` with a reason in `bypassPermissions`/`dontAsk` (the human runs it with
 `! <command>`). Every match goes to `${CLAUDE_CONFIG_DIR:-~/.claude}/solo/irreversible-guard.log`.
 

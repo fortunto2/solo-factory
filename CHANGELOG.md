@@ -4,6 +4,11 @@ What changed for the people who install this plugin. Docs describe the current s
 history lives here. One entry per version, newest first; `scripts/check-version`
 refuses a `plugin.json` version with no entry.
 
+## 1.116.0 — 2026-12-27
+
+- irreversible_guard: in auto mode every rule now answers with a refusal that names what to do instead (force push, deleting a remote branch, a repository or a release, project patterns), as a recursive `rm` already did. Before, it asked, and a run with nobody at the keyboard stopped there. A person runs the exact command with `! <command>`.
+- secret_guard: base64 images and PDFs pass untouched. Before, a chance match inside an image was masked and the API rejected the file.
+
 ## 1.115.1 — 2026-12-26
 
 - Stop gate: files of a tracked folder that now lives elsewhere behind a link are left out of the session's scope and counted in the note. Before, one offloaded project ended every turn of every session in that repository without a receipt.

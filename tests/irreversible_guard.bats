@@ -63,7 +63,7 @@ TABLE
 @test "bypassPermissions and dontAsk get a deny with a reason, because no prompt is guaranteed there" {
   [ "$(run_guard 'git push --force' bypassPermissions)" = deny ]
   [ "$(run_guard 'git push --force' dontAsk)" = deny ]
-  [ "$(run_guard 'git push --force' auto)" = ask ]
+  [ "$(run_guard 'git push --force' auto)" = deny ]
 }
 
 @test "an inline VAR=1 prefix does not reach the guard; only the session environment does" {
@@ -127,12 +127,18 @@ run_guard_cwd() {  # command, cwd -> decision word or "none" (bypassPermissions)
   [ "$(run_guard 'cd /tmp/w && rm -rf /Users/x/repo')" = ask ]
 }
 
-@test "auto mode: a recursive rm is denied with the move that needs no human; a force push still asks" {
+@test "auto mode: every rule is denied with a move that needs no human" {
   [ "$(run_guard 'rm -rf /srv/data' auto)" = deny ]
   [ "$(run_guard 'rm -rf /srv/data' default)" = ask ]
-  [ "$(run_guard 'git push --force' auto)" = ask ]
+  [ "$(run_guard 'git push --force' auto)" = deny ]
   out=$(printf '{"tool_name":"Bash","permission_mode":"auto","tool_input":{"command":"rm -r /srv/data"}}' | python3 "$G")
   [[ "$out" == *"trash <path>"* ]]
+  [ "$(run_guard 'git push origin --delete old' auto)" = deny ]
+  [ "$(run_guard 'gh repo delete me/x' auto)" = deny ]
+  mkdir -p "$BATS_TEST_TMPDIR/p/.claude"; echo '\bpkill\b' > "$BATS_TEST_TMPDIR/p/.claude/irreversible-commands.txt"
+  out=$(printf '{"tool_name":"Bash","permission_mode":"auto","tool_input":{"command":"pkill -f x"}}' \
+    | CLAUDE_PROJECT_DIR="$BATS_TEST_TMPDIR/p" python3 "$G")
+  [[ "$out" == *'"deny"'* && "$out" == *"kill <pid>"* ]]
 }
 
 @test "a variable set first to a plain path is read as that path; any doubt keeps it unknown" {
