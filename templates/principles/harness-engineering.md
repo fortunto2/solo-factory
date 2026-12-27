@@ -97,7 +97,7 @@ OpenAI: previously 20% of time (Fridays) went to manual cleanup of "AI slop." Do
 #### The structure sensor: order is checked, not remembered
 
 A rule about where things live holds only while a command can fail on it. One script per repository, run by a
-test and by the pre-commit hook, with a data file beside it and three masks:
+test and by the pre-commit hook, with a data file beside it and four masks:
 
 - **Tree**: every file, tracked or new, matches a named place (glob, who reads it, whose it is). Refused: a file
   no place takes, a place a move left empty, an empty folder, a missing sidecar, a folder without its manifest, a
@@ -108,6 +108,10 @@ test and by the pre-commit hook, with a data file beside it and three masks:
 - **Candidates**: ranked suspicions (a literal in several modules, two lists with the same items, the same bytes
   twice, a path in a doc that is gone, a file nobody names). Never a failure: the top of the list is where the
   next cleanup starts.
+- **Scratch**: a job in an ignored folder (`_work/`) written on three different days with ten hand-written files or
+  three large clips has outlived scratch. The other masks list what git lists, so they are blind there. Told at session
+  start and by every run, never a failure; a job that stays says why in `[scratch.stays]`. Paid for by a film made for
+  four days beside its own project, its prompts in no repository.
 
 The script is `scripts/entropy.py` in this repository and knows no repository: everything about one is its data
 file, `scripts/entropy.toml`. To adopt it, copy the script into the repo's `scripts/`, run `--init` (one place per
