@@ -163,12 +163,12 @@ EOF
 import json, sys
 p = sys.argv[1]
 reg = json.load(open(p))
-reg["groups"] = {"pair": ["one", "two"]}
+reg["groups"] = {"pair": [{"label": "name", "text": "EXAMPLE LTD"}, "one", "two"]}
 json.dump(reg, open(p, "w"))
 EOF
   run "$S" show pair --check
   [ "$status" -eq 0 ]
-  [[ "$output" == *"2 rows"* ]]
+  [[ "$output" == *"3 rows"* ]]
   [[ "$output" != *"$CFT"* && "$output" != *"$GHT"* ]]
   run "$S" show missing --check
   [ "$status" -ne 0 ]

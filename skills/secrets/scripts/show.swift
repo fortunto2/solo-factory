@@ -1,12 +1,12 @@
 // A small private window for `secret show`: one row per secret, masked, with Copy and Show buttons.
-// Reads [{"label","value"}] as JSON from stdin, so no value is ever in argv, a file or the terminal.
+// Reads [{"label","value","plain"}] as JSON from stdin, so no value is ever in argv, a file or the terminal.
 // A copied value is marked concealed (clipboard managers skip it), stays on this Mac (no Universal
 // Clipboard) and is cleared after 60 s unless something else was copied meanwhile.
 // sharingType = .none hides the window from older capture APIs only: a current screen recorder still
 // sees it, which is why values stay masked until Show is pressed.
 import AppKit
 
-struct Row: Decodable { let label: String; let value: String }
+struct Row: Decodable { let label: String; let value: String; let plain: Bool }
 
 let clearAfter = 60.0
 let closeAfter = 300.0
@@ -28,7 +28,7 @@ let closeAfter = 300.0
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let grid = NSGridView(views: rows.enumerated().map { i, r in
-            let f = NSTextField(labelWithString: Self.mask(r.value))
+            let f = NSTextField(labelWithString: r.plain ? r.value : Self.mask(r.value))
             f.font = .monospacedSystemFont(ofSize: 15, weight: .regular)
             fields.append(f)
             let copy = NSButton(title: "Copy", target: self, action: #selector(copyRow(_:)))
@@ -36,7 +36,7 @@ let closeAfter = 300.0
             copy.tag = i
             show.tag = i
             if i < 9 { copy.keyEquivalent = "\(i + 1)"; copy.keyEquivalentModifierMask = .command }
-            return [NSTextField(labelWithString: r.label), f, copy, show]
+            return [NSTextField(labelWithString: r.label), f, copy, r.plain ? NSGridCell.emptyContentView : show]
         })
         grid.rowSpacing = 10
         grid.columnSpacing = 14
